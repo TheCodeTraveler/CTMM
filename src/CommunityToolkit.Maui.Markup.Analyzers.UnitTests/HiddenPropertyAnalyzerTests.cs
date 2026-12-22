@@ -1,5 +1,6 @@
 using System.Reflection;
 using CommunityToolkit.Maui.Markup.SourceGenerators;
+using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Testing;
 using Microsoft.Maui.Controls;
 using NUnit.Framework;
@@ -292,6 +293,16 @@ public class HiddenPropertyAnalyzerTests
 	}
 
 	[Test]
+	public async Task GeneratedMethod_GenericBaseIsOptedIn_ReportsOnlyTheControlThatHidesTheProperty()
+	{
+		// Act & Assert
+		await VerifyAnalyzerWithGeneratorAsync(
+			usings + "[assembly: GenerateMarkupExtensions(typeof(PickerBase<string>))]\nclass Views { object Create() => new PickerBase<string>().Title(\"a\"); object Named() => new NamePicker().{|#0:Title|}(\"a\"); }\npublic class PickerBase<T> : ContentView { public static readonly BindableProperty TitleProperty = BindableProperty.Create(nameof(Title), typeof(string), typeof(PickerBase<T>)); public string Title { get => (string)GetValue(TitleProperty); set => SetValue(TitleProperty, value); } }\npublic class NamePicker : PickerBase<string> { public static new readonly BindableProperty TitleProperty = BindableProperty.Create(nameof(Title), typeof(string), typeof(NamePicker)); public new string Title { get => (string)GetValue(TitleProperty); set => SetValue(TitleProperty, value); } }",
+			typeof(GenerateMarkupExtensionsGenerator),
+			Diagnostic().WithLocation(0).WithMessage("Markup's Title() sets 'PickerBase<T>.Title', not 'NamePicker.Title'. Use .Set(NamePicker.TitleProperty, value)."));
+	}
+
+	[Test]
 	public async Task GeneratedMethod_ControlOverridesTheProperty_ReportsNothing()
 	{
 		// Act & Assert
@@ -307,6 +318,25 @@ public class HiddenPropertyAnalyzerTests
 		await VerifyAnalyzerWithGeneratorAsync(
 			usings + "class Views { object Create() => new SfButton().TextColor(Colors.Red); }" + buttons,
 			typeof(GenerateMarkupExtensionsGenerator));
+	}
+
+	[Test]
+	public void SupportedDiagnostics_HiddenProperty_IsAWarningThatIsOnByDefault()
+	{
+		// Act
+		var diagnostics = new HiddenPropertyAnalyzer().SupportedDiagnostics;
+
+		// Assert
+		Assert.That(diagnostics, Has.Length.EqualTo(1));
+		Assert.Multiple(() =>
+		{
+			Assert.That(diagnostics[0].Id, Is.EqualTo("MCTM003"));
+			Assert.That(diagnostics[0].DefaultSeverity, Is.EqualTo(DiagnosticSeverity.Warning));
+			Assert.That(diagnostics[0].Category, Is.EqualTo("Usage"));
+			Assert.That(diagnostics[0].IsEnabledByDefault, Is.True);
+			// The warning has to show up in the editor while the developer types, not only at the end of a build
+			Assert.That(diagnostics[0].CustomTags, Does.Not.Contain(WellKnownDiagnosticTags.CompilationEnd));
+		});
 	}
 
 	[TestCase("tr-TR")]
