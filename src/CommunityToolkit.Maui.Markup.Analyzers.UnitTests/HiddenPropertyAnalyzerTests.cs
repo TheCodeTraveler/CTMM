@@ -113,6 +113,7 @@ public class HiddenPropertyAnalyzerTests
 	[TestCase("object? Create(Popup? popup) => popup?.{|#0:Margin|}(5);", "Markup's Margin() sets 'View.Margin', not 'Popup.Margin'. Use .Set(Popup.MarginProperty, value).")]
 	[TestCase("T Create<T>(T popup) where T : Popup => popup.{|#0:Margin|}(5);", "Markup's Margin() sets 'View.Margin', not 'Popup.Margin'. Use .Set(Popup.MarginProperty, value).")]
 	[TestCase("T Create<T, TPopup>(T popup) where T : TPopup where TPopup : Popup => popup.{|#0:Margin|}(5);", "Markup's Margin() sets 'View.Margin', not 'Popup.Margin'. Use .Set(Popup.MarginProperty, value).")]
+	[TestCase("class Sheet : Popup { static new readonly BindableProperty MarginProperty = null!; new Thickness Margin { get; set; } } object Create() => new Sheet().{|#0:Margin|}(5);", "Markup's Margin() sets 'View.Margin', not 'Popup.Margin'. Use .Set(Popup.MarginProperty, value).")]
 	public async Task Call_ControlHidesTheProperty_ReportsWarning(string member, string message)
 	{
 		// Act & Assert
@@ -258,12 +259,13 @@ public class HiddenPropertyAnalyzerTests
 		}
 		""";
 
-	[Test]
-	public async Task GeneratedMethod_ControlIsOptedIn_ReportsNothing()
+	[TestCase("[assembly: GenerateMarkupExtensions(typeof(SfButton))]\n")]
+	[TestCase("[assembly: GenerateMarkupExtensions(typeof(SfChip))]\n[assembly: GenerateMarkupExtensions(typeof(SfButton))]\n")]
+	public async Task GeneratedMethod_ControlIsOptedIn_ReportsNothing(string attributes)
 	{
 		// Act & Assert
 		await VerifyAnalyzerWithGeneratorAsync(
-			usings + "[assembly: GenerateMarkupExtensions(typeof(SfChip))]\n[assembly: GenerateMarkupExtensions(typeof(SfButton))]\nclass Views { object Create() => new SfButton().CornerRadius(8).TextColor(Colors.Red).Title(\"a\"); }" + buttons,
+			usings + attributes + "class Views { object Create() => new SfButton().CornerRadius(8).TextColor(Colors.Red).Title(\"a\"); }" + buttons,
 			typeof(GenerateMarkupExtensionsGenerator));
 	}
 
