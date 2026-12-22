@@ -23,14 +23,38 @@ class HiddenBasePropertyTests
 		""";
 
 	[Test]
-	public void SameType_BaseMethodTestsForTheControl() => Snapshot.AssertMatches("AppMode/SameType_BaseMethodTestsForTheControl.txt", AppModeHost.Generate(AppModeHost.App(buttonBase +
-		"""
-		[GenerateMarkupExtensions]
-		public class SfButton : ButtonBase
-		{
-			public new double CornerRadius { get; set; }
-		}
-		""")));
+	public void SameType_BaseMethodTestsForTheControl()
+	{
+		// Arrange
+		var source = AppModeHost.App(buttonBase +
+			"""
+			[GenerateMarkupExtensions]
+			public class SfButton : ButtonBase
+			{
+				public new double CornerRadius { get; set; }
+			}
+			""");
+
+		// Act & Assert
+		Snapshot.AssertMatches("AppMode/SameType_BaseMethodTestsForTheControl.txt", AppModeHost.Generate(source));
+		AppModeHost.AssertCalls(source + "public class MyChip : SfChip { } public class MyButton : SfButton { }",
+			("new SfChip().CornerRadius(1)", "Demo_ButtonBase_MarkupExtensions"),
+			("new SfChip().Command(null)", "Demo_ButtonBase_MarkupExtensions"),
+			("new SfChip().Command(null, 1)", "Demo_ButtonBase_MarkupExtensions"),
+			("new SfChip().CommandParameter(1)", "Demo_ButtonBase_MarkupExtensions"),
+			("new SfButton().CornerRadius(1)", "Demo_ButtonBase_MarkupExtensions"),
+			("new SfButton().Command(null)", "Demo_ButtonBase_MarkupExtensions"),
+			("new SfButton().Command(null, 1)", "Demo_ButtonBase_MarkupExtensions"),
+			("new SfButton().CommandParameter(1)", "Demo_ButtonBase_MarkupExtensions"),
+			("new MyChip().CornerRadius(1)", "Demo_ButtonBase_MarkupExtensions"),
+			("new MyChip().Command(null)", "Demo_ButtonBase_MarkupExtensions"),
+			("new MyChip().Command(null, 1)", "Demo_ButtonBase_MarkupExtensions"),
+			("new MyChip().CommandParameter(1)", "Demo_ButtonBase_MarkupExtensions"),
+			("new MyButton().CornerRadius(1)", "Demo_ButtonBase_MarkupExtensions"),
+			("new MyButton().Command(null)", "Demo_ButtonBase_MarkupExtensions"),
+			("new MyButton().Command(null, 1)", "Demo_ButtonBase_MarkupExtensions"),
+			("new MyButton().CommandParameter(1)", "Demo_ButtonBase_MarkupExtensions"));
+	}
 
 	[Test]
 	public void TwoLevels_TheMostDerivedIsTestedFirst()
@@ -70,8 +94,10 @@ class HiddenBasePropertyTests
 	}
 
 	[Test]
-	public void AnotherType_BlocksTheBaseMethod() => AppModeHost.AssertCalls(
-		AppModeHost.App(
+	public void AnotherType_BlocksTheBaseMethod()
+	{
+		// Arrange
+		var source = AppModeHost.App(
 			"""
 			public class Base1 : ContentView
 			{
@@ -83,14 +109,20 @@ class HiddenBasePropertyTests
 			{
 				public new View? Header { get; set; }
 			}
-			"""),
-		("new Derived1().Header(new Label())", "Demo_Derived1_MarkupExtensions"),
-		("new Derived1().Header(\"text\")", null),
-		("new Base1().Header(\"text\")", null));
+			""");
+
+		// Act & Assert
+		AppModeHost.AssertCalls(source,
+			("new Derived1().Header(new Label())", "Demo_Derived1_MarkupExtensions"),
+			("new Derived1().Header(\"text\")", null),
+			("new Base1().Header(\"text\")", null));
+	}
 
 	[Test]
-	public void ReadOnlyProperty_BlocksTheBaseMethod() => AppModeHost.AssertCalls(
-		AppModeHost.App(
+	public void ReadOnlyProperty_BlocksTheBaseMethod()
+	{
+		// Arrange
+		var source = AppModeHost.App(
 			"""
 			public class Base1 : ContentView
 			{
@@ -104,24 +136,34 @@ class HiddenBasePropertyTests
 			{
 				public new double Gap { get; }
 			}
-			"""),
-		("new Derived1().Gap(3)", null),
-		("new Base1().Gap(3)", null),
-		("new Derived1().Kept(3)", "Demo_Base1_MarkupExtensions"));
+			""");
+
+		// Act & Assert
+		AppModeHost.AssertCalls(source,
+			("new Derived1().Gap(3)", null),
+			("new Base1().Gap(3)", null),
+			("new Derived1().Kept(3)", "Demo_Base1_MarkupExtensions"));
+	}
 
 	[Test]
-	public void BlockedForOneOfTwoControls_IsDroppedForBoth() => AppModeHost.AssertCalls(
-		AppModeHost.App(buttonBase +
+	public void BlockedForOneOfTwoControls_IsDroppedForBoth()
+	{
+		// Arrange
+		var source = AppModeHost.App(buttonBase +
 			"""
 			[GenerateMarkupExtensions]
 			public class SfButton : ButtonBase
 			{
 				public new int CornerRadius { get; set; }
 			}
-			"""),
-		("new SfChip().CornerRadius(8d)", null),
-		("new SfButton().CornerRadius(8d)", null),
-		("new SfButton().CornerRadius(8)", "Demo_SfButton_MarkupExtensions"));
+			""");
+
+		// Act & Assert
+		AppModeHost.AssertCalls(source,
+			("new SfChip().CornerRadius(8d)", null),
+			("new SfButton().CornerRadius(8d)", null),
+			("new SfButton().CornerRadius(8)", "Demo_SfButton_MarkupExtensions"));
+	}
 
 	[Test]
 	public void HiddenCommandParameter_ThePairTestsForTheControl()
@@ -155,18 +197,24 @@ class HiddenBasePropertyTests
 	}
 
 	[Test]
-	public void CommandParameterOfAnotherType_BlocksThePair() => AppModeHost.AssertCalls(
-		AppModeHost.App(buttonBase +
+	public void CommandParameterOfAnotherType_BlocksThePair()
+	{
+		// Arrange
+		var source = AppModeHost.App(buttonBase +
 			"""
 			[GenerateMarkupExtensions]
 			public class SfButton : ButtonBase
 			{
 				public new string? CommandParameter { get; set; }
 			}
-			"""),
-		("new SfButton().Command(null, \"a\")", null),
-		("new SfChip().Command(null, 1)", null),
-		("new SfChip().Command(null)", "Demo_ButtonBase_MarkupExtensions"),
-		("new SfButton().CommandParameter(\"a\")", "Demo_SfButton_MarkupExtensions"),
-		("new SfChip().CommandParameter(1)", null));
+			""");
+
+		// Act & Assert
+		AppModeHost.AssertCalls(source,
+			("new SfButton().Command(null, \"a\")", null),
+			("new SfChip().Command(null, 1)", null),
+			("new SfChip().Command(null)", "Demo_ButtonBase_MarkupExtensions"),
+			("new SfButton().CommandParameter(\"a\")", "Demo_SfButton_MarkupExtensions"),
+			("new SfChip().CommandParameter(1)", null));
+	}
 }

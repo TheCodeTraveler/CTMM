@@ -35,15 +35,15 @@ static class GeneratorTestHost
 			.Select(static type => ((IIncrementalGenerator)Activator.CreateInstance(type, nonPublic: true)!).AsSourceGenerator())
 	];
 
-	public static GeneratorDriver CreateDriver(CSharpParseOptions? parseOptions = null) =>
+	public static GeneratorDriver CreateDriver(CSharpParseOptions? parseOptions = null, IEnumerable<ISourceGenerator>? otherGenerators = null) =>
 		CSharpGeneratorDriver.Create(
-			CreatePackedGenerators(),
+			[.. CreatePackedGenerators(), .. otherGenerators ?? []],
 			parseOptions: parseOptions ?? ParseOptions,
 			driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackIncrementalGeneratorSteps: true));
 
-	public static (Compilation Output, GeneratorDriverRunResult Result) Run(Compilation compilation, CSharpParseOptions? parseOptions = null)
+	public static (Compilation Output, GeneratorDriverRunResult Result) Run(Compilation compilation, CSharpParseOptions? parseOptions = null, IEnumerable<ISourceGenerator>? otherGenerators = null)
 	{
-		var driver = CreateDriver(parseOptions).RunGeneratorsAndUpdateCompilation(compilation, out var output, out _);
+		var driver = CreateDriver(parseOptions, otherGenerators).RunGeneratorsAndUpdateCompilation(compilation, out var output, out _);
 		return (output, driver.GetRunResult());
 	}
 }

@@ -28,10 +28,10 @@ static class AppModeHost
 		GeneratorTestHost.CreateCompilation(assemblyName, [GeneratorTestHost.Parse(source, "App.cs", parseOptions)], additionalReferences);
 
 	// Without the text-alignment generator: its internal classes clash between two assemblies that share InternalsVisibleTo
-	public static MetadataReference CompileLibrary(string assemblyName, string source)
+	public static MetadataReference CompileLibrary(string assemblyName, string source, params MetadataReference[] references)
 	{
 		CSharpGeneratorDriver.Create([new GenerateMarkupExtensionsGenerator().AsSourceGenerator()], parseOptions: GeneratorTestHost.ParseOptions)
-			.RunGeneratorsAndUpdateCompilation(Compile(source, assemblyName: assemblyName), out var output, out _);
+			.RunGeneratorsAndUpdateCompilation(Compile(source, references, assemblyName: assemblyName), out var output, out _);
 
 		using var assembly = new MemoryStream();
 		var result = output.Emit(assembly);
@@ -65,9 +65,15 @@ static class AppModeHost
 	/// Generated files without errors prove little, because an ambiguous call or a call that binds to the wrong method only shows up where it is made.
 	/// Each call must bind to a method of the named class without a warning, or not compile when the class is null.
 	/// </summary>
-	public static void AssertCalls(string source, params (string Call, string? ClassName)[] calls) => AssertCalls(source, null, calls);
+	public static void AssertCalls(string source, params (string Call, string? ClassName)[] calls) => AssertCalls(source, null, null, calls);
 
-	public static void AssertCalls(string source, IEnumerable<MetadataReference>? additionalReferences, params (string Call, string? ClassName)[] calls)
+	public static void AssertCalls(string source, IEnumerable<MetadataReference> additionalReferences, params (string Call, string? ClassName)[] calls) =>
+		AssertCalls(source, additionalReferences, null, calls);
+
+	public static void AssertCalls(string source, ISourceGenerator otherGenerator, params (string Call, string? ClassName)[] calls) =>
+		AssertCalls(source, null, [otherGenerator], calls);
+
+	static void AssertCalls(string source, IEnumerable<MetadataReference>? additionalReferences, IEnumerable<ISourceGenerator>? otherGenerators, (string Call, string? ClassName)[] calls)
 	{
 		var callSource = new StringBuilder(Usings).Append("using Demo;\n\nstatic class Calls\n{\n");
 		for (var i = 0; i < calls.Length; i++)
@@ -76,7 +82,7 @@ static class AppModeHost
 		}
 
 		var compilation = Compile(source, additionalReferences).AddSyntaxTrees(GeneratorTestHost.Parse(callSource.Append("}\n").ToString(), "Calls.cs"));
-		var (output, result) = GeneratorTestHost.Run(compilation);
+		var (output, result) = GeneratorTestHost.Run(compilation, otherGenerators: otherGenerators);
 		GetMarkupFiles(result);
 
 		var callTree = output.SyntaxTrees.Single(static tree => tree.FilePath is "Calls.cs");

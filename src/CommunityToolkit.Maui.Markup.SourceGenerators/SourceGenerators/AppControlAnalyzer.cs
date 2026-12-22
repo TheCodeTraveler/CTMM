@@ -151,7 +151,9 @@ sealed class AppControlAnalyzer
 	bool Qualifies(IPropertySymbol property) =>
 		MarkupPropertyRules.CanBeSet(property)
 		&& !MarkupPropertyRules.IsObsolete(property.ContainingType)
-		&& CanBeNamed(property.ContainingType, compilation);
+		&& CanBeNamed(property.ContainingType, compilation)
+		// A type that another generator declares is unknown here, and its bare name wouldn't compile in the generated file
+		&& CanBeNamed(property.Type, compilation);
 
 	bool IsCovered(IPropertySymbol property)
 	{
