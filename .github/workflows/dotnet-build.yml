@@ -170,6 +170,11 @@ jobs:
         continue-on-error: true
         run: dotnet run -c Release --project ${{ env.PathToCommunityToolkitUnitTestCsproj }} --results-directory "${{ runner.temp }}" --coverage --coverage-output "${{ runner.temp }}/ut.cobertura.xml" --coverage-output-format cobertura
 
+      - name: Run Source Generator Unit Tests with code coverage (Release)
+        if: ${{ runner.os == 'Windows' && (success() || failure()) }}
+        continue-on-error: true
+        run: dotnet run -c Release --project ${{ env.PathToCommunityToolkitSourceGeneratorsUnitTestCsproj }} --results-directory "${{ runner.temp }}" --coverage --coverage-output "${{ runner.temp }}/ut-generators.cobertura.xml" --coverage-output-format cobertura
+
       - name: Run Analyzers Unit Tests with code coverage (Release)
         if: ${{ runner.os == 'Windows' && (success() || failure()) }}
         continue-on-error: true
@@ -289,9 +294,8 @@ jobs:
         shell: pwsh
         run: |
           ./eng/coverage-report.ps1 -Report artifacts/coverage -Output artifacts/coverage-report -Note @(
-              'Reports: `ut` is the unit tests and `ut-analyzers` is the analyzer and code fix tests (Release, Windows).',
-              'The generated code of the library build (obj/generated/, MAUI''s binding source generator helper, which the library never calls) counts too, and the unit tests do not run it.',
-              'Not included: the Markup source generator. It runs inside the compiler, so the unit tests check its output (TextAlignmentExtensionsTests) but cannot measure it.')
+              'Reports: `ut` is the unit tests, `ut-generators` is the source generator tests and `ut-analyzers` is the analyzer and code fix tests (Release, Windows).',
+              'The generated code of the library build (obj/generated/) counts too: Markup''s generated methods, and MAUI''s binding source generator helper, which the library never calls and the tests do not run.')
 
       - name: Upload coverage report
         if: ${{ !cancelled() }}
