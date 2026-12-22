@@ -5,6 +5,12 @@
 *REMOVED*static CommunityToolkit.Maui.Markup.ItemsViewExtensions.ItemsSource<TItemsView>(this TItemsView! itemsView, System.Collections.IEnumerable! itemsSource) -> TItemsView!
 *REMOVED*static CommunityToolkit.Maui.Markup.ItemsViewExtensions.RemainingItemsThresholdReachedCommand<TItemsView>(this TItemsView! itemsView, System.Windows.Input.ICommand! command) -> TItemsView!
 *REMOVED*static CommunityToolkit.Maui.Markup.ItemsViewExtensions.RemainingItemsThresholdReachedCommand<TItemsView>(this TItemsView! itemsView, System.Windows.Input.ICommand! command, object? parameter) -> TItemsView!
+*REMOVED*static CommunityToolkit.Maui.Markup.VisualElementExtensions.Background<TVisualElement>(this TVisualElement! element, Microsoft.Maui.Controls.Brush! backgroundBrush) -> TVisualElement!
+*REMOVED*static CommunityToolkit.Maui.Markup.VisualElementExtensions.BackgroundColor<TVisualElement>(this TVisualElement! element, Microsoft.Maui.Graphics.Color! color) -> TVisualElement!
+*REMOVED*static CommunityToolkit.Maui.Markup.VisualElementExtensions.Clip<TVisualElement>(this TVisualElement! element, Microsoft.Maui.Controls.Shapes.Geometry! clip) -> TVisualElement!
+*REMOVED*static CommunityToolkit.Maui.Markup.VisualElementExtensions.InputTransparent<TVisualElement>(this TVisualElement! element, bool inputTransparent) -> TVisualElement!
+*REMOVED*static CommunityToolkit.Maui.Markup.VisualElementExtensions.IsEnabled<TVisualElement>(this TVisualElement! element, bool isEnabled) -> TVisualElement!
+*REMOVED*static CommunityToolkit.Maui.Markup.VisualElementExtensions.IsVisible<TVisualElement>(this TVisualElement! element, bool isVisible) -> TVisualElement!
 CommunityToolkit.Maui.Markup.GenerateMarkupExtensionsAttribute
 CommunityToolkit.Maui.Markup.GenerateMarkupExtensionsAttribute.GenerateMarkupExtensionsAttribute() -> void
 CommunityToolkit.Maui.Markup.GenerateMarkupExtensionsAttribute.GenerateMarkupExtensionsAttribute(System.Type! controlType) -> void
@@ -15,3 +21,9 @@ static CommunityToolkit.Maui.Markup.ItemsViewExtensions.ItemTemplate<TItemsView>
 static CommunityToolkit.Maui.Markup.ItemsViewExtensions.ItemsSource<TItemsView>(this TItemsView! itemsView, System.Collections.IEnumerable? itemsSource) -> TItemsView!
 static CommunityToolkit.Maui.Markup.ItemsViewExtensions.RemainingItemsThresholdReachedCommand<TItemsView>(this TItemsView! itemsView, System.Windows.Input.ICommand? command) -> TItemsView!
 static CommunityToolkit.Maui.Markup.ItemsViewExtensions.RemainingItemsThresholdReachedCommand<TItemsView>(this TItemsView! itemsView, System.Windows.Input.ICommand? command, object? parameter) -> TItemsView!
+static CommunityToolkit.Maui.Markup.VisualElementExtensions.Background<TVisualElement>(this TVisualElement! element, Microsoft.Maui.Controls.Brush? backgroundBrush) -> TVisualElement!
+static CommunityToolkit.Maui.Markup.VisualElementExtensions.BackgroundColor<TVisualElement>(this TVisualElement! element, Microsoft.Maui.Graphics.Color? color) -> TVisualElement!
+static CommunityToolkit.Maui.Markup.VisualElementExtensions.Clip<TVisualElement>(this TVisualElement! element, Microsoft.Maui.Controls.Shapes.Geometry? clip) -> TVisualElement!
+static CommunityToolkit.Maui.Markup.VisualElementExtensions.InputTransparent<TVisualElement>(this TVisualElement! element, bool inputTransparent = true) -> TVisualElement!
+static CommunityToolkit.Maui.Markup.VisualElementExtensions.IsEnabled<TVisualElement>(this TVisualElement! element, bool isEnabled = true) -> TVisualElement!
+static CommunityToolkit.Maui.Markup.VisualElementExtensions.IsVisible<TVisualElement>(this TVisualElement! element, bool isVisible = true) -> TVisualElement!

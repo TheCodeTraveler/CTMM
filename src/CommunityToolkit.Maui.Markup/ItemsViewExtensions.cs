@@ -1,6 +1,4 @@
-﻿using System.Collections;
-using System.Windows.Input;
-namespace CommunityToolkit.Maui.Markup;
+﻿namespace CommunityToolkit.Maui.Markup;
 
 /// <summary>
 /// Fluent extension methods for <see cref="ItemsView"/>
