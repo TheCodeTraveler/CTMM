@@ -7,6 +7,9 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace CommunityToolkit.Maui.Markup.SourceGenerators;
 
+// What one [GenerateMarkupExtensions] target asks for
+sealed record AppAnalysisModel(EquatableArray<ControlContribution> Contributions, EquatableArray<MarkupRegistrationModel> Registrations, EquatableArray<DiagnosticInfo> Diagnostics);
+
 // App mode: internal Markup methods in the app for every control that [GenerateMarkupExtensions] names
 [Generator(LanguageNames.CSharp)]
 class GenerateMarkupExtensionsGenerator : IIncrementalGenerator
@@ -18,7 +21,10 @@ class GenerateMarkupExtensionsGenerator : IIncrementalGenerator
 
 	public void Initialize(IncrementalGeneratorInitializationContext context)
 	{
-		var controls = context.SyntaxProvider.ForAttributeWithMetadataName(attributeName, IsTarget, AnalyzeControls)
+		var analyses = context.SyntaxProvider.ForAttributeWithMetadataName(attributeName, IsTarget, AnalyzeControls);
+
+		// Without the positions of the diagnostics, so that an edit above a control doesn't regenerate its class
+		var controls = analyses.Select(static (analysis, _) => analysis.Contributions)
 			.WithTrackingName("Controls");
 
 		var classes = controls.Collect()
@@ -27,15 +33,32 @@ class GenerateMarkupExtensionsGenerator : IIncrementalGenerator
 
 		context.RegisterSourceOutput(classes, static (output, model) =>
 			output.AddSource(GetHintName(model.ClassName), SourceText.From(MarkupEmitter.EmitClass(model, shouldDisableWarnings: true), Encoding.UTF8)));
+
+		var registrations = analyses.Select(static (analysis, _) => analysis.Registrations)
+			.Collect()
+			.Select(static (registrations, _) => Merge(registrations))
+			.WithTrackingName("Registrations");
+
+		// No file without a registration
+		context.RegisterSourceOutput(registrations.SelectMany(static (merged, _) => merged.IsEmpty ? [] : new[] { merged }), static (output, merged) =>
+			output.AddSource("MarkupPropertyRegistrations.g.cs", SourceText.From(MarkupEmitter.EmitRegistrations(merged), Encoding.UTF8)));
+
+		var diagnostics = analyses.SelectMany(static (analysis, _) => analysis.Diagnostics.AsImmutableArray())
+			.WithTrackingName("Diagnostics");
+
+		context.RegisterSourceOutput(diagnostics.Combine(context.CompilationProvider), static (output, diagnostic) =>
+			output.ReportDiagnostic(diagnostic.Left.ToDiagnostic(diagnostic.Right)));
 	}
 
 	// A class, or the file that holds [assembly: GenerateMarkupExtensions(...)]
 	static bool IsTarget(SyntaxNode node, CancellationToken token) => node is TypeDeclarationSyntax or CompilationUnitSyntax;
 
-	static EquatableArray<ControlContribution> AnalyzeControls(GeneratorAttributeSyntaxContext context, CancellationToken token)
+	static AppAnalysisModel AnalyzeControls(GeneratorAttributeSyntaxContext context, CancellationToken token)
 	{
 		var compilation = context.SemanticModel.Compilation;
 		var contributions = ImmutableArray.CreateBuilder<ControlContribution>();
+		var registrations = ImmutableArray.CreateBuilder<MarkupRegistrationModel>();
+		var diagnostics = ImmutableArray.CreateBuilder<DiagnosticInfo>();
 		MarkupCoverage? coverage = null;
 
 		foreach (var attribute in context.Attributes)
@@ -47,11 +70,24 @@ class GenerateMarkupExtensionsGenerator : IIncrementalGenerator
 			}
 
 			coverage ??= new MarkupCoverage(attribute.AttributeClass.ContainingNamespace, compilation);
-			contributions.AddRange(AppControlAnalyzer.GetContributions(control, compilation, coverage, token));
+			var analysis = AppControlAnalyzer.Analyze(control, compilation, coverage, token);
+			contributions.AddRange(analysis.Contributions);
+			registrations.AddRange(analysis.Registrations);
+
+			// On the attribute, because the developer can't change a control from another library
+			var location = attribute.ApplicationSyntaxReference;
+			diagnostics.AddRange(analysis.Diagnostics.Select(diagnostic => new DiagnosticInfo(diagnostic.DescriptorId, location?.SyntaxTree.FilePath ?? "", location?.Span ?? default, diagnostic.MessageArguments)));
 		}
 
-		return contributions.ToImmutable();
+		return new(contributions.ToImmutable(), registrations.ToImmutable(), diagnostics.ToImmutable());
 	}
+
+	static EquatableArray<MarkupRegistrationModel> Merge(ImmutableArray<EquatableArray<MarkupRegistrationModel>> registrations) => registrations
+		.SelectMany(static item => item.AsImmutableArray())
+		.Distinct()
+		.OrderBy(static registration => registration.DeclaringTypeName, StringComparer.Ordinal)
+		.ThenBy(static registration => registration.PropertyName, StringComparer.Ordinal)
+		.ToImmutableArray();
 
 	static ImmutableArray<MarkupClassModel> Merge(ImmutableArray<EquatableArray<ControlContribution>> contributions)
 	{

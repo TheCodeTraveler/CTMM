@@ -174,7 +174,7 @@ class CachingTests
 
 		// Assert
 		var offenders = new List<string>();
-		foreach (var stepName in new[] { "Documentation", "ShippedApi", "Library", "Classes", "Errors" })
+		foreach (var stepName in new[] { "Documentation", "ShippedApi", "Library", "Classes", "Diagnostics" })
 		{
 			Assert.That(result.TrackedSteps[stepName], Is.Not.Empty);
 

@@ -7,7 +7,7 @@ using Microsoft.CodeAnalysis.CSharp;
 namespace CommunityToolkit.Maui.Markup.SourceGenerators;
 
 // Reads one opted-in control into the models that its methods are emitted from
-sealed class AppControlAnalyzer
+sealed partial class AppControlAnalyzer
 {
 	const string mauiControlsAssemblyName = "Microsoft.Maui.Controls";
 
@@ -43,11 +43,11 @@ sealed class AppControlAnalyzer
 		}
 	}
 
-	public static IEnumerable<ControlContribution> GetContributions(INamedTypeSymbol control, Compilation compilation, MarkupCoverage coverage, CancellationToken token)
+	public static ControlAnalysis Analyze(INamedTypeSymbol control, Compilation compilation, MarkupCoverage coverage, CancellationToken token)
 	{
 		if (control.TypeKind is not TypeKind.Class || !CanBeNamed(control, compilation))
 		{
-			return [];
+			return ControlAnalysis.Empty;
 		}
 
 		var types = new List<INamedTypeSymbol>();
@@ -57,7 +57,14 @@ sealed class AppControlAnalyzer
 			types.Add((INamedTypeSymbol)RemoveNullableAnnotations(type, compilation));
 		}
 
-		return types.Count is 0 ? [] : new AppControlAnalyzer(types, compilation, coverage, token).Analyze();
+		if (types.Count is 0)
+		{
+			return ControlAnalysis.Empty;
+		}
+
+		var analyzer = new AppControlAnalyzer(types, compilation, coverage, token);
+
+		return new(analyzer.GetContributions(), analyzer.GetRegistrations(), analyzer.GetDiagnostics());
 	}
 
 	static bool IsMauiOrObject(INamedTypeSymbol type) => type.ContainingAssembly?.Name is mauiControlsAssemblyName || type.SpecialType is SpecialType.System_Object;
@@ -102,7 +109,7 @@ sealed class AppControlAnalyzer
 				[.. namedType.TypeArguments.Select(static _ => NullableAnnotation.None)]);
 	}
 
-	IEnumerable<ControlContribution> Analyze()
+	ImmutableArray<ControlContribution> GetContributions()
 	{
 		foreach (var name in declarations.Keys.Where(CanHaveMethod))
 		{
@@ -116,20 +123,20 @@ sealed class AppControlAnalyzer
 			.Where(contribution => !contribution.Members.IsEmpty && !IsProvidedByAnotherAssembly(contribution.ClassName))];
 	}
 
-	bool CanHaveMethod(string name) => !HidesMauiMember(name) && !HasMethodOrEvent(name);
-
 	// A method for a property that hides a MAUI member would compete with Markup's method for that member
-	bool HidesMauiMember(string name)
+	bool CanHaveMethod(string name) => FindHiddenMauiMember(name) is null && !HasMethodOrEvent(name);
+
+	ISymbol? FindHiddenMauiMember(string name)
 	{
 		for (var type = types[types.Count - 1].BaseType; type is not null && type.SpecialType is not SpecialType.System_Object; type = type.BaseType)
 		{
-			if (type.GetMembers(name).Any(static member => member.DeclaredAccessibility is Accessibility.Public))
+			if (type.GetMembers(name).FirstOrDefault(static member => member.DeclaredAccessibility is Accessibility.Public) is ISymbol member)
 			{
-				return true;
+				return member;
 			}
 		}
 
-		return false;
+		return null;
 	}
 
 	// `control.Name(value)` would call the control's own member

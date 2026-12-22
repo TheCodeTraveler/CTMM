@@ -3,7 +3,7 @@ using Microsoft.CodeAnalysis;
 
 namespace CommunityToolkit.Maui.Markup.SourceGenerators;
 
-sealed record LibraryModel(EquatableArray<MarkupClassModel> Classes, EquatableArray<DiagnosticInfo> Errors);
+sealed record LibraryModel(EquatableArray<MarkupClassModel> Classes, EquatableArray<DiagnosticInfo> Diagnostics);
 
 // Reads the assembly attributes of MarkupSetters.cs into the models that Markup's methods are emitted from
 sealed class LibraryAnalyzer
@@ -17,7 +17,7 @@ sealed class LibraryAnalyzer
 	readonly List<(INamedTypeSymbol Type, AttributeData Attribute)> wholeTypes = [];
 	readonly List<(INamedTypeSymbol Type, string PropertyName)> skips = [];
 	readonly List<(INamedTypeSymbol Type, string? PropertyName, string DiagnosticId)> obsoletions = [];
-	readonly List<DiagnosticInfo> errors = [];
+	readonly List<DiagnosticInfo> diagnostics = [];
 
 	LibraryAnalyzer(Compilation compilation, CancellationToken token)
 	{
@@ -47,7 +47,7 @@ sealed class LibraryAnalyzer
 			}
 		}
 
-		return new(classes, analyzer.errors.ToImmutableArray());
+		return new(classes, analyzer.diagnostics.ToImmutableArray());
 	}
 
 	void ReadAttributes()
@@ -201,16 +201,41 @@ sealed class LibraryAnalyzer
 	{
 		var coverage = new MarkupCoverage(attribute.AttributeClass!.ContainingNamespace, compilation);
 
-		return type.GetMembers().OfType<IPropertySymbol>()
+		var properties = type.GetMembers().OfType<IPropertySymbol>()
 			.Where(property => MarkupPropertyRules.IsPublicDeclaration(property)
 				&& MarkupPropertyRules.CanBeSetWhenShipped(property)
 				&& !HasRow(type, property.Name)
-				&& !skips.Any(skip => IsSameType(skip.Type, type) && skip.PropertyName == property.Name)
-				&& !HidesInheritedMember(type, property.Name))
+				&& !skips.Any(skip => IsSameType(skip.Type, type) && skip.PropertyName == property.Name))
+			.ToList();
+
+		foreach (var property in properties)
+		{
+			ReportHiddenMember(type, property, coverage, attribute);
+		}
+
+		return properties.Where(property => FindHiddenMember(type, property.Name) is null)
 			.Select(property => new LibraryMember(type, property, MarkupPropertyRules.GetLibraryMethodName(property), null, null, attribute))
 			.Where(member => !HasMethodOrEvent(type, member.MethodName)
 				&& !coverage.IsCovered(member.MethodName, MarkupPropertyRules.GetParameterType(member.Property, compilation), type));
 	}
+
+	// Markup's method for the base property sets the hidden property, and the control keeps its own value
+	void ReportHiddenMember(INamedTypeSymbol type, IPropertySymbol property, MarkupCoverage coverage, AttributeData attribute)
+	{
+		if (FindHiddenMember(type, property.Name) is IPropertySymbol hiddenProperty
+			&& MarkupPropertyRules.CanBeSet(property)
+			&& MarkupPropertyRules.HasPublicBindableField(property)
+			&& (coverage.FindMethodForHiddenProperty(hiddenProperty, type) ?? FindRowMethod(hiddenProperty)) is string methodName)
+		{
+			AddDiagnostic(MarkupDiagnosticIds.HiddenMemberSkipped, attribute, type.Name, property.Name, hiddenProperty.ContainingType.Name, methodName);
+		}
+	}
+
+	// The methods of the rows aren't in the compilation that the generator reads
+	string? FindRowMethod(IPropertySymbol hiddenProperty) => rows
+		.Where(row => IsSameType(row.Type, hiddenProperty.ContainingType) && row.PropertyName == hiddenProperty.Name)
+		.Select(static row => GetNamedArgument(row.Attribute, "MethodName") ?? row.PropertyName)
+		.FirstOrDefault();
 
 	bool HasRow(INamedTypeSymbol type, string propertyName) => rows.Any(row => IsSameType(row.Type, type) && row.PropertyName == propertyName);
 
@@ -242,15 +267,17 @@ sealed class LibraryAnalyzer
 		return null;
 	}
 
-	void AddError(AttributeData? attribute, string subject, string problem)
+	void AddError(AttributeData? attribute, string subject, string problem) => AddDiagnostic(MarkupDiagnosticIds.InvalidLibrarySetup, attribute, subject, problem);
+
+	void AddDiagnostic(string descriptorId, AttributeData? attribute, params string[] messageArguments)
 	{
 		var reference = attribute?.ApplicationSyntaxReference;
 
-		errors.Add(new(
-			MarkupDiagnosticIds.InvalidLibrarySetup,
+		diagnostics.Add(new(
+			descriptorId,
 			reference?.SyntaxTree.FilePath ?? "",
 			reference?.Span ?? default,
-			ImmutableArray.Create(subject, problem)));
+			ImmutableArray.Create(messageArguments)));
 	}
 
 	static string Describe(INamedTypeSymbol type, string propertyName) => $"{type.ToDisplayString()}.{propertyName}";
@@ -265,8 +292,9 @@ sealed class LibraryAnalyzer
 		}
 	}
 
-	static bool HidesInheritedMember(INamedTypeSymbol type, string name) =>
-		GetBaseTypes(type).Any(baseType => baseType.GetMembers(name).Any(static member => member.DeclaredAccessibility is Accessibility.Public));
+	static ISymbol? FindHiddenMember(INamedTypeSymbol type, string name) => GetBaseTypes(type)
+		.SelectMany(baseType => baseType.GetMembers(name))
+		.FirstOrDefault(static member => member.DeclaredAccessibility is Accessibility.Public);
 
 	// `control.Name(value)` would call the control's own member
 	static bool HasMethodOrEvent(INamedTypeSymbol type, string name) =>

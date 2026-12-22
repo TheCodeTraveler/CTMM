@@ -34,10 +34,10 @@ sealed class MarkupLibraryGenerator : IIncrementalGenerator
 		context.RegisterSourceOutput(classes, static (output, model) =>
 			output.AddSource(model.ClassName + ".g.cs", SourceText.From(MarkupEmitter.EmitClass(model, shouldDisableWarnings: false), Encoding.UTF8)));
 
-		var errors = library.SelectMany(static (model, _) => model.Errors.AsImmutableArray()).WithTrackingName("Errors");
+		var diagnostics = library.SelectMany(static (model, _) => model.Diagnostics.AsImmutableArray()).WithTrackingName("Diagnostics");
 
-		context.RegisterSourceOutput(errors.Combine(context.CompilationProvider), static (output, error) =>
-			output.ReportDiagnostic(error.Left.ToDiagnostic(error.Right)));
+		context.RegisterSourceOutput(diagnostics.Combine(context.CompilationProvider), static (output, diagnostic) =>
+			output.ReportDiagnostic(diagnostic.Left.ToDiagnostic(diagnostic.Right)));
 	}
 
 	static bool HasName(AdditionalText file, string fileName) => Path.GetFileName(file.Path).Equals(fileName, StringComparison.OrdinalIgnoreCase);

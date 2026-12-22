@@ -20,6 +20,13 @@ static class MarkupPropertyRules
 
 	public static bool CanBeSet(IPropertySymbol property) => !IsObsolete(property) && CanBeSetWhenShipped(property);
 
+	// CommunityToolkit.Maui's generator adds the field of a [BindableProperty] partial property, which this compilation can't see yet
+	public static bool HasPublicBindableField(IPropertySymbol property) =>
+		property.ContainingType.GetMembers(property.Name + "Property").OfType<IFieldSymbol>()
+			.Any(static field => field is { IsStatic: true, DeclaredAccessibility: Accessibility.Public } && !IsObsoleteError(field) && field.Type.ToDisplayString() is "Microsoft.Maui.Controls.BindableProperty")
+		|| (property is { IsPartialDefinition: true, SetMethod.DeclaredAccessibility: Accessibility.Public }
+			&& property.GetAttributes().Any(static attribute => IsAttribute(attribute, "CommunityToolkit.Maui", "BindablePropertyAttribute")));
+
 	// A method that shipped stays when MAUI obsoletes its property
 	public static bool CanBeSetWhenShipped(IPropertySymbol property) =>
 		HasUsableSetter(property)
@@ -141,12 +148,14 @@ static class MarkupPropertyRules
 	static bool IsNeverBrowsable(ISymbol symbol) => symbol.GetAttributes().Any(static attribute =>
 		IsAttribute(attribute, "System.ComponentModel", "EditorBrowsableAttribute") && attribute.ConstructorArguments is [{ Value: 1 }]);
 
-	// [Obsolete(error: true)] is an error that the generated file's #pragma can't suppress
-	static bool IsUnusableType(ITypeSymbol type) => type switch
+	public static bool IsUnusableType(ITypeSymbol type) => type switch
 	{
 		IArrayTypeSymbol array => IsUnusableType(array.ElementType),
-		INamedTypeSymbol namedType => namedType.GetAttributes().Any(static attribute => IsAttribute(attribute, "System", "ObsoleteAttribute") && attribute.ConstructorArguments is [_, { Value: true }])
-			|| namedType.TypeArguments.Any(IsUnusableType),
+		INamedTypeSymbol namedType => IsObsoleteError(namedType) || namedType.TypeArguments.Any(IsUnusableType),
 		_ => false
 	};
+
+	// [Obsolete(error: true)] is an error that the generated file's #pragma can't suppress
+	static bool IsObsoleteError(ISymbol symbol) => symbol.GetAttributes()
+		.Any(static attribute => IsAttribute(attribute, "System", "ObsoleteAttribute") && attribute.ConstructorArguments is [_, { Value: true }]);
 }
