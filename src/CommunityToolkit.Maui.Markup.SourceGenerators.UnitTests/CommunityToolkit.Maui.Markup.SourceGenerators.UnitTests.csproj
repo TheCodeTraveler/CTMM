@@ -20,6 +20,13 @@
   <ItemGroup>
     <ProjectReference Include="..\CommunityToolkit.Maui.Markup\CommunityToolkit.Maui.Markup.csproj" />
     <ProjectReference Include="..\CommunityToolkit.Maui.Markup.SourceGenerators\CommunityToolkit.Maui.Markup.SourceGenerators.csproj" />
+    <!-- Both generators compile the same emitter files, so their types need separate names here -->
+    <ProjectReference Include="..\CommunityToolkit.Maui.Markup.SourceGenerators.Internal\CommunityToolkit.Maui.Markup.SourceGenerators.Internal.csproj" Aliases="LibraryMode" />
+  </ItemGroup>
+
+  <!-- The library-mode tests compile Markup's attributes from source, as Markup's own build does -->
+  <ItemGroup>
+    <None Include="..\CommunityToolkit.Maui.Markup\GenerateMarkupExtensionsAttribute.cs;..\CommunityToolkit.Maui.Markup\MarkupTableAttributes.cs" Link="MarkupSources\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

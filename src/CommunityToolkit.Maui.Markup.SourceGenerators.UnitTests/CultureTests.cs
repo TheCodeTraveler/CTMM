@@ -71,14 +71,61 @@ class CultureTests
 		}
 	}
 
-	static string GenerateIn(CultureInfo culture)
+	[TestCase("tr-TR")]
+	[TestCase("az-Latn-AZ")]
+	[TestCase("de-DE")]
+	[TestCase("sv-SE")]
+	[TestCase("ar-SA")]
+	public void LibraryModeText_IsTheSameInEveryCulture(string cultureName)
+	{
+		// Arrange
+		var expected = GenerateLibraryIn(CultureInfo.InvariantCulture);
+
+		// Act
+		var actual = GenerateLibraryIn(CultureInfo.GetCultureInfo(cultureName));
+
+		// Assert
+		using (Assert.EnterMultipleScope())
+		{
+			Assert.That(actual, Is.EqualTo(expected));
+			Assert.That(expected, Does.Contain("IndicatorWidth = (float)indicatorWidth;"));
+			Assert.That(expected, Does.Contain("TIİiı"));
+		}
+	}
+
+	static string GenerateIn(CultureInfo culture) => RunIn(culture, static () => AppModeHost.Generate(source));
+
+	static string GenerateLibraryIn(CultureInfo culture) => RunIn(culture, static () => LibraryModeHost.Generate(
+		LibraryModeHost.Source(
+			"""
+			public class IİiıBase : View
+			{
+				public float IndicatorWidth { get; set; }
+
+				public bool isİnline { get; set; }
+
+				public bool IsInline { get; set; }
+
+				public bool ısInline { get; set; }
+
+				public ICommand? İptalCommand { get; set; }
+
+				public object? İptalCommandParameter { get; set; }
+			}
+			""",
+			"""
+			[assembly: GenerateMarkupExtensions(typeof(IİiıBase))]
+			"""),
+		LibraryModeHost.Documentation(("P:Demo.IİiıBase.IndicatorWidth", "Gets or sets the WIDTH of the indicator."))));
+
+	static string RunIn(CultureInfo culture, Func<string> generate)
 	{
 		var (originalCulture, originalUICulture) = (CultureInfo.CurrentCulture, CultureInfo.CurrentUICulture);
 		try
 		{
 			CultureInfo.CurrentCulture = CultureInfo.CurrentUICulture = culture;
 
-			return AppModeHost.Generate(source);
+			return generate();
 		}
 		finally
 		{

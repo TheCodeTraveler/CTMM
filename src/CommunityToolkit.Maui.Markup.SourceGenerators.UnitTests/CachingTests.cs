@@ -41,6 +41,23 @@ class CachingTests
 
 	static readonly string[] stepNames = ["Controls", "Classes"];
 
+	static readonly string librarySource = LibraryModeHost.Source(
+		"""
+		public class Gauge : View
+		{
+			public int Level { get; set; }
+		}
+
+		public class Dial : View
+		{
+			public int Ticks { get; set; }
+		}
+		""",
+		"""
+		[assembly: GenerateMarkupExtensions(typeof(Gauge))]
+		[assembly: GenerateMarkupExtensions(typeof(Dial))]
+		""");
+
 	[Test]
 	public void UnrelatedEdit_ReusesEveryCachedOutput()
 	{
@@ -109,6 +126,80 @@ class CachingTests
 		}
 
 		Assert.That(offenders, Is.Empty);
+	}
+
+	[TestCase("Unrelated.cs", "class Unrelated { void Run() { } }")]
+	[TestCase("Library.cs", null)]
+	public void LibraryMode_AnEditThatKeepsTheRows_ReusesEveryCachedOutput(string editedFileName, string? editedSource)
+	{
+		// Arrange
+		editedSource ??= librarySource.Replace("[assembly:", "// A comment that moves the rows down\n[assembly:", StringComparison.Ordinal);
+
+		// Act
+		var result = RunLibraryAfterEdit(librarySource, editedFileName, editedSource);
+
+		// Assert
+		using (Assert.EnterMultipleScope())
+		{
+			Assert.That(GetReasons(result.TrackedSteps["Documentation"]), Is.Not.Empty.And.All.AnyOf(IncrementalStepRunReason.Cached, IncrementalStepRunReason.Unchanged));
+			Assert.That(GetReasons(result.TrackedSteps["ShippedApi"]), Is.Not.Empty.And.All.AnyOf(IncrementalStepRunReason.Cached, IncrementalStepRunReason.Unchanged));
+			Assert.That(GetReasons(result.TrackedSteps["Classes"]), Is.Not.Empty.And.All.AnyOf(IncrementalStepRunReason.Cached, IncrementalStepRunReason.Unchanged));
+			Assert.That(GetReasons(result.TrackedOutputSteps["SourceOutput"]), Is.Not.Empty.And.All.AnyOf(IncrementalStepRunReason.Cached, IncrementalStepRunReason.Unchanged));
+		}
+	}
+
+	[Test]
+	public void LibraryMode_EditingOneType_RegeneratesOnlyItsClass()
+	{
+		// Act
+		var result = RunLibraryAfterEdit(librarySource, "Library.cs", librarySource.Replace("Ticks", "Notches", StringComparison.Ordinal));
+
+		// Assert
+		using (Assert.EnterMultipleScope())
+		{
+			Assert.That(GetReasons(result.TrackedOutputSteps["SourceOutput"]).Where(static reason => reason is IncrementalStepRunReason.Modified), Has.Exactly(1).Items);
+			Assert.That(GetReasons(result.TrackedOutputSteps["SourceOutput"]).Where(static reason => reason is IncrementalStepRunReason.Cached or IncrementalStepRunReason.Unchanged), Has.Exactly(1).Items);
+			Assert.That(AppModeHost.Format(result.GeneratedSources), Does.Contain("Notches"));
+		}
+	}
+
+	[Test]
+	public void LibraryMode_PipelineValues_HoldNoRoslynObjects()
+	{
+		// Arrange
+		var source = librarySource.Replace("[assembly:", "[assembly: MarkupSetter(typeof(Gauge), \"Missing\")]\n[assembly:", StringComparison.Ordinal);
+
+		// Act
+		var result = RunLibraryAfterEdit(source, "Unrelated.cs", "class Unrelated { }");
+
+		// Assert
+		var offenders = new List<string>();
+		foreach (var stepName in new[] { "Documentation", "ShippedApi", "Classes", "Errors" })
+		{
+			Assert.That(result.TrackedSteps[stepName], Is.Not.Empty);
+
+			foreach (var (value, _) in result.TrackedSteps[stepName].SelectMany(static step => step.Outputs))
+			{
+				FindRoslynObjects(value, stepName, new HashSet<object>(ReferenceEqualityComparer.Instance), offenders);
+			}
+		}
+
+		Assert.That(offenders, Is.Empty);
+	}
+
+	static GeneratorRunResult RunLibraryAfterEdit(string source, string editedFileName, string editedSource)
+	{
+		var compilation = LibraryModeHost.Compile(source).AddSyntaxTrees(LibraryModeHost.Parse("class Unrelated { }", "Unrelated.cs"));
+		var editedTree = compilation.SyntaxTrees.Single(tree => tree.FilePath == editedFileName);
+		var additionalTexts = LibraryModeHost.CreateAdditionalTexts(LibraryModeHost.EmptyDocumentation, LibraryModeHost.EmptyShippedApi);
+
+		var driver = LibraryModeHost.CreateDriver(additionalTexts).RunGenerators(compilation);
+		driver = driver.RunGenerators(compilation.ReplaceSyntaxTree(editedTree, LibraryModeHost.Parse(editedSource, editedFileName)));
+
+		var result = driver.GetRunResult().Results.Single();
+		Assert.That(result.Exception, Is.Null);
+
+		return result;
 	}
 
 	static GeneratorRunResult RunAfterEdit(string editedFileName, string editedSource)
