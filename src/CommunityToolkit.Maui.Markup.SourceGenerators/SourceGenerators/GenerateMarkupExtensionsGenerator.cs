@@ -63,14 +63,19 @@ class GenerateMarkupExtensionsGenerator : IIncrementalGenerator
 
 		foreach (var attribute in context.Attributes)
 		{
-			var control = attribute.ConstructorArguments is [var argument] ? argument.Value as INamedTypeSymbol : context.TargetSymbol as INamedTypeSymbol;
-			if (control is null || attribute.AttributeClass is null)
+			if (attribute.AttributeClass is null)
 			{
 				continue;
 			}
 
 			coverage ??= new MarkupCoverage(attribute.AttributeClass.ContainingNamespace, compilation);
-			var analysis = AppControlAnalyzer.Analyze(control, compilation, coverage, token);
+			var target = attribute.ConstructorArguments is [var argument] ? argument.Value as ITypeSymbol : context.TargetSymbol;
+			var analysis = target switch
+			{
+				INamedTypeSymbol control => AppControlAnalyzer.Analyze(control, compilation, coverage, token),
+				ITypeSymbol type => ControlAnalysis.CreateNothingGenerated(type.ToDisplayString(), NothingGeneratedReasons.NotAClass),
+				_ => ControlAnalysis.CreateNothingGenerated(context.TargetSymbol.Name, NothingGeneratedReasons.NoControlNamed)
+			};
 			contributions.AddRange(analysis.Contributions);
 			registrations.AddRange(analysis.Registrations);
 

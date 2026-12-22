@@ -148,7 +148,7 @@ class DiagnosticTests
 	public void ControlWithItsOwnMethodOfThatName_ReportsNothing()
 	{
 		// Arrange
-		var source = AppModeHost.App("public class TagBase : ContentView { public int Row { get; set; } }\n[GenerateMarkupExtensions] public class Tag : TagBase { public new void Row(int row) { } }");
+		var source = AppModeHost.App("public class TagBase : ContentView { public int Row { get; set; } }\n[GenerateMarkupExtensions] public class Tag : TagBase { public new void Row(int row) { } public int Depth { get; set; } }");
 
 		// Act
 		var diagnostics = Diagnose(source);
@@ -383,7 +383,7 @@ class DiagnosticTests
 	{
 		// Arrange
 		var source = AppModeHost.App(
-			rowControl + "\npublic class Quiet : ContentView { }",
+			rowControl + "\npublic class Quiet : ContentView { public int Depth { get; set; } }",
 			"[assembly: GenerateMarkupExtensions(typeof(Demo.Quiet))]\n[assembly: GenerateMarkupExtensions(typeof(Demo.Tag))]");
 
 		// Act
@@ -507,7 +507,8 @@ class DiagnosticTests
 
 	static int GetLine(GeneratorDriverRunResult result) => result.Diagnostics.Single().Location.GetLineSpan().StartLinePosition.Line;
 
-	static string Control(string declaration, string members) => AppModeHost.App($"[GenerateMarkupExtensions] public class {declaration} {{ {members} }}");
+	// Depth gets a method, because a control for which nothing is generated has a warning of its own
+	static string Control(string declaration, string members) => AppModeHost.App($"[GenerateMarkupExtensions] public class {declaration} {{ {members} public int Depth {{ get; set; }} }}");
 
 	static IEnumerable<string> Diagnose(string source) => AppModeHost.Diagnose(AppModeHost.Compile(source)).Select(Describe);
 

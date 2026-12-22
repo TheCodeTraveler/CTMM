@@ -16,6 +16,15 @@ static class MarkupDiagnostics
 		isEnabledByDefault: true,
 		helpLinkUri: helpLinkUri + MarkupDiagnosticIds.MarkupMethodDoesNotSetProperty.ToLowerInvariant());
 
+	public static readonly DiagnosticDescriptor NothingGenerated = new(
+		MarkupDiagnosticIds.NothingGenerated,
+		"[GenerateMarkupExtensions] generated nothing",
+		"No methods were generated for '{0}': {1}",
+		category,
+		DiagnosticSeverity.Warning,
+		isEnabledByDefault: true,
+		helpLinkUri: helpLinkUri + MarkupDiagnosticIds.NothingGenerated.ToLowerInvariant());
+
 	public static readonly DiagnosticDescriptor InvalidLibrarySetup = new(
 		MarkupDiagnosticIds.InvalidLibrarySetup,
 		"Markup's library generator can't emit a method",
@@ -28,6 +37,7 @@ static class MarkupDiagnostics
 	{
 		MarkupDiagnosticIds.MarkupMethodDoesNotSetProperty => MarkupMethodDoesNotSetProperty,
 		MarkupDiagnosticIds.HiddenMemberSkipped => HiddenMemberSkipped,
+		MarkupDiagnosticIds.NothingGenerated => NothingGenerated,
 		MarkupDiagnosticIds.InvalidLibrarySetup => InvalidLibrarySetup,
 		_ => throw new ArgumentOutOfRangeException(nameof(id), id, "No descriptor has this id")
 	};

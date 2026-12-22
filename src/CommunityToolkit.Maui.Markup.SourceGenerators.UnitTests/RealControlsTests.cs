@@ -45,6 +45,8 @@ class RealControlsTests
 		"AvatarView.FontAttributes", "AvatarView.FontFamily", "AvatarView.FontSize", "AvatarView.Text", "AvatarView.TextColor", "SegmentedControl.TextColor"
 	];
 
+	static readonly string[] controlsWithoutSettableProperties = ["SelectAllTextBehavior", "SetFocusOnEntryCompletedBehavior", "ValueConverterExtension", "LazyView"];
+
 	[Test]
 	public void EveryPropertyOfEveryCommunityToolkitControl()
 	{
@@ -129,8 +131,8 @@ class RealControlsTests
 			Assert.That(exceptions, Is.EquivalentTo(expectedExceptions.Select(static exception => exception.Property)));
 			Assert.That(silentCalls.Distinct(), Is.EquivalentTo(expectedSilentCalls.Select(static call => call.Property)));
 			Assert.That(registrations, Is.EqualTo(expectedRegistrations));
-			Assert.That(diagnostics.Select(static diagnostic => diagnostic.Id), Is.EqualTo(new[] { MarkupDiagnosticIds.HiddenMemberSkipped }));
-			Assert.That(diagnostics.Select(static diagnostic => diagnostic.Message), Has.All.Contains("'Popup.Margin'"));
+			Assert.That(diagnostics.Where(static diagnostic => diagnostic.Id is MarkupDiagnosticIds.HiddenMemberSkipped).Select(static diagnostic => diagnostic.Message), Is.EqualTo(new[] { "No method was generated for 'Popup.Margin', because it hides 'View.Margin' and Markup's Margin() sets the hidden property. Use .Set(Popup.MarginProperty, value)." }));
+			Assert.That(diagnostics.Where(static diagnostic => diagnostic.Id is not MarkupDiagnosticIds.HiddenMemberSkipped), Is.EqualTo(controlsWithoutSettableProperties.Select(static control => (MarkupDiagnosticIds.NothingGenerated, $"No methods were generated for '{control}': it has no settable property that needs a method"))));
 		}
 	}
 

@@ -45,9 +45,15 @@ sealed partial class AppControlAnalyzer
 
 	public static ControlAnalysis Analyze(INamedTypeSymbol control, Compilation compilation, MarkupCoverage coverage, CancellationToken token)
 	{
-		if (control.TypeKind is not TypeKind.Class || !CanBeNamed(control, compilation))
+		// The compiler already reports a type that doesn't exist
+		if (!control.IsUnboundGenericType && ContainsError(control))
 		{
 			return ControlAnalysis.Empty;
+		}
+
+		if (FindReasonForNoMethods(control, compilation) is string reason)
+		{
+			return ControlAnalysis.CreateNothingGenerated(control.Name, reason);
 		}
 
 		var types = new List<INamedTypeSymbol>();
@@ -57,14 +63,36 @@ sealed partial class AppControlAnalyzer
 			types.Add((INamedTypeSymbol)RemoveNullableAnnotations(type, compilation));
 		}
 
-		if (types.Count is 0)
-		{
-			return ControlAnalysis.Empty;
-		}
-
 		var analyzer = new AppControlAnalyzer(types, compilation, coverage, token);
 
 		return new(analyzer.GetContributions(), analyzer.GetRegistrations(), analyzer.GetDiagnostics());
+	}
+
+	static bool ContainsError(ITypeSymbol type) => type is { TypeKind: TypeKind.Error } || (type is INamedTypeSymbol namedType && namedType.TypeArguments.Any(ContainsError));
+
+	static bool IsOpenGeneric(INamedTypeSymbol type) =>
+		type.IsUnboundGenericType
+		|| type.TypeArguments.Any(static typeArgument => typeArgument is ITypeParameterSymbol || (typeArgument is INamedTypeSymbol namedType && IsOpenGeneric(namedType)))
+		|| (type.ContainingType is INamedTypeSymbol containingType && IsOpenGeneric(containingType));
+
+	static string? FindReasonForNoMethods(INamedTypeSymbol control, Compilation compilation)
+	{
+		if (control.TypeKind is not TypeKind.Class)
+		{
+			return NothingGeneratedReasons.NotAClass;
+		}
+
+		if (IsMauiOrObject(control))
+		{
+			return NothingGeneratedReasons.MauiControl;
+		}
+
+		if (IsOpenGeneric(control))
+		{
+			return NothingGeneratedReasons.OpenGenericType;
+		}
+
+		return CanBeNamed(control, compilation) ? null : NothingGeneratedReasons.InaccessibleType;
 	}
 
 	static bool IsMauiOrObject(INamedTypeSymbol type) => type.ContainingAssembly?.Name is mauiControlsAssemblyName || type.SpecialType is SpecialType.System_Object;

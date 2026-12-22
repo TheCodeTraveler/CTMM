@@ -6,6 +6,20 @@ namespace CommunityToolkit.Maui.Markup.SourceGenerators;
 sealed record ControlAnalysis(ImmutableArray<ControlContribution> Contributions, ImmutableArray<MarkupRegistrationModel> Registrations, ImmutableArray<MarkupDiagnosticModel> Diagnostics)
 {
 	public static ControlAnalysis Empty { get; } = new([], [], []);
+
+	public static ControlAnalysis CreateNothingGenerated(string controlName, string reason) =>
+		new([], [], [new(MarkupDiagnosticIds.NothingGenerated, ImmutableArray.Create(controlName, reason))]);
+}
+
+static class NothingGeneratedReasons
+{
+	public const string NoControlNamed = "name the control, as in [assembly: GenerateMarkupExtensions(typeof(MyControl))]";
+	public const string NotAClass = "it isn't a class";
+	public const string MauiControl = "Markup itself provides the methods for MAUI's controls";
+	public const string OpenGenericType = "it has type parameters, so opt in a class that derives from it or a closed type such as typeof(MyControl<string>)";
+	public const string InaccessibleType = "generated code can't access it, so make it public or internal";
+	public const string NoSettableProperty = "it has no settable property that needs a method";
+	public const string HidesMauiProperties = "its properties hide those of MAUI, so use .Set(property, value)";
 }
 
 // How the setters that ship in Markup meet the control's own properties: which to register, and which they can't set
@@ -71,8 +85,16 @@ sealed partial class AppControlAnalyzer
 			}
 		}
 
+		if (GeneratesNothing() && !diagnostics.Any(static diagnostic => diagnostic.DescriptorId is MarkupDiagnosticIds.MarkupMethodDoesNotSetProperty))
+		{
+			diagnostics.Add(new(MarkupDiagnosticIds.NothingGenerated, ImmutableArray.Create(control.Name, diagnostics.Count is 0 ? NothingGeneratedReasons.NoSettableProperty : NothingGeneratedReasons.HidesMauiProperties)));
+		}
+
 		return diagnostics.ToImmutable();
 	}
+
+	// A class that another assembly already provides still gives the control its methods
+	bool GeneratesNothing() => members.Values.All(static typeMembers => typeMembers.All(static member => member.IsBlocked)) && !declarations.Values.SelectMany(static properties => properties).Any(CanBeRegistered);
 
 	// Markup's method for the MAUI property sets the hidden property, and the control keeps its own value
 	MarkupDiagnosticModel? GetHiddenMemberDiagnostic(string name, ISymbol hiddenMember)

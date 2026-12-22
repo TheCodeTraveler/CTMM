@@ -5,6 +5,7 @@ static class MarkupDiagnosticIds
 {
 	public const string MarkupMethodDoesNotSetProperty = "MCTM004";
 	public const string HiddenMemberSkipped = "MCTM005";
+	public const string NothingGenerated = "MCTM006";
 	public const string TextAlignmentForwarder = "MCTM102";
 	public const string EntryCellTextAlignment = "MCTM103";
 	public const string InvalidLibrarySetup = "MCTM901";
