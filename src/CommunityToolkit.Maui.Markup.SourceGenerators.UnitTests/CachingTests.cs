@@ -213,14 +213,14 @@ class CachingTests
 	public void LibraryMode_PipelineValues_HoldNoRoslynObjects()
 	{
 		// Arrange
-		var source = librarySource.Replace("[assembly:", "[assembly: MarkupSetter(typeof(Gauge), \"Missing\")]\n[assembly:", StringComparison.Ordinal);
+		var source = librarySource.Replace("[assembly:", "[assembly: MarkupTextAlignment]\n[assembly: MarkupSetter(typeof(Gauge), \"Missing\")]\n[assembly:", StringComparison.Ordinal);
 
 		// Act
 		var result = RunLibraryAfterEdit(source, "Unrelated.cs", "class Unrelated { }");
 
 		// Assert
 		var offenders = new List<string>();
-		foreach (var stepName in new[] { "Documentation", "ShippedApi", "Library", "Classes", "Diagnostics" })
+		foreach (var stepName in new[] { "Documentation", "ShippedApi", "Library", "Classes", "TextAlignment", "Diagnostics" })
 		{
 			Assert.That(result.TrackedSteps[stepName], Is.Not.Empty);
 

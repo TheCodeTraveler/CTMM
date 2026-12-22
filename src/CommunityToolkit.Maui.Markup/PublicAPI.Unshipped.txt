@@ -11,18 +11,107 @@
 *REMOVED*static CommunityToolkit.Maui.Markup.VisualElementExtensions.InputTransparent<TVisualElement>(this TVisualElement! element, bool inputTransparent) -> TVisualElement!
 *REMOVED*static CommunityToolkit.Maui.Markup.VisualElementExtensions.IsEnabled<TVisualElement>(this TVisualElement! element, bool isEnabled) -> TVisualElement!
 *REMOVED*static CommunityToolkit.Maui.Markup.VisualElementExtensions.IsVisible<TVisualElement>(this TVisualElement! element, bool isVisible) -> TVisualElement!
+CommunityToolkit.Maui.Markup.EditorExtensions
+CommunityToolkit.Maui.Markup.EntryCellExtensions
+CommunityToolkit.Maui.Markup.EntryExtensions
 CommunityToolkit.Maui.Markup.GenerateMarkupExtensionsAttribute
 CommunityToolkit.Maui.Markup.GenerateMarkupExtensionsAttribute.GenerateMarkupExtensionsAttribute() -> void
 CommunityToolkit.Maui.Markup.GenerateMarkupExtensionsAttribute.GenerateMarkupExtensionsAttribute(System.Type! controlType) -> void
+CommunityToolkit.Maui.Markup.LeftToRight.EditorTextAlignmentExtensions
+CommunityToolkit.Maui.Markup.LeftToRight.EntryCellTextAlignmentExtensions
+CommunityToolkit.Maui.Markup.LeftToRight.EntryTextAlignmentExtensions
+CommunityToolkit.Maui.Markup.LeftToRight.LabelTextAlignmentExtensions
+CommunityToolkit.Maui.Markup.LeftToRight.PickerTextAlignmentExtensions
+CommunityToolkit.Maui.Markup.LeftToRight.SearchBarTextAlignmentExtensions
 CommunityToolkit.Maui.Markup.MarkupPropertyRegistry
+CommunityToolkit.Maui.Markup.PickerExtensions
+CommunityToolkit.Maui.Markup.RightToLeft.EditorTextAlignmentExtensions
+CommunityToolkit.Maui.Markup.RightToLeft.EntryCellTextAlignmentExtensions
+CommunityToolkit.Maui.Markup.RightToLeft.EntryTextAlignmentExtensions
+CommunityToolkit.Maui.Markup.RightToLeft.LabelTextAlignmentExtensions
+CommunityToolkit.Maui.Markup.RightToLeft.PickerTextAlignmentExtensions
+CommunityToolkit.Maui.Markup.RightToLeft.SearchBarTextAlignmentExtensions
+CommunityToolkit.Maui.Markup.SearchBarExtensions
 static CommunityToolkit.Maui.Markup.BindableObjectExtensions.Set<TBindable>(this TBindable! bindable, Microsoft.Maui.Controls.BindableProperty! property, object? value) -> TBindable!
+static CommunityToolkit.Maui.Markup.EditorExtensions.TextBottom<TEditor>(this TEditor! editor) -> TEditor!
+static CommunityToolkit.Maui.Markup.EditorExtensions.TextCenter<TEditor>(this TEditor! editor) -> TEditor!
+static CommunityToolkit.Maui.Markup.EditorExtensions.TextCenterHorizontal<TEditor>(this TEditor! editor) -> TEditor!
+static CommunityToolkit.Maui.Markup.EditorExtensions.TextCenterVertical<TEditor>(this TEditor! editor) -> TEditor!
+static CommunityToolkit.Maui.Markup.EditorExtensions.TextEnd<TEditor>(this TEditor! editor) -> TEditor!
+static CommunityToolkit.Maui.Markup.EditorExtensions.TextJustify<TEditor>(this TEditor! editor) -> TEditor!
+static CommunityToolkit.Maui.Markup.EditorExtensions.TextStart<TEditor>(this TEditor! editor) -> TEditor!
+static CommunityToolkit.Maui.Markup.EditorExtensions.TextTop<TEditor>(this TEditor! editor) -> TEditor!
+static CommunityToolkit.Maui.Markup.EntryCellExtensions.TextBottom<TEntryCell>(this TEntryCell! entryCell) -> TEntryCell!
+static CommunityToolkit.Maui.Markup.EntryCellExtensions.TextCenter<TEntryCell>(this TEntryCell! entryCell) -> TEntryCell!
+static CommunityToolkit.Maui.Markup.EntryCellExtensions.TextCenterHorizontal<TEntryCell>(this TEntryCell! entryCell) -> TEntryCell!
+static CommunityToolkit.Maui.Markup.EntryCellExtensions.TextCenterVertical<TEntryCell>(this TEntryCell! entryCell) -> TEntryCell!
+static CommunityToolkit.Maui.Markup.EntryCellExtensions.TextEnd<TEntryCell>(this TEntryCell! entryCell) -> TEntryCell!
+static CommunityToolkit.Maui.Markup.EntryCellExtensions.TextJustify<TEntryCell>(this TEntryCell! entryCell) -> TEntryCell!
+static CommunityToolkit.Maui.Markup.EntryCellExtensions.TextStart<TEntryCell>(this TEntryCell! entryCell) -> TEntryCell!
+static CommunityToolkit.Maui.Markup.EntryCellExtensions.TextTop<TEntryCell>(this TEntryCell! entryCell) -> TEntryCell!
+static CommunityToolkit.Maui.Markup.EntryExtensions.TextBottom<TEntry>(this TEntry! entry) -> TEntry!
+static CommunityToolkit.Maui.Markup.EntryExtensions.TextCenter<TEntry>(this TEntry! entry) -> TEntry!
+static CommunityToolkit.Maui.Markup.EntryExtensions.TextCenterHorizontal<TEntry>(this TEntry! entry) -> TEntry!
+static CommunityToolkit.Maui.Markup.EntryExtensions.TextCenterVertical<TEntry>(this TEntry! entry) -> TEntry!
+static CommunityToolkit.Maui.Markup.EntryExtensions.TextEnd<TEntry>(this TEntry! entry) -> TEntry!
+static CommunityToolkit.Maui.Markup.EntryExtensions.TextJustify<TEntry>(this TEntry! entry) -> TEntry!
+static CommunityToolkit.Maui.Markup.EntryExtensions.TextStart<TEntry>(this TEntry! entry) -> TEntry!
+static CommunityToolkit.Maui.Markup.EntryExtensions.TextTop<TEntry>(this TEntry! entry) -> TEntry!
 static CommunityToolkit.Maui.Markup.ItemsViewExtensions.EmptyView<TItemsView>(this TItemsView! itemsView, object? view) -> TItemsView!
 static CommunityToolkit.Maui.Markup.ItemsViewExtensions.EmptyViewTemplate<TItemsView>(this TItemsView! itemsView, Microsoft.Maui.Controls.DataTemplate? view) -> TItemsView!
 static CommunityToolkit.Maui.Markup.ItemsViewExtensions.ItemTemplate<TItemsView>(this TItemsView! itemsView, Microsoft.Maui.Controls.DataTemplate? template) -> TItemsView!
 static CommunityToolkit.Maui.Markup.ItemsViewExtensions.ItemsSource<TItemsView>(this TItemsView! itemsView, System.Collections.IEnumerable? itemsSource) -> TItemsView!
 static CommunityToolkit.Maui.Markup.ItemsViewExtensions.RemainingItemsThresholdReachedCommand<TItemsView>(this TItemsView! itemsView, System.Windows.Input.ICommand? command) -> TItemsView!
 static CommunityToolkit.Maui.Markup.ItemsViewExtensions.RemainingItemsThresholdReachedCommand<TItemsView>(this TItemsView! itemsView, System.Windows.Input.ICommand? command, object? parameter) -> TItemsView!
+static CommunityToolkit.Maui.Markup.LabelExtensions.TextBottom<TLabel>(this TLabel! label) -> TLabel!
+static CommunityToolkit.Maui.Markup.LabelExtensions.TextCenter<TLabel>(this TLabel! label) -> TLabel!
+static CommunityToolkit.Maui.Markup.LabelExtensions.TextCenterHorizontal<TLabel>(this TLabel! label) -> TLabel!
+static CommunityToolkit.Maui.Markup.LabelExtensions.TextCenterVertical<TLabel>(this TLabel! label) -> TLabel!
+static CommunityToolkit.Maui.Markup.LabelExtensions.TextEnd<TLabel>(this TLabel! label) -> TLabel!
+static CommunityToolkit.Maui.Markup.LabelExtensions.TextJustify<TLabel>(this TLabel! label) -> TLabel!
+static CommunityToolkit.Maui.Markup.LabelExtensions.TextStart<TLabel>(this TLabel! label) -> TLabel!
+static CommunityToolkit.Maui.Markup.LabelExtensions.TextTop<TLabel>(this TLabel! label) -> TLabel!
+static CommunityToolkit.Maui.Markup.LeftToRight.EditorTextAlignmentExtensions.TextLeft<TEditor>(this TEditor! editor) -> TEditor!
+static CommunityToolkit.Maui.Markup.LeftToRight.EditorTextAlignmentExtensions.TextRight<TEditor>(this TEditor! editor) -> TEditor!
+static CommunityToolkit.Maui.Markup.LeftToRight.EntryCellTextAlignmentExtensions.TextLeft<TEntryCell>(this TEntryCell! entryCell) -> TEntryCell!
+static CommunityToolkit.Maui.Markup.LeftToRight.EntryCellTextAlignmentExtensions.TextRight<TEntryCell>(this TEntryCell! entryCell) -> TEntryCell!
+static CommunityToolkit.Maui.Markup.LeftToRight.EntryTextAlignmentExtensions.TextLeft<TEntry>(this TEntry! entry) -> TEntry!
+static CommunityToolkit.Maui.Markup.LeftToRight.EntryTextAlignmentExtensions.TextRight<TEntry>(this TEntry! entry) -> TEntry!
+static CommunityToolkit.Maui.Markup.LeftToRight.LabelTextAlignmentExtensions.TextLeft<TLabel>(this TLabel! label) -> TLabel!
+static CommunityToolkit.Maui.Markup.LeftToRight.LabelTextAlignmentExtensions.TextRight<TLabel>(this TLabel! label) -> TLabel!
+static CommunityToolkit.Maui.Markup.LeftToRight.PickerTextAlignmentExtensions.TextLeft<TPicker>(this TPicker! picker) -> TPicker!
+static CommunityToolkit.Maui.Markup.LeftToRight.PickerTextAlignmentExtensions.TextRight<TPicker>(this TPicker! picker) -> TPicker!
+static CommunityToolkit.Maui.Markup.LeftToRight.SearchBarTextAlignmentExtensions.TextLeft<TSearchBar>(this TSearchBar! searchBar) -> TSearchBar!
+static CommunityToolkit.Maui.Markup.LeftToRight.SearchBarTextAlignmentExtensions.TextRight<TSearchBar>(this TSearchBar! searchBar) -> TSearchBar!
 static CommunityToolkit.Maui.Markup.MarkupPropertyRegistry.Register(System.Type! controlType, string! propertyName, Microsoft.Maui.Controls.BindableProperty! property) -> void
+static CommunityToolkit.Maui.Markup.PickerExtensions.TextBottom<TPicker>(this TPicker! picker) -> TPicker!
+static CommunityToolkit.Maui.Markup.PickerExtensions.TextCenter<TPicker>(this TPicker! picker) -> TPicker!
+static CommunityToolkit.Maui.Markup.PickerExtensions.TextCenterHorizontal<TPicker>(this TPicker! picker) -> TPicker!
+static CommunityToolkit.Maui.Markup.PickerExtensions.TextCenterVertical<TPicker>(this TPicker! picker) -> TPicker!
+static CommunityToolkit.Maui.Markup.PickerExtensions.TextEnd<TPicker>(this TPicker! picker) -> TPicker!
+static CommunityToolkit.Maui.Markup.PickerExtensions.TextJustify<TPicker>(this TPicker! picker) -> TPicker!
+static CommunityToolkit.Maui.Markup.PickerExtensions.TextStart<TPicker>(this TPicker! picker) -> TPicker!
+static CommunityToolkit.Maui.Markup.PickerExtensions.TextTop<TPicker>(this TPicker! picker) -> TPicker!
+static CommunityToolkit.Maui.Markup.RightToLeft.EditorTextAlignmentExtensions.TextLeft<TEditor>(this TEditor! editor) -> TEditor!
+static CommunityToolkit.Maui.Markup.RightToLeft.EditorTextAlignmentExtensions.TextRight<TEditor>(this TEditor! editor) -> TEditor!
+static CommunityToolkit.Maui.Markup.RightToLeft.EntryCellTextAlignmentExtensions.TextLeft<TEntryCell>(this TEntryCell! entryCell) -> TEntryCell!
+static CommunityToolkit.Maui.Markup.RightToLeft.EntryCellTextAlignmentExtensions.TextRight<TEntryCell>(this TEntryCell! entryCell) -> TEntryCell!
+static CommunityToolkit.Maui.Markup.RightToLeft.EntryTextAlignmentExtensions.TextLeft<TEntry>(this TEntry! entry) -> TEntry!
+static CommunityToolkit.Maui.Markup.RightToLeft.EntryTextAlignmentExtensions.TextRight<TEntry>(this TEntry! entry) -> TEntry!
+static CommunityToolkit.Maui.Markup.RightToLeft.LabelTextAlignmentExtensions.TextLeft<TLabel>(this TLabel! label) -> TLabel!
+static CommunityToolkit.Maui.Markup.RightToLeft.LabelTextAlignmentExtensions.TextRight<TLabel>(this TLabel! label) -> TLabel!
+static CommunityToolkit.Maui.Markup.RightToLeft.PickerTextAlignmentExtensions.TextLeft<TPicker>(this TPicker! picker) -> TPicker!
+static CommunityToolkit.Maui.Markup.RightToLeft.PickerTextAlignmentExtensions.TextRight<TPicker>(this TPicker! picker) -> TPicker!
+static CommunityToolkit.Maui.Markup.RightToLeft.SearchBarTextAlignmentExtensions.TextLeft<TSearchBar>(this TSearchBar! searchBar) -> TSearchBar!
+static CommunityToolkit.Maui.Markup.RightToLeft.SearchBarTextAlignmentExtensions.TextRight<TSearchBar>(this TSearchBar! searchBar) -> TSearchBar!
+static CommunityToolkit.Maui.Markup.SearchBarExtensions.TextBottom<TSearchBar>(this TSearchBar! searchBar) -> TSearchBar!
+static CommunityToolkit.Maui.Markup.SearchBarExtensions.TextCenter<TSearchBar>(this TSearchBar! searchBar) -> TSearchBar!
+static CommunityToolkit.Maui.Markup.SearchBarExtensions.TextCenterHorizontal<TSearchBar>(this TSearchBar! searchBar) -> TSearchBar!
+static CommunityToolkit.Maui.Markup.SearchBarExtensions.TextCenterVertical<TSearchBar>(this TSearchBar! searchBar) -> TSearchBar!
+static CommunityToolkit.Maui.Markup.SearchBarExtensions.TextEnd<TSearchBar>(this TSearchBar! searchBar) -> TSearchBar!
+static CommunityToolkit.Maui.Markup.SearchBarExtensions.TextJustify<TSearchBar>(this TSearchBar! searchBar) -> TSearchBar!
+static CommunityToolkit.Maui.Markup.SearchBarExtensions.TextStart<TSearchBar>(this TSearchBar! searchBar) -> TSearchBar!
+static CommunityToolkit.Maui.Markup.SearchBarExtensions.TextTop<TSearchBar>(this TSearchBar! searchBar) -> TSearchBar!
 static CommunityToolkit.Maui.Markup.VisualElementExtensions.Background<TVisualElement>(this TVisualElement! element, Microsoft.Maui.Controls.Brush? backgroundBrush) -> TVisualElement!
 static CommunityToolkit.Maui.Markup.VisualElementExtensions.BackgroundColor<TVisualElement>(this TVisualElement! element, Microsoft.Maui.Graphics.Color? color) -> TVisualElement!
 static CommunityToolkit.Maui.Markup.VisualElementExtensions.Clip<TVisualElement>(this TVisualElement! element, Microsoft.Maui.Controls.Shapes.Geometry? clip) -> TVisualElement!

@@ -7,7 +7,7 @@ using NUnit.Framework;
 
 namespace CommunityToolkit.Maui.Markup.UnitTests;
 
-// The methods that Markup's build generates from MarkupSetters.cs, found in the DLL so that a new row is tested too
+// The methods that Markup's build generates from MarkupSetters.cs, found in the DLL so that a new row or a new MAUI control is tested too
 class GeneratedMethodTests : BaseMarkupTestFixture
 {
 	// The methods that don't have the name of the property they set
@@ -19,18 +19,46 @@ class GeneratedMethodTests : BaseMarkupTestFixture
 		["MinWidth"] = nameof(VisualElement.MinimumWidthRequest)
 	};
 
-	static IEnumerable<TestCaseData> GeneratedSetters => GetGeneratedSetters().Select(static method =>
-		new TestCaseData(method).SetArgDisplayNames(method.DeclaringType!.Name, method.Name, $"{method.GetParameters().Length - 1}"));
+	// The axis that a text-alignment method doesn't set is null
+	static readonly Dictionary<string, (TextAlignment? Horizontal, TextAlignment? Vertical)> alignments = new(StringComparer.Ordinal)
+	{
+		["TextStart"] = (TextAlignment.Start, null),
+		["TextCenterHorizontal"] = (TextAlignment.Center, null),
+		["TextEnd"] = (TextAlignment.End, null),
+		["TextJustify"] = (TextAlignment.Justify, null),
+		["TextTop"] = (null, TextAlignment.Start),
+		["TextCenterVertical"] = (null, TextAlignment.Center),
+		["TextBottom"] = (null, TextAlignment.End),
+		["TextCenter"] = (TextAlignment.Center, TextAlignment.Center),
+		["LeftToRight.TextLeft"] = (TextAlignment.Start, null),
+		["LeftToRight.TextRight"] = (TextAlignment.End, null),
+		["RightToLeft.TextLeft"] = (TextAlignment.End, null),
+		["RightToLeft.TextRight"] = (TextAlignment.Start, null)
+	};
+
+	static readonly string[] alignedControlNames = ["Editor", "Entry", "EntryCell", "Label", "Picker", "SearchBar"];
+
+	static IEnumerable<TestCaseData> GeneratedMethods => GetGeneratedMethods().Select(CreateTestCase);
+
+	static IEnumerable<TestCaseData> GeneratedSetters => GetGeneratedSetters().Select(CreateTestCase);
+
+	static IEnumerable<TestCaseData> TextAlignmentMethods => GetTextAlignmentMethods().Select(CreateTestCase);
 
 	[Test]
 	public void EveryRow_GeneratesAMethod()
 	{
 		// Act
+		var methods = GetGeneratedMethods();
 		var setters = GetGeneratedSetters();
 
 		// Assert
 		using (Assert.EnterMultipleScope())
 		{
+			Assert.That(methods, Has.Count.EqualTo(106));
+
+			// 8 methods for each of 6 controls, and 2 for each direction
+			Assert.That(GetTextAlignmentMethods(), Has.Count.EqualTo(72));
+
 			// 33 rows, and one method that sets a command with its parameter
 			Assert.That(setters, Has.Count.EqualTo(34));
 			Assert.That(setters.Count(static method => method.DeclaringType == typeof(VisualElementExtensions)), Is.EqualTo(22));
@@ -73,13 +101,13 @@ class GeneratedMethodTests : BaseMarkupTestFixture
 		}
 	}
 
-	[TestCaseSource(nameof(GeneratedSetters))]
-	public void EveryGeneratedSetter_ReturnsTheDerivedType(MethodInfo setter)
+	[TestCaseSource(nameof(GeneratedMethods))]
+	public void EveryGeneratedMethod_ReturnsTheDerivedType(MethodInfo generatedMethod)
 	{
 		// Arrange
-		var element = CreateElement(setter);
-		var method = setter.MakeGenericMethod(element.GetType());
-		var arguments = setter.GetParameters().Skip(1).Select(parameter => CreateNewValue(parameter.ParameterType, null));
+		var element = CreateElement(generatedMethod);
+		var method = generatedMethod.MakeGenericMethod(element.GetType());
+		var arguments = generatedMethod.GetParameters().Skip(1).Select(parameter => CreateNewValue(parameter.ParameterType, null));
 
 		// Act
 		var result = method.Invoke(null, [element, .. arguments]);
@@ -89,6 +117,85 @@ class GeneratedMethodTests : BaseMarkupTestFixture
 		{
 			Assert.That(method.ReturnType, Is.EqualTo(element.GetType()));
 			Assert.That(result, Is.SameAs(element));
+		}
+	}
+
+	[TestCaseSource(nameof(TextAlignmentMethods))]
+	public void EveryTextAlignmentMethod_SetsItsAlignment(MethodInfo alignmentMethod)
+	{
+		// Arrange
+		var element = CreateElement(alignmentMethod);
+		var (horizontal, vertical) = GetAlignment(alignmentMethod);
+
+		// A starting value that differs from the expected one
+		var horizontalBefore = horizontal is TextAlignment.Start ? TextAlignment.End : TextAlignment.Start;
+		var verticalBefore = vertical is TextAlignment.Start ? TextAlignment.End : TextAlignment.Start;
+		SetProperty(element, nameof(ITextAlignment.HorizontalTextAlignment), horizontalBefore);
+		SetProperty(element, nameof(ITextAlignment.VerticalTextAlignment), verticalBefore);
+
+		// Act
+		alignmentMethod.MakeGenericMethod(element.GetType()).Invoke(null, [element]);
+
+		// Assert
+		using (Assert.EnterMultipleScope())
+		{
+			Assert.That(((ITextAlignment)element).HorizontalTextAlignment, Is.EqualTo(horizontal ?? horizontalBefore));
+			Assert.That(((ITextAlignment)element).VerticalTextAlignment, Is.EqualTo(vertical ?? verticalBefore));
+		}
+	}
+
+	[TestCaseSource(nameof(TextAlignmentMethods))]
+	public void TextAlignment_OnNull_ThrowsArgumentNullException(MethodInfo alignmentMethod)
+	{
+		// Arrange
+		var method = alignmentMethod.MakeGenericMethod(CreateElement(alignmentMethod).GetType());
+
+		// Act & Assert
+		Assert.That(() => method.Invoke(null, [null]), Throws.InnerException.TypeOf<ArgumentNullException>());
+	}
+
+	[TestCaseSource(nameof(alignedControlNames))]
+	public void LeftToRightAndRightToLeft_MapToOppositeEnds(string controlName)
+	{
+		// Arrange
+		var methods = GetTextAlignmentMethods()
+			.Where(method => method.DeclaringType!.Name == $"{controlName}TextAlignmentExtensions")
+			.ToDictionary(static method => GetAlignmentName(method), StringComparer.Ordinal);
+
+		// Act
+		var alignmentsSet = methods.ToDictionary(static pair => pair.Key, static pair =>
+		{
+			var element = CreateElement(pair.Value);
+			pair.Value.MakeGenericMethod(element.GetType()).Invoke(null, [element]);
+			return ((ITextAlignment)element).HorizontalTextAlignment;
+		}, StringComparer.Ordinal);
+
+		// Assert
+		using (Assert.EnterMultipleScope())
+		{
+			Assert.That(alignmentsSet["LeftToRight.TextLeft"], Is.EqualTo(TextAlignment.Start));
+			Assert.That(alignmentsSet["LeftToRight.TextRight"], Is.EqualTo(TextAlignment.End));
+			Assert.That(alignmentsSet["RightToLeft.TextLeft"], Is.EqualTo(TextAlignment.End));
+			Assert.That(alignmentsSet["RightToLeft.TextRight"], Is.EqualTo(TextAlignment.Start));
+		}
+	}
+
+	[Test]
+	public void EntryCell_TextCenter_StillWorks()
+	{
+		// Arrange
+		// Through reflection, because naming the method warns with an id that only MarkupDiagnosticIds may spell
+		var textCenter = GetTextAlignmentMethods().Single(static method => method.DeclaringType!.Name is "EntryCellExtensions" && method.Name is "TextCenter");
+		var entryCell = CreateElement(textCenter);
+
+		// Act
+		textCenter.MakeGenericMethod(entryCell.GetType()).Invoke(null, [entryCell]);
+
+		// Assert
+		using (Assert.EnterMultipleScope())
+		{
+			Assert.That(((ITextAlignment)entryCell).HorizontalTextAlignment, Is.EqualTo(TextAlignment.Center));
+			Assert.That(((ITextAlignment)entryCell).VerticalTextAlignment, Is.EqualTo(TextAlignment.Center));
 		}
 	}
 
@@ -107,7 +214,23 @@ class GeneratedMethodTests : BaseMarkupTestFixture
 		Assert.That(changedProperties, Is.EqualTo(new[] { nameof(ItemsView.RemainingItemsThresholdReachedCommandParameter), nameof(ItemsView.RemainingItemsThresholdReachedCommand) }));
 	}
 
-	static List<MethodInfo> GetGeneratedSetters() =>
+	static TestCaseData CreateTestCase(MethodInfo method) => new TestCaseData(method).SetArgDisplayNames(
+		$"{method.DeclaringType!.Namespace!.Split('.').Last()}.{method.DeclaringType.Name}", method.Name, $"{method.GetParameters().Length - 1}");
+
+	static List<MethodInfo> GetGeneratedSetters() => [.. GetGeneratedMethods().Where(static method => method.GetParameters().Length > 1)];
+
+	// A text-alignment method takes only the control
+	static List<MethodInfo> GetTextAlignmentMethods() => [.. GetGeneratedMethods().Where(static method => method.GetParameters().Length is 1)];
+
+	static string GetAlignmentName(MethodInfo method) => method.DeclaringType!.Namespace!.Split('.').Last() is "Markup"
+		? method.Name
+		: $"{method.DeclaringType.Namespace.Split('.').Last()}.{method.Name}";
+
+	static (TextAlignment? Horizontal, TextAlignment? Vertical) GetAlignment(MethodInfo method) => alignments[GetAlignmentName(method)];
+
+	static void SetProperty(BindableObject element, string propertyName, object value) => element.GetType().GetProperty(propertyName)!.SetValue(element, value);
+
+	static List<MethodInfo> GetGeneratedMethods() =>
 	[
 		.. typeof(VisualElementExtensions).Assembly.GetExportedTypes()
 			.SelectMany(static type => type.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly))
@@ -115,11 +238,20 @@ class GeneratedMethodTests : BaseMarkupTestFixture
 	];
 
 	// A subclass of the constraint, to show that each method keeps the caller's type
-	static BindableObject CreateElement(MethodInfo setter)
+	static BindableObject CreateElement(MethodInfo method)
 	{
-		var constraint = setter.GetGenericArguments().Single().GetGenericParameterConstraints().Single();
+		var constraint = method.GetGenericArguments().Single().GetGenericParameterConstraints().Single();
 
-		return constraint == typeof(ItemsView) ? new DerivedCollectionView() : new DerivedLabel();
+		return constraint.Name switch
+		{
+			nameof(ItemsView) => new DerivedCollectionView(),
+			nameof(Editor) => new DerivedEditor(),
+			nameof(Entry) => new DerivedEntry(),
+			"EntryCell" => new DerivedEntryCell(),
+			nameof(Picker) => new DerivedPicker(),
+			nameof(SearchBar) => new DerivedSearchBar(),
+			_ => new DerivedLabel()
+		};
 	}
 
 	static string GetPropertyName(MethodInfo setter, ParameterInfo parameter)
@@ -153,4 +285,16 @@ class GeneratedMethodTests : BaseMarkupTestFixture
 	sealed class DerivedLabel : Label;
 
 	sealed class DerivedCollectionView : CollectionView;
+
+	sealed class DerivedEditor : Editor;
+
+	sealed class DerivedEntry : Entry;
+
+	sealed class DerivedPicker : Picker;
+
+	sealed class DerivedSearchBar : SearchBar;
+
+#pragma warning disable CS0618
+	sealed class DerivedEntryCell : EntryCell;
+#pragma warning restore CS0618
 }

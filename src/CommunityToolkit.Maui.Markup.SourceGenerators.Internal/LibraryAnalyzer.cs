@@ -3,7 +3,7 @@ using Microsoft.CodeAnalysis;
 
 namespace CommunityToolkit.Maui.Markup.SourceGenerators;
 
-sealed record LibraryModel(EquatableArray<MarkupClassModel> Classes, EquatableArray<DiagnosticInfo> Diagnostics);
+sealed record LibraryModel(EquatableArray<MarkupClassModel> Classes, EquatableArray<TextAlignmentTypeModel> TextAlignmentTypes, EquatableArray<DiagnosticInfo> Diagnostics);
 
 // Reads the assembly attributes of MarkupSetters.cs into the models that Markup's methods are emitted from
 sealed class LibraryAnalyzer
@@ -18,6 +18,8 @@ sealed class LibraryAnalyzer
 	readonly List<(INamedTypeSymbol Type, string PropertyName)> skips = [];
 	readonly List<(INamedTypeSymbol Type, string? PropertyName, string DiagnosticId)> obsoletions = [];
 	readonly List<DiagnosticInfo> diagnostics = [];
+
+	AttributeData? textAlignmentRow;
 
 	LibraryAnalyzer(Compilation compilation, CancellationToken token)
 	{
@@ -47,15 +49,27 @@ sealed class LibraryAnalyzer
 			}
 		}
 
-		return new(classes, analyzer.diagnostics.ToImmutableArray());
+		var textAlignmentTypes = analyzer.CreateTextAlignmentTypes(classes);
+
+		return new(classes, textAlignmentTypes, analyzer.diagnostics.ToImmutableArray());
 	}
 
 	void ReadAttributes()
 	{
 		foreach (var attribute in compilation.Assembly.GetAttributes())
 		{
-			if (attribute.AttributeClass?.ContainingNamespace.ToDisplayString() is not markupNamespaceName
-				|| attribute.ConstructorArguments is not [{ Value: INamedTypeSymbol type }, ..] arguments)
+			if (attribute.AttributeClass?.ContainingNamespace.ToDisplayString() is not markupNamespaceName)
+			{
+				continue;
+			}
+
+			if (attribute.AttributeClass.Name is "MarkupTextAlignmentAttribute")
+			{
+				textAlignmentRow = attribute;
+				continue;
+			}
+
+			if (attribute.ConstructorArguments is not [{ Value: INamedTypeSymbol type }, ..] arguments)
 			{
 				continue;
 			}
@@ -141,6 +155,67 @@ sealed class LibraryAnalyzer
 						.ToImmutableArray()))
 		];
 	}
+
+	// Every MAUI control that implements ITextAlignment and whose base type doesn't, so that a new one is found
+	ImmutableArray<TextAlignmentTypeModel> CreateTextAlignmentTypes(ImmutableArray<MarkupClassModel> classes)
+	{
+		if (textAlignmentRow is null
+			|| compilation.GetTypeByMetadataName("Microsoft.Maui.ITextAlignment") is not INamedTypeSymbol textAlignment
+			|| compilation.SourceModule.ReferencedAssemblySymbols.FirstOrDefault(static assembly => assembly.Name is "Microsoft.Maui.Controls") is not IAssemblySymbol mauiControls)
+		{
+			return ImmutableArray<TextAlignmentTypeModel>.Empty;
+		}
+
+		var types = new List<TextAlignmentTypeModel>();
+
+		foreach (var type in GetPublicClasses(mauiControls.GlobalNamespace)
+			.Where(type => Implements(type, textAlignment) && !(type.BaseType is INamedTypeSymbol baseType && Implements(baseType, textAlignment)))
+			.OrderBy(static type => type.Name, StringComparer.Ordinal))
+		{
+			token.ThrowIfCancellationRequested();
+
+			var attributes = MarkupPropertyRules.GetPlatformAttributes(type);
+			if (MarkupPropertyRules.IsObsolete(type))
+			{
+				var obsoletion = obsoletions.Where(row => IsSameType(row.Type, type) && row.PropertyName is null)
+					.Select(static row => row.DiagnosticId)
+					.FirstOrDefault();
+
+				if (obsoletion is null)
+				{
+					AddError(textAlignmentRow, type.ToDisplayString(), "MAUI has made the type obsolete, so it needs a MarkupObsoletion row");
+					continue;
+				}
+
+				attributes = attributes.Add(MarkupObsoletionText.CreateAttribute(GetObsoleteMessage(type), obsoletion));
+			}
+
+			var className = type.Name + "Extensions";
+
+			types.Add(new(
+				type.Name,
+				MarkupPropertyRules.GetTypeName(type),
+				MarkupPropertyRules.GetCref(type),
+				type.IsSealed,
+				GetDeclaringCref(type, "HorizontalTextAlignment"),
+				GetDeclaringCref(type, "VerticalTextAlignment"),
+				compilation.Assembly.GetTypeByMetadataName($"{markupNamespaceName}.{className}") is null
+					&& !classes.Any(model => model.ClassName == className),
+				attributes));
+		}
+
+		return types.ToImmutableArray();
+	}
+
+	// A cref doesn't find an inherited member through the derived type
+	static string GetDeclaringCref(INamedTypeSymbol type, string propertyName) => MarkupPropertyRules.GetCref(
+		GetBaseTypes(type).Prepend(type).FirstOrDefault(declaringType => !declaringType.GetMembers(propertyName).IsEmpty) ?? type);
+
+	static bool Implements(INamedTypeSymbol type, INamedTypeSymbol interfaceType) => type.AllInterfaces.Contains(interfaceType, SymbolEqualityComparer.Default);
+
+	static IEnumerable<INamedTypeSymbol> GetPublicClasses(INamespaceSymbol namespaceSymbol) => namespaceSymbol.GetTypeMembers()
+		.Where(static type => type is { TypeKind: TypeKind.Class, DeclaredAccessibility: Accessibility.Public })
+		.Concat(namespaceSymbol.GetNamespaceMembers().SelectMany(GetPublicClasses));
 
 	// The names come from the member that the method is named after; each value has the names of its own member
 	void AddSetter(List<(string ClassName, INamedTypeSymbol Type, MarkupSetterModel Setter)> setters, ShippedApi shippedApi, LibraryMember member, string summary, params LibraryMember[] values)

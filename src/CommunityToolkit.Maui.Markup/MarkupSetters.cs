@@ -1,4 +1,5 @@
 using CommunityToolkit.Maui.Markup;
+using CommunityToolkit.Maui.Markup.SourceGenerators;
 
 // Each row is one MAUI property that the build turns into a public Markup method. The names are the released ones.
 
@@ -28,6 +29,13 @@ using CommunityToolkit.Maui.Markup;
 [assembly: MarkupSetter(typeof(VisualElement), nameof(VisualElement.ZIndex), ReceiverName = "element")]
 
 [assembly: MarkupSetter(typeof(View), nameof(View.Margin))]
+
+[assembly: MarkupTextAlignment]
+
+// EntryCell's methods shipped in 9.0.0, so they stay until the .NET 12 release
+#pragma warning disable CS0618
+[assembly: MarkupObsoletion(typeof(EntryCell), MarkupDiagnosticIds.EntryCellTextAlignment)]
+#pragma warning restore CS0618
 
 [assembly: MarkupSetter(typeof(ItemsView), nameof(ItemsView.EmptyView), ParameterName = "view")]
 [assembly: MarkupSetter(typeof(ItemsView), nameof(ItemsView.EmptyViewTemplate), ParameterName = "view")]

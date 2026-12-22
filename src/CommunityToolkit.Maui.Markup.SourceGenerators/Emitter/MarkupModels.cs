@@ -10,6 +10,9 @@ sealed record HidingTypeModel(string TypeName, int InheritanceDepth);
 
 sealed record MarkupValueModel(string PropertyName, string ParameterName, string ParameterTypeName, string? CastTypeName, bool DefaultsToTrue);
 
+// Library mode only: one MAUI control that implements ITextAlignment
+sealed record TextAlignmentTypeModel(string TypeName, string FullTypeName, string CrefTypeName, bool IsSealed, string HorizontalCrefTypeName, string VerticalCrefTypeName, bool NeedsClassDocumentation, EquatableArray<string> CopiedAttributes);
+
 // What one opted-in control contributes for one declaring type
 sealed record ControlContribution(string DeclaringTypeName, string CrefTypeName, string ClassName, EquatableArray<MarkupMemberModel> Members);
 

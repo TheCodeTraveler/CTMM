@@ -34,6 +34,12 @@ sealed class MarkupLibraryGenerator : IIncrementalGenerator
 		context.RegisterSourceOutput(classes, static (output, model) =>
 			output.AddSource(model.ClassName + ".g.cs", SourceText.From(MarkupEmitter.EmitClass(model, shouldDisableWarnings: false), Encoding.UTF8)));
 
+		var textAlignmentTypes = library.SelectMany(static (model, _) => model.TextAlignmentTypes.AsImmutableArray()).WithTrackingName("TextAlignment");
+
+		// A class can get methods from rows too, so these files have names of their own
+		context.RegisterSourceOutput(textAlignmentTypes, static (output, model) =>
+			output.AddSource(model.TypeName + "TextAlignment.g.cs", SourceText.From(TextAlignmentEmitter.EmitMethods(model), Encoding.UTF8)));
+
 		var diagnostics = library.SelectMany(static (model, _) => model.Diagnostics.AsImmutableArray()).WithTrackingName("Diagnostics");
 
 		context.RegisterSourceOutput(diagnostics.Combine(context.CompilationProvider), static (output, diagnostic) =>
