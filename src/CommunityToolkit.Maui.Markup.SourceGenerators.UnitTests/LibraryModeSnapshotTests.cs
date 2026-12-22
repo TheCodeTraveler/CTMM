@@ -70,7 +70,7 @@ class LibraryModeSnapshotTests
 
 		// Act & Assert
 		AssertSnapshot(source);
-		LibraryModeHost.AssertCalls(source, "new Badge().Count(1).IsRound().Depth(1.5)");
+		LibraryModeHost.AssertCalls(source, "new Badge().Count(1).IsRound(true).Depth(1.5)");
 	}
 
 	[Test]
@@ -273,7 +273,7 @@ class LibraryModeSnapshotTests
 
 		// Act & Assert
 		AssertSnapshot(source);
-		LibraryModeHost.AssertCalls(source, "new Demo.Switch().@default().@event(1)");
+		LibraryModeHost.AssertCalls(source, "new Demo.Switch().@default(true).@event(1)");
 	}
 
 	[Test]

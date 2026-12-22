@@ -856,7 +856,7 @@ class AppModeRulesTests
 
 		// Act & Assert
 		AppModeHost.AssertCalls(source,
-			("new Card().Bold()", "Demo_Card_MarkupExtensions"),
+			("new Card().Bold(true)", "Demo_Card_MarkupExtensions"),
 			("new Card().Fill(false)", "Demo_Card_MarkupExtensions"),
 			("new Tag().Font(\"family\")", "Demo_Tag_MarkupExtensions"));
 	}

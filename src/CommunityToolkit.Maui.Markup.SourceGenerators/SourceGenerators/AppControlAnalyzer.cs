@@ -219,7 +219,7 @@ sealed partial class AppControlAnalyzer
 				var setter = MarkupPropertyRules.CreateSetter(
 					type,
 					command.Name,
-					[MarkupPropertyRules.CreateValue(command, compilation), MarkupPropertyRules.CreateValue(parameter, compilation) with { DefaultsToTrue = false }],
+					[MarkupPropertyRules.CreateValue(command, compilation), MarkupPropertyRules.CreateValue(parameter, compilation)],
 					MarkupPropertyRules.CreatePairSummary(cref, command.Name, parameterName),
 					MarkupPropertyRules.GetPlatformAttributes(command, parameter, type));
 

@@ -13,7 +13,7 @@ public static partial class SwitchExtensions
 	/// <param name="default">The value for <see cref="global::Demo.Switch.@default"/>.</param>
 	/// <returns>The same <paramref name="switch"/>, so calls chain.</returns>
 	[global::System.CodeDom.Compiler.GeneratedCode("CommunityToolkit.Maui.Markup.SourceGenerators", "1.0.0.0")]
-	public static TSwitch @default<TSwitch>(this TSwitch @switch, bool @default = true)
+	public static TSwitch @default<TSwitch>(this TSwitch @switch, bool @default)
 		where TSwitch : global::Demo.Switch
 	{
 		@switch.@default = @default;

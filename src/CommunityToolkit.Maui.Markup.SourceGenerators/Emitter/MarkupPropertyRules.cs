@@ -108,8 +108,7 @@ static class MarkupPropertyRules
 			property.Name,
 			GetParameterName(property.Name),
 			parameterType.ToDisplayString(annotatedTypeNameFormat),
-			property.Type.SpecialType is SpecialType.System_Single ? "float" : null,
-			property.Type.SpecialType is SpecialType.System_Boolean);
+			property.Type.SpecialType is SpecialType.System_Single ? "float" : null);
 	}
 
 	public static MarkupSetterModel CreateSetter(INamedTypeSymbol declaringType, string methodName, ImmutableArray<MarkupValueModel> values, string summary, ImmutableArray<string> copiedAttributes, string? shippedReceiverName = null)

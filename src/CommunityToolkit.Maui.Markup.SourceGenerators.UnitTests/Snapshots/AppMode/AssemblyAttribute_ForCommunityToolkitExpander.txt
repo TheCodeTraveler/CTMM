@@ -94,7 +94,7 @@ internal static partial class CommunityToolkit_Maui_Views_Expander_MarkupExtensi
 	/// <param name="isExpanded">The value for <see cref="global::CommunityToolkit.Maui.Views.Expander.IsExpanded"/>.</param>
 	/// <returns>The same <paramref name="expander"/>, so calls chain.</returns>
 	[global::System.CodeDom.Compiler.GeneratedCode("CommunityToolkit.Maui.Markup.SourceGenerators", "1.0.0.0")]
-	public static TExpander IsExpanded<TExpander>(this TExpander expander, bool isExpanded = true)
+	public static TExpander IsExpanded<TExpander>(this TExpander expander, bool isExpanded)
 		where TExpander : global::CommunityToolkit.Maui.Views.Expander
 	{
 		expander.IsExpanded = isExpanded;

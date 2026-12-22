@@ -86,8 +86,7 @@ static class MarkupEmitter
 		source.Append($"\tpublic static {receiverType} {EscapeKeyword(setter.MethodName)}{typeParameterList}(this {receiverType} {receiver}");
 		foreach (var value in setter.Values)
 		{
-			var defaultValue = value.DefaultsToTrue ? " = true" : "";
-			source.Append($", {value.ParameterTypeName} {EscapeKeyword(value.ParameterName)}{defaultValue}");
+			source.Append($", {value.ParameterTypeName} {EscapeKeyword(value.ParameterName)}");
 		}
 
 		source.Append(')');

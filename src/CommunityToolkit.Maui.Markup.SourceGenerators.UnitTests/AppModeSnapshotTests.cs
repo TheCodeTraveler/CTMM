@@ -35,11 +35,11 @@ class AppModeSnapshotTests
 		AssertSnapshot(source);
 		AppModeHost.AssertCalls(source + "public class MyBadge : Badge { }",
 			("new Badge().Count(1)", "Demo_Badge_MarkupExtensions"),
-			("new Badge().IsRound()", "Demo_Badge_MarkupExtensions"),
+			("new Badge().IsRound(true)", "Demo_Badge_MarkupExtensions"),
 			("new Badge().Accent(Colors.Red)", "Demo_Badge_MarkupExtensions"),
 			("new Badge().Caption(\"a\")", "Demo_Badge_MarkupExtensions"),
 			("new MyBadge().Count(1)", "Demo_Badge_MarkupExtensions"),
-			("new MyBadge().IsRound()", "Demo_Badge_MarkupExtensions"),
+			("new MyBadge().IsRound(true)", "Demo_Badge_MarkupExtensions"),
 			("new MyBadge().Accent(Colors.Red)", "Demo_Badge_MarkupExtensions"),
 			("new MyBadge().Caption(\"a\")", "Demo_Badge_MarkupExtensions"));
 	}
@@ -177,13 +177,13 @@ class AppModeSnapshotTests
 			("new SearchView().CommandParameter(1)", "Demo_SearchView_MarkupExtensions"),
 			("new SearchView().ClearCommand(null)", "Demo_SearchView_MarkupExtensions"),
 			("new SearchView().ClearCommand(null, false)", "Demo_SearchView_MarkupExtensions"),
-			("new SearchView().ClearCommandParameter()", "Demo_SearchView_MarkupExtensions"),
+			("new SearchView().ClearCommandParameter(true)", "Demo_SearchView_MarkupExtensions"),
 			("new MySearchView().Command(null)", "Demo_SearchView_MarkupExtensions"),
 			("new MySearchView().Command(null, 1)", "Demo_SearchView_MarkupExtensions"),
 			("new MySearchView().CommandParameter(1)", "Demo_SearchView_MarkupExtensions"),
 			("new MySearchView().ClearCommand(null)", "Demo_SearchView_MarkupExtensions"),
 			("new MySearchView().ClearCommand(null, false)", "Demo_SearchView_MarkupExtensions"),
-			("new MySearchView().ClearCommandParameter()", "Demo_SearchView_MarkupExtensions"));
+			("new MySearchView().ClearCommandParameter(true)", "Demo_SearchView_MarkupExtensions"));
 	}
 
 	[Test]
@@ -368,14 +368,15 @@ class AppModeSnapshotTests
 			("new CommunityToolkit.Maui.Views.Expander().Direction(default(CommunityToolkit.Maui.Core.ExpandDirection))", "CommunityToolkit_Maui_Views_Expander_MarkupExtensions"),
 			("new CommunityToolkit.Maui.Views.Expander().ExpansionController(null)", "CommunityToolkit_Maui_Views_Expander_MarkupExtensions"),
 			("new CommunityToolkit.Maui.Views.Expander().Header(new Label())", "CommunityToolkit_Maui_Views_Expander_MarkupExtensions"),
-			("new CommunityToolkit.Maui.Views.Expander().IsExpanded()", "CommunityToolkit_Maui_Views_Expander_MarkupExtensions"),
+			("new CommunityToolkit.Maui.Views.Expander().IsExpanded(true)", "CommunityToolkit_Maui_Views_Expander_MarkupExtensions"),
 			("new MyExpander().Command(null)", "CommunityToolkit_Maui_Views_Expander_MarkupExtensions"),
 			("new MyExpander().Command(null, 1)", "CommunityToolkit_Maui_Views_Expander_MarkupExtensions"),
 			("new MyExpander().CommandParameter(1)", "CommunityToolkit_Maui_Views_Expander_MarkupExtensions"),
 			("new MyExpander().Direction(default(CommunityToolkit.Maui.Core.ExpandDirection))", "CommunityToolkit_Maui_Views_Expander_MarkupExtensions"),
 			("new MyExpander().ExpansionController(null)", "CommunityToolkit_Maui_Views_Expander_MarkupExtensions"),
 			("new MyExpander().Header(new Label())", "CommunityToolkit_Maui_Views_Expander_MarkupExtensions"),
-			("new MyExpander().IsExpanded()", "CommunityToolkit_Maui_Views_Expander_MarkupExtensions"),
+			("new MyExpander().IsExpanded(true)", "CommunityToolkit_Maui_Views_Expander_MarkupExtensions"),
+			("new CommunityToolkit.Maui.Views.Expander().IsExpanded()", null),
 			("new CommunityToolkit.Maui.Views.Expander().Content(new Label())", null),
 			("new CommunityToolkit.Maui.Views.Expander().HandleHeaderTapped(default(Action<TappedEventArgs>))", null));
 	}

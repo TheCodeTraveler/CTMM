@@ -251,7 +251,7 @@ sealed class LibraryAnalyzer
 		var setter = MarkupPropertyRules.CreateSetter(
 			type,
 			member.MethodName,
-			[.. values.Select(value => CreateValue(value, isAlone: values.Length is 1))],
+			[.. values.Select(CreateValue)],
 			summary,
 			attributes,
 			member.ReceiverName);
@@ -259,15 +259,11 @@ sealed class LibraryAnalyzer
 		setters.Add((className, type, setter with { UsesObsoleteMember = obsoleteMember is not null }));
 	}
 
-	MarkupValueModel CreateValue(LibraryMember member, bool isAlone)
+	MarkupValueModel CreateValue(LibraryMember member)
 	{
 		var value = MarkupPropertyRules.CreateValue(member.Property, compilation);
 
-		return value with
-		{
-			ParameterName = member.ParameterName ?? value.ParameterName,
-			DefaultsToTrue = isAlone && value.DefaultsToTrue
-		};
+		return value with { ParameterName = member.ParameterName ?? value.ParameterName };
 	}
 
 	// Every property that the type declares and that Markup has nothing for yet. A row for a member takes its place.

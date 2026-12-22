@@ -53,7 +53,7 @@ internal static partial class Demo_Badge_MarkupExtensions
 	/// <param name="isRound">The value for <see cref="global::Demo.Badge.IsRound"/>.</param>
 	/// <returns>The same <paramref name="badge"/>, so calls chain.</returns>
 	[global::System.CodeDom.Compiler.GeneratedCode("CommunityToolkit.Maui.Markup.SourceGenerators", "1.0.0.0")]
-	public static TBadge IsRound<TBadge>(this TBadge badge, bool isRound = true)
+	public static TBadge IsRound<TBadge>(this TBadge badge, bool isRound)
 		where TBadge : global::Demo.Badge
 	{
 		badge.IsRound = isRound;

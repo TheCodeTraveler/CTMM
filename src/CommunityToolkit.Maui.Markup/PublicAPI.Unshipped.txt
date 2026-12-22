@@ -8,9 +8,6 @@
 *REMOVED*static CommunityToolkit.Maui.Markup.VisualElementExtensions.Background<TVisualElement>(this TVisualElement! element, Microsoft.Maui.Controls.Brush! backgroundBrush) -> TVisualElement!
 *REMOVED*static CommunityToolkit.Maui.Markup.VisualElementExtensions.BackgroundColor<TVisualElement>(this TVisualElement! element, Microsoft.Maui.Graphics.Color! color) -> TVisualElement!
 *REMOVED*static CommunityToolkit.Maui.Markup.VisualElementExtensions.Clip<TVisualElement>(this TVisualElement! element, Microsoft.Maui.Controls.Shapes.Geometry! clip) -> TVisualElement!
-*REMOVED*static CommunityToolkit.Maui.Markup.VisualElementExtensions.InputTransparent<TVisualElement>(this TVisualElement! element, bool inputTransparent) -> TVisualElement!
-*REMOVED*static CommunityToolkit.Maui.Markup.VisualElementExtensions.IsEnabled<TVisualElement>(this TVisualElement! element, bool isEnabled) -> TVisualElement!
-*REMOVED*static CommunityToolkit.Maui.Markup.VisualElementExtensions.IsVisible<TVisualElement>(this TVisualElement! element, bool isVisible) -> TVisualElement!
 CommunityToolkit.Maui.Markup.EditorExtensions
 CommunityToolkit.Maui.Markup.EntryCellExtensions
 CommunityToolkit.Maui.Markup.EntryExtensions
@@ -115,6 +112,3 @@ static CommunityToolkit.Maui.Markup.SearchBarExtensions.TextTop<TSearchBar>(this
 static CommunityToolkit.Maui.Markup.VisualElementExtensions.Background<TVisualElement>(this TVisualElement! element, Microsoft.Maui.Controls.Brush? backgroundBrush) -> TVisualElement!
 static CommunityToolkit.Maui.Markup.VisualElementExtensions.BackgroundColor<TVisualElement>(this TVisualElement! element, Microsoft.Maui.Graphics.Color? color) -> TVisualElement!
 static CommunityToolkit.Maui.Markup.VisualElementExtensions.Clip<TVisualElement>(this TVisualElement! element, Microsoft.Maui.Controls.Shapes.Geometry? clip) -> TVisualElement!
-static CommunityToolkit.Maui.Markup.VisualElementExtensions.InputTransparent<TVisualElement>(this TVisualElement! element, bool inputTransparent = true) -> TVisualElement!
-static CommunityToolkit.Maui.Markup.VisualElementExtensions.IsEnabled<TVisualElement>(this TVisualElement! element, bool isEnabled = true) -> TVisualElement!
-static CommunityToolkit.Maui.Markup.VisualElementExtensions.IsVisible<TVisualElement>(this TVisualElement! element, bool isVisible = true) -> TVisualElement!

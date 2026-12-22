@@ -11,14 +11,18 @@ namespace CommunityToolkit.Maui.Markup.UnitTests;
 
 class GenerateMarkupExtensionsTests : BaseMarkupTestFixture
 {
-	[Test]
-	public void Expander_IsExpanded_DefaultsToTrue()
+	[TestCase(true)]
+	[TestCase(false)]
+	public void Expander_IsExpanded_SetsTheValue(bool isExpanded)
 	{
+		// Arrange
+		var expander = new Expander { IsExpanded = !isExpanded };
+
 		// Act
-		var expander = new Expander().IsExpanded();
+		expander.IsExpanded(isExpanded);
 
 		// Assert
-		Assert.That(expander.IsExpanded, Is.True);
+		Assert.That(expander.IsExpanded, Is.EqualTo(isExpanded));
 	}
 
 	[Test]
@@ -53,7 +57,7 @@ class GenerateMarkupExtensionsTests : BaseMarkupTestFixture
 	{
 		// Act
 		DerivedFromExpander expander = new DerivedFromExpander()
-			.IsExpanded()
+			.IsExpanded(true)
 			.Direction(Core.ExpandDirection.Up);
 
 		// Assert
