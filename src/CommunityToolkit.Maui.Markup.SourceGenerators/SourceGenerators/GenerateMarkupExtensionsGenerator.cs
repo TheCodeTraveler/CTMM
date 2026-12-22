@@ -7,10 +7,8 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace CommunityToolkit.Maui.Markup.SourceGenerators;
 
-// What one [GenerateMarkupExtensions] target asks for
 sealed record AppAnalysisModel(EquatableArray<ControlContribution> Contributions, EquatableArray<MarkupRegistrationModel> Registrations, EquatableArray<DiagnosticInfo> Diagnostics);
 
-// App mode: internal Markup methods in the app for every control that [GenerateMarkupExtensions] names
 [Generator(LanguageNames.CSharp)]
 class GenerateMarkupExtensionsGenerator : IIncrementalGenerator
 {
@@ -21,7 +19,7 @@ class GenerateMarkupExtensionsGenerator : IIncrementalGenerator
 
 	public void Initialize(IncrementalGeneratorInitializationContext context)
 	{
-		var analyses = context.SyntaxProvider.ForAttributeWithMetadataName(attributeName, IsTarget, AnalyzeControls);
+		var analyses = context.SyntaxProvider.ForAttributeWithMetadataName(attributeName, CanHoldTheAttribute, AnalyzeControls);
 
 		// Without the positions of the diagnostics, so that an edit above a control doesn't regenerate its class
 		var controls = analyses.Select(static (analysis, _) => analysis.Contributions)
@@ -39,7 +37,6 @@ class GenerateMarkupExtensionsGenerator : IIncrementalGenerator
 			.Select(static (registrations, _) => Merge(registrations))
 			.WithTrackingName("Registrations");
 
-		// No file without a registration
 		context.RegisterSourceOutput(registrations.SelectMany(static (merged, _) => merged.IsEmpty ? [] : new[] { merged }), static (output, merged) =>
 			output.AddSource("MarkupPropertyRegistrations.g.cs", SourceText.From(MarkupEmitter.EmitRegistrations(merged), Encoding.UTF8)));
 
@@ -50,8 +47,7 @@ class GenerateMarkupExtensionsGenerator : IIncrementalGenerator
 			output.ReportDiagnostic(diagnostic.Left.ToDiagnostic(diagnostic.Right)));
 	}
 
-	// A class, or the file that holds [assembly: GenerateMarkupExtensions(...)]
-	static bool IsTarget(SyntaxNode node, CancellationToken token) => node is TypeDeclarationSyntax or CompilationUnitSyntax;
+	static bool CanHoldTheAttribute(SyntaxNode node, CancellationToken token) => node is TypeDeclarationSyntax or CompilationUnitSyntax;
 
 	static AppAnalysisModel AnalyzeControls(GeneratorAttributeSyntaxContext context, CancellationToken token)
 	{

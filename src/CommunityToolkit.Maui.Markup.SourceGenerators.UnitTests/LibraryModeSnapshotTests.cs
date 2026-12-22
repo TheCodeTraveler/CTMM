@@ -6,7 +6,7 @@ namespace CommunityToolkit.Maui.Markup.SourceGenerators.UnitTests;
 class LibraryModeSnapshotTests
 {
 	[Test]
-	public void Row_WithShippedNames()
+	public void RowWithShippedNames_KeepsThem()
 	{
 		// Arrange
 		var source = LibraryModeHost.Source(

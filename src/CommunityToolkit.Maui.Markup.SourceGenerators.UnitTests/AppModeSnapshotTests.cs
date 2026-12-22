@@ -7,7 +7,7 @@ namespace CommunityToolkit.Maui.Markup.SourceGenerators.UnitTests;
 class AppModeSnapshotTests
 {
 	[Test]
-	public void SettableProperties_OfAControlInSource()
+	public void SettablePropertiesOfAControlInSource_GetAMethodEach()
 	{
 		// Arrange
 		var source = AppModeHost.App(
@@ -45,7 +45,7 @@ class AppModeSnapshotTests
 	}
 
 	[Test]
-	public void InheritedProperties_OfANonMauiBase()
+	public void InheritedPropertiesOfANonMauiBase_GetMethodsForTheBase()
 	{
 		// Arrange
 		var source = AppModeHost.App(
@@ -72,7 +72,7 @@ class AppModeSnapshotTests
 	}
 
 	[Test]
-	public void ClosedGenericBase()
+	public void ClosedGenericBase_GetsMethodsForTheClosedType()
 	{
 		// Arrange
 		var source = AppModeHost.App(
@@ -187,7 +187,7 @@ class AppModeSnapshotTests
 	}
 
 	[Test]
-	public void BindablePropertyAttribute_OnAPartialProperty()
+	public void BindablePropertyAttributeOnAPartialProperty_GetsAMethod()
 	{
 		// Arrange
 		var source = AppModeHost.App(
@@ -214,7 +214,7 @@ class AppModeSnapshotTests
 	}
 
 	[Test]
-	public void NestedControl()
+	public void NestedControl_GetsAClassNamedAfterItsFullName()
 	{
 		// Arrange
 		var source = AppModeHost.App(
@@ -352,7 +352,7 @@ class AppModeSnapshotTests
 	}
 
 	[Test]
-	public void AssemblyAttribute_ForCommunityToolkitExpander()
+	public void AssemblyAttributeForCommunityToolkitExpander_GetsItsMethods()
 	{
 		// Arrange
 		var source = AppModeHost.App(

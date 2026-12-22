@@ -41,8 +41,7 @@ class CachingTests
 
 	static readonly string[] stepNames = ["Controls", "Classes"];
 
-	// A registration and a warning
-	static readonly string tagSource = AppModeHost.App(
+	static readonly string sourceWithARegistrationAndAWarning = AppModeHost.App(
 		"""
 		[GenerateMarkupExtensions]
 		public class Tag : ContentView
@@ -146,7 +145,7 @@ class CachingTests
 	public void UnrelatedEdit_ReusesTheRegistrations()
 	{
 		// Act
-		var result = RunAfterEdit(unrelatedFileName, "class Unrelated { void Run() { } }", tagSource);
+		var result = RunAfterEdit(unrelatedFileName, "class Unrelated { void Run() { } }", sourceWithARegistrationAndAWarning);
 
 		// Assert
 		Assert.That(GetReasons(result.TrackedSteps["Registrations"]), Is.Not.Empty.And.All.AnyOf(IncrementalStepRunReason.Cached, IncrementalStepRunReason.Unchanged));
@@ -156,7 +155,7 @@ class CachingTests
 	public void RegistrationsAndDiagnostics_HoldNoRoslynObjects()
 	{
 		// Act
-		var result = RunAfterEdit(unrelatedFileName, "class Unrelated { }", tagSource);
+		var result = RunAfterEdit(unrelatedFileName, "class Unrelated { }", sourceWithARegistrationAndAWarning);
 
 		// Assert
 		var offenders = new List<string>();

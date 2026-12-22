@@ -129,11 +129,9 @@ class ForwarderTests
 
 	[TestCase("public", "Label")]
 	[TestCase("public", "Editor")]
-	public void PublicAppControlNamedLabel_GetsItsOwnClass(string accessibility, string name) => AssertAppControlGetsItsOwnClass(accessibility, name);
-
 	[TestCase("internal", "Picker")]
 	[TestCase("internal", "SearchBar")]
-	public void InternalAppControlNamedPicker_GetsItsOwnClass(string accessibility, string name) => AssertAppControlGetsItsOwnClass(accessibility, name);
+	public void AppControlNamedLikeAMauiControl_GetsItsOwnClass(string accessibility, string name) => AssertAppControlGetsItsOwnClass(accessibility, name);
 
 	// An app that has a class of that name, but gets no methods for it, keeps the forwarder
 	[Test]

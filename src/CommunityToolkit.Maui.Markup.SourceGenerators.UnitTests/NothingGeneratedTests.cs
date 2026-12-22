@@ -10,7 +10,7 @@ class NothingGeneratedTests
 	const string mauiControl = "Markup itself provides the methods for MAUI's controls";
 	const string openGenericType = "it has type parameters, so opt in a class that derives from it or a closed type such as typeof(MyControl<string>)";
 	const string inaccessibleType = "generated code can't access it, so make it public or internal";
-	const string noSettableProperty = "it has no settable property that needs a method";
+	const string noSettableProperty = "its source declares no settable property that needs a method";
 
 	const string settableProperty = "public int Depth { get; set; }";
 
@@ -45,6 +45,7 @@ class NothingGeneratedTests
 	[TestCase("[GenerateMarkupExtensions] public class Tag : ContentView { }", noSettableProperty)]
 	[TestCase("[GenerateMarkupExtensions] public class Tag : ContentView { public int Depth { get; private set; } }", noSettableProperty)]
 	[TestCase("[GenerateMarkupExtensions] public class Tag : Label { }", noSettableProperty)]
+	[TestCase("public class TagBase : ContentView { " + settableProperty + " } [GenerateMarkupExtensions] public class Tag : TagBase { public new int Depth { get; private set; } }", noSettableProperty)]
 	public void ClassAttribute_ReportsWhyNothingWasGenerated(string declaration, string reason)
 	{
 		// Arrange

@@ -2,7 +2,6 @@ using System.Text;
 
 namespace CommunityToolkit.Maui.Markup.SourceGenerators;
 
-// Library mode writes the text-alignment methods of MAUI's controls. App mode writes the forwarders for the names that 9.0.0 generated into each app.
 static class TextAlignmentEmitter
 {
 	const string markupNamespaceName = "CommunityToolkit.Maui.Markup";

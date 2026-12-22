@@ -18,11 +18,10 @@ static class NothingGeneratedReasons
 	public const string MauiControl = "Markup itself provides the methods for MAUI's controls";
 	public const string OpenGenericType = "it has type parameters, so opt in a class that derives from it or a closed type such as typeof(MyControl<string>)";
 	public const string InaccessibleType = "generated code can't access it, so make it public or internal";
-	public const string NoSettableProperty = "it has no settable property that needs a method";
+	public const string NoSettableProperty = "its source declares no settable property that needs a method";
 	public const string HidesMauiProperties = "its properties hide those of MAUI, so use .Set(property, value)";
 }
 
-// How the setters that ship in Markup meet the control's own properties: which to register, and which they can't set
 sealed partial class AppControlAnalyzer
 {
 	const string invokeAlternative = ".Invoke(...)";
@@ -102,7 +101,7 @@ sealed partial class AppControlAnalyzer
 		if (hiddenMember is not IPropertySymbol hiddenProperty
 			|| declarations[name].FirstOrDefault(static property => MarkupPropertyRules.CanBeSet(property) && MarkupPropertyRules.HasPublicBindableField(property)) is not IPropertySymbol property
 			|| coverage.FindMethodForHiddenProperty(hiddenProperty, control) is not string methodName
-			|| HasMethodOrEvent(methodName))
+			|| MarkupPropertyRules.HasMethodOrEvent(control, methodName))
 		{
 			return null;
 		}
@@ -113,7 +112,7 @@ sealed partial class AppControlAnalyzer
 	MarkupDiagnosticModel? GetDoesNotSetDiagnostic(string name)
 	{
 		var property = declarations[name][0];
-		if (!MarkupPropertyRules.CanBeSet(property) || HasMethodOrEvent(name))
+		if (!MarkupPropertyRules.CanBeSet(property) || MarkupPropertyRules.HasMethodOrEvent(control, name))
 		{
 			return null;
 		}
@@ -122,7 +121,7 @@ sealed partial class AppControlAnalyzer
 		{
 			// A registered base declaration of the same type is the property that a declaration without a field wraps
 			return !declarations[name].Any(CanBeRegistered)
-				&& registeredProperty.SetterNames.FirstOrDefault(setterName => coverage.Applies(setterName, control) && !HasMethodOrEvent(setterName)) is string setterName
+				&& registeredProperty.SetterNames.FirstOrDefault(setterName => coverage.Applies(setterName, control) && !MarkupPropertyRules.HasMethodOrEvent(control, setterName)) is string setterName
 					? CreateDoesNotSetDiagnostic(setterName, property, invokeAlternative)
 					: null;
 		}

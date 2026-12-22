@@ -2,7 +2,6 @@ using Microsoft.CodeAnalysis.CSharp;
 
 namespace CommunityToolkit.Maui.Markup.SourceGenerators;
 
-// The [Obsolete] text of a shipped Markup method whose property MAUI obsoleted
 static class MarkupObsoletionText
 {
 	// The .NET major upgrade changes this

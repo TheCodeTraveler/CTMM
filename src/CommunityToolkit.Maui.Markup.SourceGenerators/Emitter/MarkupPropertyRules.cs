@@ -4,7 +4,6 @@ using Microsoft.CodeAnalysis.CSharp;
 
 namespace CommunityToolkit.Maui.Markup.SourceGenerators;
 
-// Which properties get a method, and the names and types of that method
 static class MarkupPropertyRules
 {
 	public const string CommandSuffix = "Command";
@@ -49,12 +48,25 @@ static class MarkupPropertyRules
 		_ => property.Name
 	};
 
-	// <X>Command also gets a method that sets <X>CommandParameter
 	public static bool IsCommand(IPropertySymbol property) =>
 		property.Name.EndsWith(CommandSuffix, StringComparison.Ordinal) && property.Type.ToDisplayString() is "System.Windows.Input.ICommand" or "System.Windows.Input.ICommand?";
 
 	public static string CreatePairSummary(string crefTypeName, string commandName, string parameterName) =>
 		$"Sets <see cref=\"{crefTypeName}.{commandName}\"/> and <see cref=\"{crefTypeName}.{parameterName}\"/>.";
+
+	// `control.Name(value)` would call the type's own member
+	public static bool HasMethodOrEvent(INamedTypeSymbol type, string name)
+	{
+		for (var declaringType = type; declaringType is not null; declaringType = declaringType.BaseType)
+		{
+			if (declaringType.GetMembers(name).Any(static member => member is { IsStatic: false, DeclaredAccessibility: not Accessibility.Private } and (IMethodSymbol { MethodKind: MethodKind.Ordinary } or IEventSymbol)))
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
 
 	public static bool IsObsolete(ISymbol symbol) => symbol.GetAttributes().Any(static attribute => IsAttribute(attribute, "System", "ObsoleteAttribute"));
 

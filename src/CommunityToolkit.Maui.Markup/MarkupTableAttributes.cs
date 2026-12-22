@@ -31,7 +31,6 @@ sealed class MarkupSkipAttribute(Type declaringType, string propertyName) : Attr
 	public string PropertyName { get; } = propertyName;
 }
 
-// The text-alignment methods of every MAUI control that implements ITextAlignment
 [Conditional("MARKUP_GENERATOR_INPUT")]
 [AttributeUsage(AttributeTargets.Assembly)]
 sealed class MarkupTextAlignmentAttribute : Attribute;

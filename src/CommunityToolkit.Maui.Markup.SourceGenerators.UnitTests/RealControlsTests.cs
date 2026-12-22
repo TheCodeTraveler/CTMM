@@ -48,7 +48,7 @@ class RealControlsTests
 	static readonly string[] controlsWithoutSettableProperties = ["SelectAllTextBehavior", "SetFocusOnEntryCompletedBehavior", "ValueConverterExtension", "LazyView"];
 
 	[Test]
-	public void EveryPropertyOfEveryCommunityToolkitControl()
+	public void EveryCommunityToolkitProperty_HasAMethodOrAnExpectedReason()
 	{
 		// Arrange
 		var references = GeneratorTestHost.CreateCompilation("Probe", []);
@@ -132,7 +132,7 @@ class RealControlsTests
 			Assert.That(silentCalls.Distinct(), Is.EquivalentTo(expectedSilentCalls.Select(static call => call.Property)));
 			Assert.That(registrations, Is.EqualTo(expectedRegistrations));
 			Assert.That(diagnostics.Where(static diagnostic => diagnostic.Id is MarkupDiagnosticIds.HiddenMemberSkipped).Select(static diagnostic => diagnostic.Message), Is.EqualTo(new[] { "No method was generated for 'Popup.Margin', because it hides 'View.Margin' and Markup's Margin() sets the hidden property. Use .Set(Popup.MarginProperty, value)." }));
-			Assert.That(diagnostics.Where(static diagnostic => diagnostic.Id is not MarkupDiagnosticIds.HiddenMemberSkipped), Is.EqualTo(controlsWithoutSettableProperties.Select(static control => (MarkupDiagnosticIds.NothingGenerated, $"No methods were generated for '{control}': it has no settable property that needs a method"))));
+			Assert.That(diagnostics.Where(static diagnostic => diagnostic.Id is not MarkupDiagnosticIds.HiddenMemberSkipped), Is.EqualTo(controlsWithoutSettableProperties.Select(static control => (MarkupDiagnosticIds.NothingGenerated, $"No methods were generated for '{control}': its source declares no settable property that needs a method"))));
 		}
 	}
 

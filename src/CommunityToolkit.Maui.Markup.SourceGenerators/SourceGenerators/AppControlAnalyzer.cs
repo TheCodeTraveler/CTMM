@@ -6,7 +6,6 @@ using Microsoft.CodeAnalysis.CSharp;
 
 namespace CommunityToolkit.Maui.Markup.SourceGenerators;
 
-// Reads one opted-in control into the models that its methods are emitted from
 sealed partial class AppControlAnalyzer
 {
 	const string mauiControlsAssemblyName = "Microsoft.Maui.Controls";
@@ -16,28 +15,27 @@ sealed partial class AppControlAnalyzer
 	readonly CancellationToken token;
 	readonly INamedTypeSymbol control;
 
-	// The control and its base types, up to the first MAUI type
-	readonly List<INamedTypeSymbol> types;
+	readonly List<INamedTypeSymbol> controlAndItsAppBaseTypes;
 
 	// The public declarations of each property name on those types, the most derived first
 	readonly Dictionary<string, List<IPropertySymbol>> declarations;
 
 	readonly Dictionary<ISymbol, List<MarkupMemberModel>> members = new(SymbolEqualityComparer.Default);
 
-	AppControlAnalyzer(List<INamedTypeSymbol> types, Compilation compilation, MarkupCoverage coverage, CancellationToken token)
+	AppControlAnalyzer(List<INamedTypeSymbol> controlAndItsAppBaseTypes, Compilation compilation, MarkupCoverage coverage, CancellationToken token)
 	{
 		this.compilation = compilation;
 		this.coverage = coverage;
 		this.token = token;
-		control = types[0];
-		this.types = types;
+		control = controlAndItsAppBaseTypes[0];
+		this.controlAndItsAppBaseTypes = controlAndItsAppBaseTypes;
 
-		declarations = types.SelectMany(static type => type.GetMembers().OfType<IPropertySymbol>())
+		declarations = controlAndItsAppBaseTypes.SelectMany(static type => type.GetMembers().OfType<IPropertySymbol>())
 			.Where(MarkupPropertyRules.IsPublicDeclaration)
 			.GroupBy(static property => property.Name, StringComparer.Ordinal)
 			.ToDictionary(static group => group.Key, static group => group.ToList(), StringComparer.Ordinal);
 
-		foreach (var type in types)
+		foreach (var type in controlAndItsAppBaseTypes)
 		{
 			members[type] = [];
 		}
@@ -56,14 +54,14 @@ sealed partial class AppControlAnalyzer
 			return ControlAnalysis.CreateNothingGenerated(control.Name, reason);
 		}
 
-		var types = new List<INamedTypeSymbol>();
+		var controlAndItsAppBaseTypes = new List<INamedTypeSymbol>();
 		for (var type = control; type is not null && !IsMauiOrObject(type); type = type.BaseType)
 		{
 			// Without annotations, DataGridBase<string> and DataGridBase<string?> give the same class and methods
-			types.Add((INamedTypeSymbol)RemoveNullableAnnotations(type, compilation));
+			controlAndItsAppBaseTypes.Add((INamedTypeSymbol)RemoveNullableAnnotations(type, compilation));
 		}
 
-		var analyzer = new AppControlAnalyzer(types, compilation, coverage, token);
+		var analyzer = new AppControlAnalyzer(controlAndItsAppBaseTypes, compilation, coverage, token);
 
 		return new(analyzer.GetContributions(), analyzer.GetRegistrations(), analyzer.GetDiagnostics());
 	}
@@ -145,18 +143,18 @@ sealed partial class AppControlAnalyzer
 			AddSetters(name);
 		}
 
-		AddCommandSetters();
+		AddCommandWithParameterSetters();
 
-		return [.. types.Select(type => new ControlContribution(MarkupPropertyRules.GetTypeName(type), MarkupPropertyRules.GetCref(type), GetClassName(type), members[type].ToImmutableArray()))
+		return [.. controlAndItsAppBaseTypes.Select(type => new ControlContribution(MarkupPropertyRules.GetTypeName(type), MarkupPropertyRules.GetCref(type), GetClassName(type), members[type].ToImmutableArray()))
 			.Where(contribution => !contribution.Members.IsEmpty && !IsProvidedByAnotherAssembly(contribution.ClassName))];
 	}
 
 	// A method for a property that hides a MAUI member would compete with Markup's method for that member
-	bool CanHaveMethod(string name) => FindHiddenMauiMember(name) is null && !HasMethodOrEvent(name);
+	bool CanHaveMethod(string name) => FindHiddenMauiMember(name) is null && !MarkupPropertyRules.HasMethodOrEvent(control, name);
 
 	ISymbol? FindHiddenMauiMember(string name)
 	{
-		for (var type = types[types.Count - 1].BaseType; type is not null && type.SpecialType is not SpecialType.System_Object; type = type.BaseType)
+		for (var type = controlAndItsAppBaseTypes[controlAndItsAppBaseTypes.Count - 1].BaseType; type is not null && type.SpecialType is not SpecialType.System_Object; type = type.BaseType)
 		{
 			if (type.GetMembers(name).FirstOrDefault(static member => member.DeclaredAccessibility is Accessibility.Public) is ISymbol member)
 			{
@@ -165,20 +163,6 @@ sealed partial class AppControlAnalyzer
 		}
 
 		return null;
-	}
-
-	// `control.Name(value)` would call the control's own member
-	bool HasMethodOrEvent(string name)
-	{
-		for (var type = control; type is not null; type = type.BaseType)
-		{
-			if (type.GetMembers(name).Any(static member => member is { IsStatic: false, DeclaredAccessibility: not Accessibility.Private } and (IMethodSymbol { MethodKind: MethodKind.Ordinary } or IEventSymbol)))
-			{
-				return true;
-			}
-		}
-
-		return false;
 	}
 
 	bool Qualifies(IPropertySymbol property) =>
@@ -211,10 +195,9 @@ sealed partial class AppControlAnalyzer
 		}
 	}
 
-	// For <X>Command and <X>CommandParameter, a third method sets both
-	void AddCommandSetters()
+	void AddCommandWithParameterSetters()
 	{
-		foreach (var type in types)
+		foreach (var type in controlAndItsAppBaseTypes)
 		{
 			// ToList, because the new methods join the list that is read
 			foreach (var member in members[type].Where(static member => member.Setter.MethodName.EndsWith(MarkupPropertyRules.CommandSuffix, StringComparison.Ordinal)).ToList())
@@ -252,9 +235,7 @@ sealed partial class AppControlAnalyzer
 					MarkupPropertyRules.GetPlatformAttributes(command, parameter, type));
 
 				EquatableArray<HidingTypeModel> hidingTypes = member.Setter.HidingTypes.AsImmutableArray()
-					.AddRange(CreateHidingTypes([.. hidingDeclarations.Select(static property => property.ContainingType)]))
-					.Distinct()
-					.ToImmutableArray();
+					.AddRange(CreateHidingTypes([.. hidingDeclarations.Select(static property => property.ContainingType)]));
 
 				members[type].Add(new(setter with { HidingTypes = hidingTypes }, isBlocked));
 			}

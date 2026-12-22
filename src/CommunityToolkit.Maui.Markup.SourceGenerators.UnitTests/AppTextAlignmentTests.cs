@@ -8,19 +8,19 @@ namespace CommunityToolkit.Maui.Markup.SourceGenerators.UnitTests;
 class AppTextAlignmentTests
 {
 	[Test]
-	public void PublicAppControl() => AssertMatchesSnapshot(
+	public void PublicAppControl_KeepsTheAlignmentMethodsOf9_0_0() => AssertMatchesSnapshot(
 		"PublicAppControl",
 		"public class PublicAppControl",
 		"");
 
 	[Test]
-	public void InternalAppControl() => AssertMatchesSnapshot(
+	public void InternalAppControl_KeepsTheAlignmentMethodsOf9_0_0() => AssertMatchesSnapshot(
 		"InternalAppControl",
 		"class InternalAppControl",
 		"");
 
 	[Test]
-	public void GenericAppControl() => AssertMatchesSnapshot(
+	public void GenericAppControl_KeepsTheAlignmentMethodsOf9_0_0() => AssertMatchesSnapshot(
 		"GenericAppControl",
 		"public class GenericAppControl<TItem, TValue>",
 		" where TItem : class where TValue : struct");

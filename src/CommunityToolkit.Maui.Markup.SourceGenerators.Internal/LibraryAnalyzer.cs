@@ -5,7 +5,6 @@ namespace CommunityToolkit.Maui.Markup.SourceGenerators;
 
 sealed record LibraryModel(EquatableArray<MarkupClassModel> Classes, EquatableArray<TextAlignmentTypeModel> TextAlignmentTypes, EquatableArray<DiagnosticInfo> Diagnostics);
 
-// Reads the assembly attributes of MarkupSetters.cs into the models that Markup's methods are emitted from
 sealed class LibraryAnalyzer
 {
 	const string markupNamespaceName = "CommunityToolkit.Maui.Markup";
@@ -130,7 +129,6 @@ sealed class LibraryAnalyzer
 			var summary = MarkupPropertyRules.CreateSummary(cref, member.Property.Name, description);
 			AddSetter(setters, shippedApi, member, summary, member);
 
-			// For <X>Command and <X>CommandParameter, a second method sets both
 			if (MarkupPropertyRules.IsCommand(member.Property)
 				&& members.FirstOrDefault(other => IsSameType(other.Type, member.Type) && other.Property.Name == member.Property.Name + MarkupPropertyRules.CommandParameterSuffix) is LibraryMember parameter)
 			{
@@ -286,7 +284,7 @@ sealed class LibraryAnalyzer
 
 		return properties.Where(property => FindHiddenMember(type, property.Name) is null)
 			.Select(property => new LibraryMember(type, property, MarkupPropertyRules.GetLibraryMethodName(property), null, null, attribute))
-			.Where(member => !HasMethodOrEvent(type, member.MethodName)
+			.Where(member => !MarkupPropertyRules.HasMethodOrEvent(type, member.MethodName)
 				&& !coverage.IsCovered(member.MethodName, MarkupPropertyRules.GetParameterType(member.Property, compilation), type));
 	}
 
@@ -366,11 +364,6 @@ sealed class LibraryAnalyzer
 	static ISymbol? FindHiddenMember(INamedTypeSymbol type, string name) => GetBaseTypes(type)
 		.SelectMany(baseType => baseType.GetMembers(name))
 		.FirstOrDefault(static member => member.DeclaredAccessibility is Accessibility.Public);
-
-	// `control.Name(value)` would call the control's own member
-	static bool HasMethodOrEvent(INamedTypeSymbol type, string name) =>
-		GetBaseTypes(type).Prepend(type).Any(declaringType => declaringType.GetMembers(name)
-			.Any(static member => member is { IsStatic: false, DeclaredAccessibility: not Accessibility.Private } and (IMethodSymbol { MethodKind: MethodKind.Ordinary } or IEventSymbol)));
 
 	static string? GetNamedArgument(AttributeData attribute, string name) =>
 		attribute.NamedArguments.FirstOrDefault(argument => argument.Key == name).Value.Value as string;
