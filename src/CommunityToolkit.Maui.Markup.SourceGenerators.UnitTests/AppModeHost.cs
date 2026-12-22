@@ -27,6 +27,19 @@ static class AppModeHost
 	public static CSharpCompilation Compile(string source, IEnumerable<MetadataReference>? additionalReferences = null, CSharpParseOptions? parseOptions = null, string assemblyName = "App") =>
 		GeneratorTestHost.CreateCompilation(assemblyName, [GeneratorTestHost.Parse(source, "App.cs", parseOptions)], additionalReferences);
 
+	// Without the text-alignment generator: its internal classes clash between two assemblies that share InternalsVisibleTo
+	public static MetadataReference CompileLibrary(string assemblyName, string source)
+	{
+		CSharpGeneratorDriver.Create([new GenerateMarkupExtensionsGenerator().AsSourceGenerator()], parseOptions: GeneratorTestHost.ParseOptions)
+			.RunGeneratorsAndUpdateCompilation(Compile(source, assemblyName: assemblyName), out var output, out _);
+
+		using var assembly = new MemoryStream();
+		var result = output.Emit(assembly);
+		Assert.That(result.Diagnostics.Where(static diagnostic => diagnostic.Severity is DiagnosticSeverity.Error), Is.Empty);
+
+		return MetadataReference.CreateFromImage(assembly.ToArray());
+	}
+
 	/// <summary>The files that the app-mode generator adds, each under a line with its name. Fails when the result doesn't compile.</summary>
 	public static string Generate(string source, IEnumerable<MetadataReference>? additionalReferences = null, CSharpParseOptions? parseOptions = null)
 	{
