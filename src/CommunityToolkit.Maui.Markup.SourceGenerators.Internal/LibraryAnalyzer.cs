@@ -195,14 +195,9 @@ sealed class LibraryAnalyzer
 	}
 
 	// Every property that the type declares and that Markup has nothing for yet. A row for a member takes its place.
+	// An open generic type, typeof(Chart<>), has no members, so it gets no method: calls to one would not compile.
 	IEnumerable<LibraryMember> GetWholeTypeMembers(INamedTypeSymbol type, AttributeData attribute)
 	{
-		// T<DeclaringType> would be constrained to an open generic type, and calls would fail to compile
-		if (IsOpenGeneric(type))
-		{
-			return [];
-		}
-
 		var coverage = new MarkupCoverage(attribute.AttributeClass!.ContainingNamespace, compilation);
 
 		return type.GetMembers().OfType<IPropertySymbol>()
@@ -223,7 +218,7 @@ sealed class LibraryAnalyzer
 		var property = type.GetMembers(propertyName).OfType<IPropertySymbol>().FirstOrDefault();
 		string problem;
 
-		if (IsOpenGeneric(type))
+		if (type.IsUnboundGenericType)
 		{
 			problem = "the type is an open generic type";
 		}
@@ -260,11 +255,6 @@ sealed class LibraryAnalyzer
 	static string Describe(INamedTypeSymbol type, string propertyName) => $"{type.ToDisplayString()}.{propertyName}";
 
 	static bool IsSameType(INamedTypeSymbol first, INamedTypeSymbol second) => SymbolEqualityComparer.Default.Equals(first, second);
-
-	static bool IsOpenGeneric(INamedTypeSymbol type) =>
-		type.IsUnboundGenericType
-		|| type.TypeArguments.Any(static argument => argument.TypeKind is TypeKind.TypeParameter)
-		|| (type.ContainingType is INamedTypeSymbol containingType && IsOpenGeneric(containingType));
 
 	static IEnumerable<INamedTypeSymbol> GetBaseTypes(INamedTypeSymbol type)
 	{
