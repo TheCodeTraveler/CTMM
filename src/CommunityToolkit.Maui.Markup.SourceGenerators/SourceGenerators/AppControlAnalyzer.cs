@@ -26,12 +26,12 @@ sealed class AppControlAnalyzer
 
 	readonly Dictionary<ISymbol, List<MarkupMemberModel>> members = new(SymbolEqualityComparer.Default);
 
-	AppControlAnalyzer(INamedTypeSymbol control, List<INamedTypeSymbol> types, Compilation compilation, MarkupCoverage coverage, CancellationToken token)
+	AppControlAnalyzer(List<INamedTypeSymbol> types, Compilation compilation, MarkupCoverage coverage, CancellationToken token)
 	{
 		this.compilation = compilation;
 		this.coverage = coverage;
 		this.token = token;
-		this.control = types[0];
+		control = types[0];
 		this.types = types;
 
 		declarations = types.SelectMany(static type => type.GetMembers().OfType<IPropertySymbol>())
@@ -59,7 +59,7 @@ sealed class AppControlAnalyzer
 			types.Add((INamedTypeSymbol)RemoveNullableAnnotations(type, compilation));
 		}
 
-		return types.Count is 0 ? [] : new AppControlAnalyzer(control, types, compilation, coverage, token).Analyze();
+		return types.Count is 0 ? [] : new AppControlAnalyzer(types, compilation, coverage, token).Analyze();
 	}
 
 	static bool IsMauiOrObject(INamedTypeSymbol type) => type.ContainingAssembly?.Name is mauiControlsAssemblyName || type.SpecialType is SpecialType.System_Object;
