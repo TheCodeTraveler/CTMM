@@ -14,6 +14,7 @@
 CommunityToolkit.Maui.Markup.GenerateMarkupExtensionsAttribute
 CommunityToolkit.Maui.Markup.GenerateMarkupExtensionsAttribute.GenerateMarkupExtensionsAttribute() -> void
 CommunityToolkit.Maui.Markup.GenerateMarkupExtensionsAttribute.GenerateMarkupExtensionsAttribute(System.Type! controlType) -> void
+CommunityToolkit.Maui.Markup.MarkupPropertyRegistry
 static CommunityToolkit.Maui.Markup.BindableObjectExtensions.Set<TBindable>(this TBindable! bindable, Microsoft.Maui.Controls.BindableProperty! property, object? value) -> TBindable!
 static CommunityToolkit.Maui.Markup.ItemsViewExtensions.EmptyView<TItemsView>(this TItemsView! itemsView, object? view) -> TItemsView!
 static CommunityToolkit.Maui.Markup.ItemsViewExtensions.EmptyViewTemplate<TItemsView>(this TItemsView! itemsView, Microsoft.Maui.Controls.DataTemplate? view) -> TItemsView!
@@ -21,6 +22,7 @@ static CommunityToolkit.Maui.Markup.ItemsViewExtensions.ItemTemplate<TItemsView>
 static CommunityToolkit.Maui.Markup.ItemsViewExtensions.ItemsSource<TItemsView>(this TItemsView! itemsView, System.Collections.IEnumerable? itemsSource) -> TItemsView!
 static CommunityToolkit.Maui.Markup.ItemsViewExtensions.RemainingItemsThresholdReachedCommand<TItemsView>(this TItemsView! itemsView, System.Windows.Input.ICommand? command) -> TItemsView!
 static CommunityToolkit.Maui.Markup.ItemsViewExtensions.RemainingItemsThresholdReachedCommand<TItemsView>(this TItemsView! itemsView, System.Windows.Input.ICommand? command, object? parameter) -> TItemsView!
+static CommunityToolkit.Maui.Markup.MarkupPropertyRegistry.Register(System.Type! controlType, string! propertyName, Microsoft.Maui.Controls.BindableProperty! property) -> void
 static CommunityToolkit.Maui.Markup.VisualElementExtensions.Background<TVisualElement>(this TVisualElement! element, Microsoft.Maui.Controls.Brush? backgroundBrush) -> TVisualElement!
 static CommunityToolkit.Maui.Markup.VisualElementExtensions.BackgroundColor<TVisualElement>(this TVisualElement! element, Microsoft.Maui.Graphics.Color? color) -> TVisualElement!
 static CommunityToolkit.Maui.Markup.VisualElementExtensions.Clip<TVisualElement>(this TVisualElement! element, Microsoft.Maui.Controls.Shapes.Geometry? clip) -> TVisualElement!

@@ -1,4 +1,6 @@
-﻿namespace CommunityToolkit.Maui.Markup;
+﻿using CommunityToolkit.Maui.Markup.SourceGenerators;
+
+namespace CommunityToolkit.Maui.Markup;
 
 /// <summary>
 /// Extension Methods for Elements
@@ -177,6 +179,13 @@ public static class ElementExtensions
 	/// <returns>Element with updated text</returns>
 	public static TBindable Text<TBindable>(this TBindable bindable, string? text) where TBindable : BindableObject, IText
 	{
+		// Before the switch, because a control such as CommunityToolkit.Maui's AvatarView is an ILabel with its own property
+		if (MarkupPropertyRegistry.Find(bindable, RegisteredPropertyNames.Text) is BindableProperty registeredProperty)
+		{
+			bindable.SetValue(registeredProperty, text);
+			return bindable;
+		}
+
 		switch (bindable)
 		{
 			case ILabel:
