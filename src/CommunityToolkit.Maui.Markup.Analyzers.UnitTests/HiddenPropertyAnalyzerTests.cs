@@ -169,6 +169,8 @@ public class HiddenPropertyAnalyzerTests
 	[TestCase("object Create() => new Heading().Text(\"Hi\").FontSize(12).Bold().TextCenter().Margin(1);", TestName = "{m}(PropertiesThatTheControlDoesNotHide)")]
 	[TestCase("class Page<T> : ContentPage where T : class { public new T BindingContext => (T)base.BindingContext; } object Create() => new Page<string>().BindingContext(\"a\");", TestName = "{m}(TypedBindingContext)")]
 	[TestCase("class Locked : ContentView { public static new readonly BindableProperty MarginProperty = null!; public new Thickness Margin { get; } } object Create() => new Locked().Margin(5);", TestName = "{m}(HidingPropertyWithoutSetter)")]
+	[TestCase("class Locked : ContentView { public static new readonly BindableProperty MarginProperty = null!; public new Thickness Margin { get; private set; } } object Create() => new Locked().Margin(5);", TestName = "{m}(HidingPropertyWithPrivateSetter)")]
+	[TestCase("class Caption : Label { public static new readonly BindableProperty TextProperty = null!; public new string Text { get; set; } = \"\"; } object Create() => new Caption().Bind(\"Name\");", TestName = "{m}(Bind)")]
 	[TestCase("class Tile : ContentView { protected new Thickness Margin { get; set; } } object Create() => new Tile().Margin(5);", TestName = "{m}(HidingPropertyThatIsNotPublic)")]
 	[TestCase("class Seat : ContentView { public int Row { get; set; } public double Size { get; set; } } object Create() => new Seat().Row(1).Size(5);", TestName = "{m}(OwnPropertyThatHidesNothing)")]
 	public async Task Call_SetsTheRightProperty_ReportsNothing(string member)
@@ -189,11 +191,12 @@ public class HiddenPropertyAnalyzerTests
 		await VerifyAnalyzerAsync(CreateSource($"class CardTitle : Label; class Views {{ object Create() => new {control}(){calls}; }}"));
 	}
 
-	[Test]
-	public async Task Call_AppsOwnMethod_ReportsNothing()
+	[TestCase("", TestName = "{m}(HandWritten)")]
+	[TestCase("[GeneratedCode(\"AnotherGenerator\", \"1.0.0.0\")] ", TestName = "{m}(FromAnotherGenerator)")]
+	public async Task Call_AppsOwnMethod_ReportsNothing(string attribute)
 	{
 		// Act & Assert
-		await VerifyAnalyzerAsync(CreateSource("static class AppExtensions { public static T Margin<T>(this T view, string size) where T : View => view; } class Views { object Create() => new Popup().Margin(\"wide\"); }"));
+		await VerifyAnalyzerAsync(CreateSource($"static class AppExtensions {{ {attribute}public static T Margin<T>(this T view, string size) where T : View => view; }} class Views {{ object Create() => new Popup().Margin(\"wide\"); }}"));
 	}
 
 	[TestCase("public static new readonly BindableProperty MarginProperty", "Use .Set(Tile.MarginProperty, value)")]
@@ -284,6 +287,15 @@ public class HiddenPropertyAnalyzerTests
 			usings + "[assembly: GenerateMarkupExtensions(typeof(SfButton))]\nclass Views { object Create() => new ToggleButton().{|#0:CornerRadius|}(8); }" + buttons,
 			typeof(GenerateMarkupExtensionsGenerator),
 			Diagnostic().WithLocation(0).WithMessage("Markup's CornerRadius() sets 'ButtonBase.CornerRadius', not 'ToggleButton.CornerRadius'. Use .Set(ToggleButton.CornerRadiusProperty, value)."));
+	}
+
+	[Test]
+	public async Task GeneratedMethod_ControlOverridesTheProperty_ReportsNothing()
+	{
+		// Act & Assert
+		await VerifyAnalyzerWithGeneratorAsync(
+			usings + "[assembly: GenerateMarkupExtensions(typeof(Card))]\nclass Views { object Create() => new BigCard().Heading(\"a\"); }\npublic class Card : ContentView { public virtual string Heading { get; set; } = \"\"; }\npublic class BigCard : Card { public override string Heading { get; set; } = \"\"; }",
+			typeof(GenerateMarkupExtensionsGenerator));
 	}
 
 	[Test]
