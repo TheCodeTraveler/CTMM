@@ -542,7 +542,7 @@ class AppModeRulesTests
 	// Both forms of the base give one class, whose constraint accepts both without a warning
 	[TestCase("")]
 	[TestCase("[GenerateMarkupExtensions] public class Invoices : DataGridBase<string> { }")]
-	public void ClosedGenericBase_WithNullableArgument(string otherControl)
+	public void ClosedGenericBaseWithNullableArgument_GetsOneClass(string otherControl)
 	{
 		// Arrange
 		var source = AppModeHost.App(
@@ -574,6 +574,89 @@ class AppModeRulesTests
 			("new OrderGrid().Current(null)", className),
 			("new DataGridBase<string>().RowHeight(1)", className),
 			("new DataGridBase<string?>().Selected(\"a\")", className));
+	}
+
+	// The generated class has a method of each of these names, which a cref as written would bind to
+	[Test]
+	public void SummaryCrefToAMember_StillNamesTheMember()
+	{
+		// Arrange
+		var parseOptions = GeneratorTestHost.ParseOptions.WithDocumentationMode(DocumentationMode.Diagnose);
+		var source = AppModeHost.App(
+			"""
+			public class TaskBase : ContentView
+			{
+				public int Priority { get; set; }
+			}
+
+			[GenerateMarkupExtensions]
+			public class TaskCard : TaskBase
+			{
+				public ICommand? DoneCommand { get; set; }
+
+				/// <summary>Gets or sets the parameter passed to <see cref="DoneCommand"/>, ordered by <see cref="Priority"/>.</summary>
+				public object? DoneCommandParameter { get; set; }
+			}
+			""");
+
+		// Act
+		var (output, _) = GeneratorTestHost.Run(AppModeHost.Compile(source, parseOptions: parseOptions), parseOptions);
+
+		// Assert
+		var documentation = output.GetTypeByMetadataName("CommunityToolkit.Maui.Markup.Demo_TaskCard_MarkupExtensions")!
+			.GetMembers("DoneCommandParameter").Single().GetDocumentationCommentXml()!;
+		using (Assert.EnterMultipleScope())
+		{
+			AppModeHost.AssertNoErrors(output);
+			Assert.That(documentation, Does.Contain("\"P:Demo.TaskCard.DoneCommand\"").And.Contain("\"P:Demo.TaskBase.Priority\""));
+		}
+	}
+
+	[Test]
+	public void LibraryWithoutInternalsVisibleTo_AppStillGetsTheClass()
+	{
+		// Arrange
+		var vendor = AppModeHost.CompileLibrary("Vendor", AppModeHost.Usings + "namespace Vendor; public class Gauge : ContentView { public double Level { get; set; } }");
+		var library = AppModeHost.CompileLibrary("UiLibrary", AppModeHost.App("", "[assembly: GenerateMarkupExtensions(typeof(Vendor.Gauge))]"), vendor);
+		var source = AppModeHost.App("", "[assembly: GenerateMarkupExtensions(typeof(Vendor.Gauge))]");
+
+		// Act & Assert
+		AppModeHost.AssertCalls(source, [vendor, library],
+			("new Vendor.Gauge().Level(1)", "Vendor_Gauge_MarkupExtensions"));
+	}
+
+	// The type tests of the base class's method would otherwise follow the order of the files
+	[Test]
+	public void HidingControlsInOtherFileOrder_GiveTheSameOutput()
+	{
+		// Arrange
+		SyntaxTree[] files =
+		[
+			Parse("public class CardBase : ContentView { public int Level { get; set; } }", "CardBase.cs"),
+			Parse("[GenerateMarkupExtensions] public class Alpha : CardBase { public new int Level { get; set; } }", "Alpha.cs"),
+			Parse("[GenerateMarkupExtensions] public class Zeta : CardBase { public new int Level { get; set; } }", "Zeta.cs")
+		];
+
+		// Act
+		var generated = Generate(files);
+		var generatedInReverseOrder = Generate(files.Reverse());
+
+		// Assert
+		Assert.That(generatedInReverseOrder, Is.EqualTo(generated));
+
+		static SyntaxTree Parse(string declaration, string path) => GeneratorTestHost.Parse(AppModeHost.App(declaration), path);
+		static string Generate(IEnumerable<SyntaxTree> files) => AppModeHost.Format(AppModeHost.GetMarkupFiles(GeneratorTestHost.Run(GeneratorTestHost.CreateCompilation("App", files)).Result));
+	}
+
+	[Test]
+	public void PropertyNamedLikeItsControlInLowerCase_GetsAnotherReceiverName()
+	{
+		// Arrange
+		var source = AppModeHost.App("[GenerateMarkupExtensions] public class Card : ContentView { public int card { get; set; } }");
+
+		// Act & Assert
+		AppModeHost.AssertCalls(source,
+			("new Card().card(card: 1)", "Demo_Card_MarkupExtensions"));
 	}
 
 	[Test]

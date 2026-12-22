@@ -18,7 +18,7 @@ static class SourceDocumentation
 				.Where(static line => line.StartsWith("///", StringComparison.Ordinal) && !line.StartsWith("////", StringComparison.Ordinal))
 				.Select(static line => line.Substring(3));
 
-			if (ParseSummary(string.Join("\n", lines)) is string summary)
+			if (ParseSummary(string.Join("\n", lines), property.ContainingType) is string summary)
 			{
 				return summary;
 			}
@@ -27,7 +27,7 @@ static class SourceDocumentation
 		return null;
 	}
 
-	static string? ParseSummary(string documentation)
+	static string? ParseSummary(string documentation, INamedTypeSymbol containingType)
 	{
 		try
 		{
@@ -37,6 +37,8 @@ static class SourceDocumentation
 				return null;
 			}
 
+			QualifyMemberReferences(summary, containingType);
+
 			return DocumentationText.GetContent(summary);
 		}
 		catch (XmlException)
@@ -44,5 +46,32 @@ static class SourceDocumentation
 			// The template summary is used instead
 			return null;
 		}
+	}
+
+	// As written, a cref to a member of the control would bind to the generated method of the same name
+	static void QualifyMemberReferences(XElement summary, INamedTypeSymbol containingType)
+	{
+		foreach (var cref in summary.Descendants().Attributes("cref"))
+		{
+			var memberName = cref.Value.Split('(', '{', '<')[0];
+
+			if (FindDeclaringType(containingType, memberName) is INamedTypeSymbol declaringType)
+			{
+				cref.Value = $"{MarkupPropertyRules.GetCref(declaringType)}.{cref.Value}";
+			}
+		}
+	}
+
+	static INamedTypeSymbol? FindDeclaringType(INamedTypeSymbol type, string memberName)
+	{
+		for (var declaringType = type; declaringType is not null; declaringType = declaringType.BaseType)
+		{
+			if (!declaringType.GetMembers(memberName).IsEmpty)
+			{
+				return declaringType;
+			}
+		}
+
+		return null;
 	}
 }
