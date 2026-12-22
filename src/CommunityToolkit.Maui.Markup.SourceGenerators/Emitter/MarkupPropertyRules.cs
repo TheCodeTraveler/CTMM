@@ -51,6 +51,10 @@ static class MarkupPropertyRules
 
 	public static bool IsObsolete(ISymbol symbol) => symbol.GetAttributes().Any(static attribute => IsAttribute(attribute, "System", "ObsoleteAttribute"));
 
+	// MAUI can obsolete only the setter, which is the one member that a Markup method calls
+	public static bool IsObsolete(IPropertySymbol property) =>
+		IsObsolete((ISymbol)property) || (property.SetMethod is IMethodSymbol setMethod && IsObsolete(setMethod));
+
 	public static string GetParameterName(string memberName) => char.ToLowerInvariant(memberName[0]) + memberName.Substring(1);
 
 	public static string GetTypeName(ITypeSymbol type) => type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);

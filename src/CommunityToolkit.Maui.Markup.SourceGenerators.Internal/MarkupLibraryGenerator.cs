@@ -26,7 +26,8 @@ sealed class MarkupLibraryGenerator : IIncrementalGenerator
 		var library = context.CompilationProvider
 			.Combine(documentation.Collect())
 			.Combine(shippedApi.Collect())
-			.Select(static (input, token) => LibraryAnalyzer.Analyze(input.Left.Left, input.Left.Right.FirstOrDefault(), input.Right.FirstOrDefault(), token));
+			.Select(static (input, token) => LibraryAnalyzer.Analyze(input.Left.Left, input.Left.Right.FirstOrDefault(), input.Right.FirstOrDefault(), token))
+			.WithTrackingName("Library");
 
 		var classes = library.SelectMany(static (model, _) => model.Classes.AsImmutableArray()).WithTrackingName("Classes");
 

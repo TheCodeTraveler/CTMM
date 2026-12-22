@@ -377,6 +377,13 @@ class AppModeRulesTests
 				[Obsolete]
 				public int Old { get; set; }
 
+				public int Retired
+				{
+					get => 0;
+					[Obsolete]
+					set { }
+				}
+
 				[System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
 				public int Hidden { get; set; }
 
@@ -387,6 +394,7 @@ class AppModeRulesTests
 		// Act & Assert
 		AssertOnlyMethod("Kept", declarations,
 			("new Card().Old(1)", null),
+			("new Card().Retired(1)", null),
 			("new Card().Hidden(1)", null),
 			("new Card().Kept(1)", "Demo_Card_MarkupExtensions"));
 	}

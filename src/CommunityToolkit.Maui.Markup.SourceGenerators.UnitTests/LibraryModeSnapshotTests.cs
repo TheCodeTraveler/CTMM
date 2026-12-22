@@ -276,6 +276,27 @@ class LibraryModeSnapshotTests
 		LibraryModeHost.AssertCalls(source, "new Demo.Switch().@default().@event(1)");
 	}
 
+	[Test]
+	public void PlatformAttributes_AreCopied()
+	{
+		// Arrange
+		var source = LibraryModeHost.Source(
+			"""
+			public class Gauge : View
+			{
+				[System.Runtime.Versioning.SupportedOSPlatform("android33.0")]
+				public int Level { get; set; }
+			}
+			""",
+			"[assembly: MarkupSetter(typeof(Gauge), nameof(Gauge.Level))]");
+
+		// Act
+		var generated = LibraryModeHost.Generate(source);
+
+		// Assert
+		Assert.That(generated, Does.Contain("\t[global::System.Runtime.Versioning.SupportedOSPlatformAttribute(\"android33.0\")]\n"));
+	}
+
 	static void AssertSnapshot(string source, [System.Runtime.CompilerServices.CallerMemberName] string testName = "") =>
 		Snapshot.AssertMatches($"LibraryMode/{testName}.txt", LibraryModeHost.Generate(source));
 }

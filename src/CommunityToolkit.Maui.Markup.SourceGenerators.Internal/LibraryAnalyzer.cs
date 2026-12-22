@@ -112,7 +112,8 @@ sealed class LibraryAnalyzer
 			token.ThrowIfCancellationRequested();
 
 			var cref = MarkupPropertyRules.GetCref(member.Type);
-			var summary = MarkupPropertyRules.CreateSummary(cref, member.Property.Name, documentation.GetSummary(member.Property));
+			var description = GetNamedArgument(member.Attribute, "Description") ?? documentation.GetSummary(member.Property);
+			var summary = MarkupPropertyRules.CreateSummary(cref, member.Property.Name, description);
 			AddSetter(setters, shippedApi, member, summary, member);
 
 			// For <X>Command and <X>CommandParameter, a second method sets both
@@ -168,7 +169,7 @@ sealed class LibraryAnalyzer
 				return;
 			}
 
-			var message = GetObsoleteMessage(obsoleteMember.Property) ?? GetObsoleteMessage(type);
+			var message = GetObsoleteMessage(obsoleteMember.Property) ?? GetObsoleteMessage(obsoleteMember.Property.SetMethod) ?? GetObsoleteMessage(type);
 			attributes = attributes.Add(MarkupObsoletionText.CreateAttribute(message, obsoletion));
 		}
 
@@ -275,7 +276,7 @@ sealed class LibraryAnalyzer
 	static string? GetNamedArgument(AttributeData attribute, string name) =>
 		attribute.NamedArguments.FirstOrDefault(argument => argument.Key == name).Value.Value as string;
 
-	static string? GetObsoleteMessage(ISymbol symbol) => symbol.GetAttributes()
+	static string? GetObsoleteMessage(ISymbol? symbol) => symbol?.GetAttributes()
 		.Where(static attribute => attribute.AttributeClass?.ToDisplayString() is "System.ObsoleteAttribute")
 		.Select(static attribute => attribute.ConstructorArguments is [{ Value: string message }, ..] ? message : null)
 		.FirstOrDefault();

@@ -17,6 +17,9 @@ sealed class MarkupSetterAttribute(Type declaringType, string propertyName) : At
 	public string? ReceiverName { get; init; }
 
 	public string? ParameterName { get; init; }
+
+	// Replaces MAUI's summary of the property, for a row where that summary misleads
+	public string? Description { get; init; }
 }
 
 [Conditional("MARKUP_GENERATOR_INPUT")]

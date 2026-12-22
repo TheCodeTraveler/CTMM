@@ -17,6 +17,7 @@ class RealControlsTests
 	// Every other property whose call doesn't reach a generated method, and why
 	static readonly (string Property, string Reason)[] expectedExceptions =
 	[
+		("AnimationBehavior.AnimateCommand: does not compile", "obsolete setter, which exists only for XAML Hot Reload"),
 		("DrawingView.DrawAction: does not compile", "a delegate"),
 		("Expander.Content: does not compile", "hides ContentView.Content"),
 		("Expander.HandleHeaderTapped: does not compile", "a delegate"),
