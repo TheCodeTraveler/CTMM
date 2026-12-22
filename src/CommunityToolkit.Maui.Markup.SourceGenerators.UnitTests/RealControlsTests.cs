@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using NUnit.Framework;
@@ -8,6 +10,9 @@ namespace CommunityToolkit.Maui.Markup.SourceGenerators.UnitTests;
 [TestFixture]
 class RealControlsTests
 {
+	// The simple name of the registered type, and the property name
+	const string registrationPattern = @"Register\(typeof\([\w:.]*?(\w+)\), ""(\w+)""";
+
 	// Properties that Markup already sets through an interface or a base type, so its method takes the call
 	static readonly string[] namesThatMarkupCovers =
 	[
@@ -29,6 +34,17 @@ class RealControlsTests
 		("ValidationBehavior.Value: does not compile", "ValidationBehavior<T>, which another control opts in, declares Value again with another type")
 	];
 
+	// A call that reaches Markup's method without a registration or a diagnostic, and why that is right
+	static readonly (string Property, string Reason)[] expectedSilentCalls =
+	[
+		("Popup.Padding", "has no bindable property of its own, so Markup sets the one it shares with its base type")
+	];
+
+	static readonly string[] expectedRegistrations =
+	[
+		"AvatarView.FontAttributes", "AvatarView.FontFamily", "AvatarView.FontSize", "AvatarView.Text", "AvatarView.TextColor", "SegmentedControl.TextColor"
+	];
+
 	[Test]
 	public void EveryPropertyOfEveryCommunityToolkitControl()
 	{
@@ -46,7 +62,7 @@ class RealControlsTests
 
 		var attributes = new StringBuilder();
 		var statements = new StringBuilder("using CommunityToolkit.Maui.Markup;\nstatic class Calls\n{\nstatic void Run()\n{\n");
-		var calls = new List<(string Name, bool HidesMauiProperty)>();
+		var calls = new List<(string Name, string DeclaredName, bool HidesMauiProperty)>();
 
 		foreach (var control in controls)
 		{
@@ -54,7 +70,7 @@ class RealControlsTests
 
 			foreach (var property in GetSettableProperties(control))
 			{
-				calls.Add(($"{control.Name}.{property.Name}", HidesMauiProperty(property)));
+				calls.Add(($"{control.Name}.{property.Name}", $"{property.ContainingType.Name}.{property.Name}", HidesMauiProperty(property)));
 				statements.Append($"default({GetName(control)})!.{property.Name}(default({GetName(property.Type)})!);\n");
 			}
 		}
@@ -69,27 +85,39 @@ class RealControlsTests
 		var (output, result) = GeneratorTestHost.Run(compilation);
 
 		// Assert
-		AppModeHost.GetMarkupFiles(result);
+		var registrations = AppModeHost.GetMarkupFiles(result)
+			.Where(static file => file.HintName is "MarkupPropertyRegistrations.g.cs")
+			.SelectMany(static file => Regex.Matches(file.SourceText.ToString(), registrationPattern))
+			.Select(static match => $"{match.Groups[1].Value}.{match.Groups[2].Value}")
+			.ToList();
+		var diagnostics = result.Diagnostics.Select(static diagnostic => (diagnostic.Id, Message: diagnostic.GetMessage(CultureInfo.InvariantCulture))).ToList();
 		var callTree = output.SyntaxTrees.Single(static tree => tree.FilePath is "Calls.cs");
 		var semanticModel = output.GetSemanticModel(callTree);
 		var errorsElsewhere = output.GetDiagnostics().Where(diagnostic => diagnostic.Severity is DiagnosticSeverity.Error && diagnostic.Location.SourceTree != callTree);
 		var statementNodes = callTree.GetRoot().DescendantNodes().OfType<ExpressionStatementSyntax>().ToList();
 
 		var exceptions = new List<string>();
+		var silentCalls = new List<string>();
 		for (var i = 0; i < calls.Count; i++)
 		{
-			var (name, hidesMauiProperty) = calls[i];
+			var (name, declaredName, hidesMauiProperty) = calls[i];
 			var propertyName = name.Substring(name.IndexOf('.') + 1);
 
 			if (semanticModel.GetSymbolInfo(statementNodes[i].Expression).Symbol is not IMethodSymbol method)
 			{
 				exceptions.Add($"{name}: does not compile");
 			}
-			else if (!SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, output.Assembly)
-				&& !hidesMauiProperty
-				&& !namesThatMarkupCovers.Contains(propertyName, StringComparer.Ordinal))
+			else if (!SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, output.Assembly))
 			{
-				exceptions.Add($"{name}: {method.ContainingType.Name}");
+				if (!hidesMauiProperty && !namesThatMarkupCovers.Contains(propertyName, StringComparer.Ordinal))
+				{
+					exceptions.Add($"{name}: {method.ContainingType.Name}");
+				}
+
+				if (!registrations.Contains(declaredName) && !diagnostics.Any(diagnostic => diagnostic.Message.Contains($"'{declaredName}'", StringComparison.Ordinal)))
+				{
+					silentCalls.Add(declaredName);
+				}
 			}
 		}
 
@@ -99,6 +127,10 @@ class RealControlsTests
 			Assert.That(statementNodes, Has.Count.EqualTo(calls.Count));
 			Assert.That(calls, Has.Count.GreaterThan(100));
 			Assert.That(exceptions, Is.EquivalentTo(expectedExceptions.Select(static exception => exception.Property)));
+			Assert.That(silentCalls.Distinct(), Is.EquivalentTo(expectedSilentCalls.Select(static call => call.Property)));
+			Assert.That(registrations, Is.EqualTo(expectedRegistrations));
+			Assert.That(diagnostics.Select(static diagnostic => diagnostic.Id), Is.EqualTo(new[] { MarkupDiagnosticIds.HiddenMemberSkipped }));
+			Assert.That(diagnostics.Select(static diagnostic => diagnostic.Message), Has.All.Contains("'Popup.Margin'"));
 		}
 	}
 
