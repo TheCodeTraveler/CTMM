@@ -151,7 +151,7 @@ NUnit tests for the library: `dotnet run -c Release --project src/CommunityToolk
 
 ### CommunityToolkit.Maui.Markup.SourceGenerators.UnitTests
 
-NUnit tests for both generators: `dotnet run -c Release --project src/CommunityToolkit.Maui.Markup.SourceGenerators.UnitTests`. `UPDATE_MARKUP_SNAPSHOTS=1` rewrites the checked-in snapshots; review the diff before committing it.
+NUnit tests for both generators: `dotnet run -c Release --project src/CommunityToolkit.Maui.Markup.SourceGenerators.UnitTests`, and the same command under `LANG=tr_TR.UTF-8 LC_ALL=tr_TR.UTF-8`. `UPDATE_MARKUP_SNAPSHOTS=1` rewrites the checked-in snapshots; review the diff before committing it.
 
 ### CommunityToolkit.Maui.Markup.Benchmarks
 
@@ -177,7 +177,7 @@ These come from the existing code in `src/CommunityToolkit.Maui.Markup`. Follow 
 * **Generated setters.** A setter for one MAUI property is not hand-written. Add an `[assembly: MarkupSetter(...)]` row to `MarkupSetters.cs` (for every property of a type, `[assembly: GenerateMarkupExtensions(typeof(...))]`); the build generates the method and its XML docs. Combined setters, value shortcuts and setters that extend an interface stay hand-written.
   * Method, receiver and parameter names are public API. Set them on the row where they differ from the property's, and never change them after they ship.
   * A hand-written class that gets generated methods is `partial`.
-  * Accept the new API lines with `pwsh build/Update-PublicApi.ps1`, then review the diff of `PublicAPI.Unshipped.txt` (the RS0016 code fix can't see generated members). Update the method counts in `GeneratedMethodTests`.
+  * Accept the new API lines with `pwsh build/Update-PublicApi.ps1`, then review the diff of `PublicAPI.Unshipped.txt` (the RS0016 code fix can't see generated members). Then update `GeneratedMethodTests`: the method counts and, when the row needs them, a derived class in `CreateElement` for a new control type, a value in `CreateNewValue` for a new parameter type, and an entry in `renamedProperties` for a method that isn't named after its property.
   * Every new public Markup method, hand-written or generated, needs a call in the generator tests' `Snapshots/CallShapes.txt`, or `CallShapes_CoverEveryPublicMethod` fails.
 * **Generated text alignment.** The methods for MAUI's controls are public in the DLL: `TextJustify`, `TextStart`, `TextEnd`, `TextTop`, `TextBottom`, `TextCenter`, `TextCenterHorizontal` and `TextCenterVertical` in `<Type>Extensions`, and `TextLeft` and `TextRight` in `<Type>TextAlignmentExtensions`, which exists only in the `CommunityToolkit.Maui.Markup.LeftToRight` and `.RightToLeft` namespaces, with opposite mappings, like `ViewExtensions`' `Left` and `Right`. Each method sets `HorizontalTextAlignment` or `VerticalTextAlignment`, or both (`TextCenter`), and returns the control. For app classes that implement `ITextAlignment` directly, the packed generator emits `TextAlignmentExtensions_<ClassName>`, `public` or `internal` as the class is. Change the generator, never its output.
 * **Keep legacy overloads apart.** String-path bindings sit in `BindableObjectExtensions.Obsolete.cs` and `StringGesturesExtensions.cs`. They carry `[RequiresUnreferencedCode]`, not `[Obsolete]`, so apps that call them get IL2026 when they publish trimmed. Never call them from new code.
@@ -433,9 +433,9 @@ Every layout level costs a measure and an arrange pass each time the layout chan
 Always test Turkish (`tr-TR`), Azerbaijani (`az-Latn-AZ`) and a comma-decimal culture. Turkish case-maps `i`/`I` to `İ`/`ı`, so culture-default casing and comparison corrupt ASCII keywords, and its comma decimal turns `"3.5"` into 35.
 
 * Machine strings (keywords, enum names, binding paths, URLs, generated code, dictionary keys) use `Ordinal`/`OrdinalIgnoreCase`, `ToLowerInvariant`/`ToUpperInvariant`, `CultureInfo.InvariantCulture` and `FormattableString.Invariant`. Only user-visible text uses the current culture.
-* The source generator runs in the developer's culture, so everything it emits must be invariant.
+* Both source generators run in the developer's culture, so everything they emit must be invariant.
 * Every culture-taking API gets tr-TR test cases, both with a passed culture and with `CurrentCulture`/`CurrentUICulture` set and restored.
-* Before every push that touches strings, numbers or cultures, run the whole unit-test suite once more under Turkish. On macOS or Linux: `LANG=tr_TR.UTF-8 LC_ALL=tr_TR.UTF-8 dotnet run -c Release --project src/CommunityToolkit.Maui.Markup.UnitTests`. There is no CLI culture switch; inside a test use NUnit `[SetCulture("tr-TR")]` and `[SetUICulture("tr-TR")]` (`BaseTestFixture` restores both cultures).
+* Before every push that touches strings, numbers or cultures, run both test projects once more under Turkish. On macOS or Linux: `LANG=tr_TR.UTF-8 LC_ALL=tr_TR.UTF-8 dotnet run -c Release --project src/CommunityToolkit.Maui.Markup.UnitTests` and `LANG=tr_TR.UTF-8 LC_ALL=tr_TR.UTF-8 dotnet run -c Release --project src/CommunityToolkit.Maui.Markup.SourceGenerators.UnitTests`. There is no CLI culture switch; inside a test use NUnit `[SetCulture("tr-TR")]` and `[SetUICulture("tr-TR")]` (`BaseTestFixture` restores both cultures).
 * See [.github/instructions/culture.instructions.md](.github/instructions/culture.instructions.md).
 
 ### Obsolete APIs

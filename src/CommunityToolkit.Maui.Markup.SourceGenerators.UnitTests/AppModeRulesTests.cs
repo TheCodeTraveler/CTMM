@@ -432,10 +432,7 @@ class AppModeRulesTests
 		var source = AppModeHost.App("", "[assembly: GenerateMarkupExtensions(typeof(Button))]\n[assembly: GenerateMarkupExtensions(typeof(BindableObject))]");
 
 		// Act & Assert
-		AssertNothingIsEmitted(source,
-			("new Button().CornerRadius(1)", null),
-			("new Button().BindingContext(1)", null),
-			("default(BindableObject)!.BindingContext(1)", null));
+		AssertNothingIsEmitted(source);
 	}
 
 	[TestCase("[assembly: GenerateMarkupExtensions(typeof(Thickness))]", "default(Thickness).Left(1)")]

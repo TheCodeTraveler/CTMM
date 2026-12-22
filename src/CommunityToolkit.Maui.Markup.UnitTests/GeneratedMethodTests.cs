@@ -250,7 +250,8 @@ class GeneratedMethodTests : BaseMarkupTestFixture
 			"EntryCell" => new DerivedEntryCell(),
 			nameof(Picker) => new DerivedPicker(),
 			nameof(SearchBar) => new DerivedSearchBar(),
-			_ => new DerivedLabel()
+			nameof(Label) or nameof(VisualElement) or nameof(View) => new DerivedLabel(),
+			_ => throw new NotSupportedException($"Add a derived {constraint.Name} to CreateElement")
 		};
 	}
 
