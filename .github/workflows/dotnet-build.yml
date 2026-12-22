@@ -134,6 +134,14 @@ jobs:
       - name: 'Build CommunityToolkit.Maui.Markup.SourceGenerators.UnitTests'
         run: dotnet build ${{ env.PathToCommunityToolkitSourceGeneratorsUnitTestCsproj }} -c Release
 
+      # The methods that Markup's generator adds to the DLL, for review
+      - name: Upload Generated Files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: generated-markup-${{ matrix.os }}
+          if-no-files-found: error
+          path: src/CommunityToolkit.Maui.Markup/obj/**/generated/**/*.cs
+
       - name: Run Unit Tests
         run:  dotnet run -c Release --project ${{ env.PathToCommunityToolkitUnitTestCsproj }} --results-directory "${{ runner.temp }}" --coverage --coverage-output "${{ runner.temp }}/coverage.cobertura.xml" --coverage-output-format cobertura
 
