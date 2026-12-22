@@ -27,11 +27,9 @@ static class AppModeHost
 	public static CSharpCompilation Compile(string source, IEnumerable<MetadataReference>? additionalReferences = null, CSharpParseOptions? parseOptions = null, string assemblyName = "App") =>
 		GeneratorTestHost.CreateCompilation(assemblyName, [GeneratorTestHost.Parse(source, "App.cs", parseOptions)], additionalReferences);
 
-	// Without the text-alignment generator: its internal classes clash between two assemblies that share InternalsVisibleTo
 	public static MetadataReference CompileLibrary(string assemblyName, string source, params MetadataReference[] references)
 	{
-		CSharpGeneratorDriver.Create([new GenerateMarkupExtensionsGenerator().AsSourceGenerator()], parseOptions: GeneratorTestHost.ParseOptions)
-			.RunGeneratorsAndUpdateCompilation(Compile(source, references, assemblyName: assemblyName), out var output, out _);
+		var (output, _) = GeneratorTestHost.Run(Compile(source, references, assemblyName: assemblyName));
 
 		using var assembly = new MemoryStream();
 		var result = output.Emit(assembly);

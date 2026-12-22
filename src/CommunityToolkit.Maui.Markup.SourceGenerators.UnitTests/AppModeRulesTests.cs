@@ -613,7 +613,8 @@ class AppModeRulesTests
 		AppModeHost.AssertCalls(source, [library],
 			("new UiLibrary.Gauge().Level(1)", "UiLibrary_Gauge_MarkupExtensions"),
 			("new SuperGauge().Level(1)", "UiLibrary_Gauge_MarkupExtensions"),
-			("new SuperGauge().Ticks(1)", "Demo_SuperGauge_MarkupExtensions"));
+			("new SuperGauge().Ticks(1)", "Demo_SuperGauge_MarkupExtensions"),
+			("new Label().TextCenter()", "LabelExtensions"));
 	}
 
 	[Test]

@@ -103,6 +103,30 @@ class ForwarderTests
 		}
 	}
 
+	[Test]
+	public void Forwarders_CallTheDllMethodOfTheSameName()
+	{
+		// Act
+		var (output, _) = GeneratorTestHost.Run(AppModeHost.Compile(""));
+
+		// Assert
+		var expected = ForwardersOfNineDotZeroList.Select(static forwarder =>
+		{
+			var (controlName, namespaceName, methodName) = forwarder;
+			var dllClassName = controlName + (namespaceName is markupNamespaceName ? "Extensions" : "TextAlignmentExtensions");
+
+			return $"{namespaceName}.TextAlignmentExtensions_{controlName}.{methodName} => textAlignmentControl calls {namespaceName}.{dllClassName}.{methodName}";
+		});
+		var actual = GetForwarderMethods(output).Select(method => DescribeForwardedCall(output, method)).ToList();
+
+		using (Assert.EnterMultipleScope())
+		{
+			AppModeHost.AssertNoErrors(output);
+			Assert.That(actual, Has.Count.EqualTo(72));
+			Assert.That(actual, Is.EquivalentTo(expected));
+		}
+	}
+
 	[TestCase("public", "Label")]
 	[TestCase("public", "Editor")]
 	public void PublicAppControlNamedLabel_GetsItsOwnClass(string accessibility, string name) => AssertAppControlGetsItsOwnClass(accessibility, name);
@@ -234,6 +258,21 @@ class ForwarderTests
 			($"new Demo.{name}().TextCenter()", className),
 			($"new Microsoft.Maui.Controls.{name}().TextCenter()", $"{name}Extensions"),
 			($"new Microsoft.Maui.Controls.{otherControlName}().TextCenter()", $"{otherControlName}Extensions"));
+	}
+
+	static string DescribeForwardedCall(Compilation output, IMethodSymbol forwarder)
+	{
+		var declaration = (MethodDeclarationSyntax)forwarder.DeclaringSyntaxReferences.Single().GetSyntax();
+		var forwarderName = $"{forwarder.ContainingNamespace}.{forwarder.ContainingType.Name}.{forwarder.Name}";
+
+		if (declaration.ExpressionBody?.Expression is not InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax memberAccess } invocation)
+		{
+			return $"{forwarderName} calls nothing: {declaration.ExpressionBody}";
+		}
+
+		var target = output.GetSemanticModel(declaration.SyntaxTree).GetSymbolInfo(invocation).Symbol;
+
+		return $"{forwarderName} => {memberAccess.Expression} calls {target?.ContainingNamespace}.{target?.ContainingType.Name}.{target?.Name}";
 	}
 
 	static IEnumerable<IMethodSymbol> GetForwarderMethods(Compilation output)
