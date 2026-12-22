@@ -393,13 +393,15 @@ class AppModeRulesTests
 			{
 				public TRow? Selected { get; set; }
 
+				public TRow Current { get; set; } = default!;
+
 				public double RowHeight { get; set; }
 			}
 
+			{{otherControl}}
+
 			[GenerateMarkupExtensions]
 			public class OrderGrid : DataGridBase<string?> { }
-
-			{{otherControl}}
 			""");
 		const string className = "Demo_DataGridBase_x003C_string_x003E__MarkupExtensions";
 
@@ -411,6 +413,7 @@ class AppModeRulesTests
 		AppModeHost.AssertCalls(source,
 			("new OrderGrid().RowHeight(1)", className),
 			("new OrderGrid().Selected(null)", className),
+			("new OrderGrid().Current(null)", className),
 			("new DataGridBase<string>().RowHeight(1)", className),
 			("new DataGridBase<string?>().Selected(\"a\")", className));
 	}
