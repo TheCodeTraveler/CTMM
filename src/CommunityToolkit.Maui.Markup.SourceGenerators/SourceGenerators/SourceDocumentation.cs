@@ -37,7 +37,7 @@ static class SourceDocumentation
 				return null;
 			}
 
-			QualifyMemberReferences(summary, containingType);
+			QualifyPropertyReferences(summary, containingType);
 
 			return DocumentationText.GetContent(summary);
 		}
@@ -48,30 +48,15 @@ static class SourceDocumentation
 		}
 	}
 
-	// As written, a cref to a member of the control would bind to the generated method of the same name
-	static void QualifyMemberReferences(XElement summary, INamedTypeSymbol containingType)
+	// As written, a cref to a property of the control would bind to the generated method of the same name
+	static void QualifyPropertyReferences(XElement summary, INamedTypeSymbol containingType)
 	{
 		foreach (var cref in summary.Descendants().Attributes("cref"))
 		{
-			var memberName = cref.Value.Split('(', '{', '<')[0];
-
-			if (FindDeclaringType(containingType, memberName) is INamedTypeSymbol declaringType)
+			if (containingType.GetMembers(cref.Value).OfType<IPropertySymbol>().Any())
 			{
-				cref.Value = $"{MarkupPropertyRules.GetCref(declaringType)}.{cref.Value}";
+				cref.Value = $"{MarkupPropertyRules.GetCref(containingType)}.{cref.Value}";
 			}
 		}
-	}
-
-	static INamedTypeSymbol? FindDeclaringType(INamedTypeSymbol type, string memberName)
-	{
-		for (var declaringType = type; declaringType is not null; declaringType = declaringType.BaseType)
-		{
-			if (!declaringType.GetMembers(memberName).IsEmpty)
-			{
-				return declaringType;
-			}
-		}
-
-		return null;
 	}
 }

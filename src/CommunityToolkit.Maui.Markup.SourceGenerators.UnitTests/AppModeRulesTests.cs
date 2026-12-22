@@ -594,7 +594,7 @@ class AppModeRulesTests
 			{
 				public ICommand? DoneCommand { get; set; }
 
-				/// <summary>Gets or sets the parameter passed to <see cref="DoneCommand"/>, ordered by <see cref="Priority"/>.</summary>
+				/// <summary>Gets or sets the parameter passed to <see cref="DoneCommand"/>, in the <see cref="Style"/> of the card.</summary>
 				public object? DoneCommandParameter { get; set; }
 			}
 			""");
@@ -608,7 +608,7 @@ class AppModeRulesTests
 		using (Assert.EnterMultipleScope())
 		{
 			AppModeHost.AssertNoErrors(output);
-			Assert.That(documentation, Does.Contain("\"P:Demo.TaskCard.DoneCommand\"").And.Contain("\"P:Demo.TaskBase.Priority\""));
+			Assert.That(documentation, Does.Contain("\"P:Demo.TaskCard.DoneCommand\"").And.Not.Contain("StyleableElement"));
 		}
 	}
 

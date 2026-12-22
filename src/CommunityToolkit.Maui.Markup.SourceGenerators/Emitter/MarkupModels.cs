@@ -5,11 +5,11 @@ sealed record MarkupClassModel(string ClassName, string Accessibility, string De
 
 sealed record MarkupSetterModel(string MethodName, string DeclaringTypeName, string CrefTypeName, string? TypeParameterName, string ReceiverName, string Summary, EquatableArray<string> CopiedAttributes, EquatableArray<MarkupValueModel> Values, EquatableArray<HidingTypeModel> HidingTypes, bool UsesObsoleteMember = false);
 
+// InheritanceDepth puts the most derived control first in the type tests
 sealed record HidingTypeModel(string TypeName, int InheritanceDepth);
 
 sealed record MarkupValueModel(string PropertyName, string ParameterName, string ParameterTypeName, string? CastTypeName);
 
-// Library mode only: one MAUI control that implements ITextAlignment
 sealed record TextAlignmentTypeModel(string TypeName, string FullTypeName, string CrefTypeName, bool IsSealed, string HorizontalCrefTypeName, string VerticalCrefTypeName, bool NeedsClassDocumentation, EquatableArray<string> CopiedAttributes);
 
 sealed record ControlContribution(string DeclaringTypeName, string CrefTypeName, string ClassName, EquatableArray<MarkupMemberModel> Members);
