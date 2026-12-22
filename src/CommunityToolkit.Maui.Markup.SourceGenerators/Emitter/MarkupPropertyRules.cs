@@ -1,0 +1,115 @@
+using System.Collections.Immutable;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+
+namespace CommunityToolkit.Maui.Markup.SourceGenerators;
+
+// Which properties get a method, and the names and types of that method
+static class MarkupPropertyRules
+{
+	static readonly SymbolDisplayFormat annotatedTypeNameFormat = SymbolDisplayFormat.FullyQualifiedFormat.AddMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
+
+	public static bool IsPublicDeclaration(IPropertySymbol property) => property is { DeclaredAccessibility: Accessibility.Public, IsStatic: false, IsIndexer: false, IsOverride: false };
+
+	// A delegate-typed property is left out because `control.Property(value)` would invoke the delegate
+	public static bool CanBeSet(IPropertySymbol property) =>
+		property is { SetMethod: { DeclaredAccessibility: Accessibility.Public, IsInitOnly: false }, Type.TypeKind: not (TypeKind.Delegate or TypeKind.Pointer or TypeKind.FunctionPointer) }
+		&& !IsObsolete(property)
+		&& !IsNeverBrowsable(property)
+		&& !IsUnusableType(property.Type);
+
+	public static bool IsObsolete(ISymbol symbol) => symbol.GetAttributes().Any(static attribute => IsAttribute(attribute, "System", "ObsoleteAttribute"));
+
+	public static string GetParameterName(string memberName) => char.ToLowerInvariant(memberName[0]) + memberName.Substring(1);
+
+	public static string GetTypeName(ITypeSymbol type) => type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+
+	// A cref can't name a constructed type: DataGridBase<string> is written DataGridBase{T}
+	public static string GetCref(INamedTypeSymbol type) => GetTypeName(type.OriginalDefinition).Replace('<', '{').Replace('>', '}');
+
+	public static ITypeSymbol GetParameterType(IPropertySymbol property, Compilation compilation) =>
+		property.Type.SpecialType is SpecialType.System_Single ? compilation.GetSpecialType(SpecialType.System_Double) : property.Type;
+
+	// The summary of a property says what the property is, so the method's summary says that it sets it
+	public static string CreateSummary(string crefTypeName, string propertyName, string? propertyDescription)
+	{
+		var target = $"<see cref=\"{crefTypeName}.{MarkupEmitter.EscapeKeyword(propertyName)}\"/>";
+		var description = (propertyDescription ?? "").Replace("This is a bindable property.", "").Trim();
+
+		if (description.Length is 0)
+		{
+			return $"Sets {target}.";
+		}
+
+		foreach (var getterAndSetter in new[] { "Gets or sets ", "Gets or set " })
+		{
+			if (description.StartsWith(getterAndSetter, StringComparison.Ordinal))
+			{
+				return $"Sets {target}: {description.Substring(getterAndSetter.Length)}";
+			}
+		}
+
+		return $"Sets {target}. {description}";
+	}
+
+	public static MarkupValueModel CreateValue(IPropertySymbol property, Compilation compilation)
+	{
+		var parameterType = GetParameterType(property, compilation);
+
+		// Code without nullable annotations doesn't say that null is rejected
+		if (parameterType is { IsReferenceType: true, NullableAnnotation: NullableAnnotation.None })
+		{
+			parameterType = parameterType.WithNullableAnnotation(NullableAnnotation.Annotated);
+		}
+
+		return new(
+			property.Name,
+			GetParameterName(property.Name),
+			parameterType.ToDisplayString(annotatedTypeNameFormat),
+			property.Type.SpecialType is SpecialType.System_Single ? "float" : null,
+			property.Type.SpecialType is SpecialType.System_Boolean);
+	}
+
+	public static MarkupSetterModel CreateSetter(INamedTypeSymbol declaringType, string methodName, ImmutableArray<MarkupValueModel> values, string summary, ImmutableArray<string> copiedAttributes)
+	{
+		var receiverName = GetParameterName(declaringType.Name);
+		if (values.Any(value => value.ParameterName == receiverName))
+		{
+			receiverName += "Control";
+		}
+
+		return new(
+			methodName,
+			GetTypeName(declaringType),
+			GetCref(declaringType),
+			declaringType.IsSealed ? null : "T" + declaringType.Name,
+			receiverName,
+			summary,
+			copiedAttributes,
+			values,
+			ImmutableArray<HidingTypeModel>.Empty);
+	}
+
+	public static ImmutableArray<string> GetPlatformAttributes(params ISymbol[] symbols) =>
+	[
+		.. symbols.SelectMany(static symbol => symbol.GetAttributes())
+			.Where(static attribute => IsAttribute(attribute, "System.Runtime.Versioning", "SupportedOSPlatformAttribute") || IsAttribute(attribute, "System.Runtime.Versioning", "UnsupportedOSPlatformAttribute"))
+			.Select(static attribute => $"[{GetTypeName(attribute.AttributeClass!)}({string.Join(", ", attribute.ConstructorArguments.Select(static argument => argument.Value is string text ? SymbolDisplay.FormatLiteral(text, true) : "null"))})]")
+			.Distinct(StringComparer.Ordinal)
+	];
+
+	static bool IsAttribute(AttributeData attribute, string namespaceName, string typeName) =>
+		attribute.AttributeClass is INamedTypeSymbol attributeClass && attributeClass.Name == typeName && attributeClass.ContainingNamespace.ToDisplayString() == namespaceName;
+
+	static bool IsNeverBrowsable(ISymbol symbol) => symbol.GetAttributes().Any(static attribute =>
+		IsAttribute(attribute, "System.ComponentModel", "EditorBrowsableAttribute") && attribute.ConstructorArguments is [{ Value: 1 }]);
+
+	// [Obsolete(error: true)] is an error that the generated file's #pragma can't suppress
+	static bool IsUnusableType(ITypeSymbol type) => type switch
+	{
+		IArrayTypeSymbol array => IsUnusableType(array.ElementType),
+		INamedTypeSymbol namedType => namedType.GetAttributes().Any(static attribute => IsAttribute(attribute, "System", "ObsoleteAttribute") && attribute.ConstructorArguments is [_, { Value: true }])
+			|| namedType.TypeArguments.Any(IsUnusableType),
+		_ => false
+	};
+}

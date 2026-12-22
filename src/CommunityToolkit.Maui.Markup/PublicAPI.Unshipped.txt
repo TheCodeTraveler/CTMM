@@ -1,1 +1,5 @@
 #nullable enable
+CommunityToolkit.Maui.Markup.GenerateMarkupExtensionsAttribute
+CommunityToolkit.Maui.Markup.GenerateMarkupExtensionsAttribute.GenerateMarkupExtensionsAttribute() -> void
+CommunityToolkit.Maui.Markup.GenerateMarkupExtensionsAttribute.GenerateMarkupExtensionsAttribute(System.Type! controlType) -> void
+static CommunityToolkit.Maui.Markup.BindableObjectExtensions.Set<TBindable>(this TBindable! bindable, Microsoft.Maui.Controls.BindableProperty! property, object? value) -> TBindable!

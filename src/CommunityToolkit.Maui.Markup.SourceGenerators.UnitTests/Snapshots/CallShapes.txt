@@ -259,6 +259,9 @@ label.Bind(Label.TextProperty, "Name", convert: (string? name) => name);
 label.Bind("Name", convert: (string? name, int parameter) => name, converterParameter: 1);
 label.Bind(Label.TextProperty, "Name", convert: (string? name, int parameter) => name, converterParameter: 1);
 button.BindCommand("Command");
+label.Set(Label.TextProperty, "a");
+label.Set(Label.TextProperty, null);
+myLabel.Set(Label.TextProperty, "a");
 
 // BindableObjectMultiBindExtensions
 label.Bind(Label.TextProperty, new List<BindingBase> { binding }, multiConverter);

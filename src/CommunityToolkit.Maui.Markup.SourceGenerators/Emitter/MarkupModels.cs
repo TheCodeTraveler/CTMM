@@ -1,0 +1,17 @@
+namespace CommunityToolkit.Maui.Markup.SourceGenerators;
+
+// Only strings, booleans, numbers and EquatableArray<T>: a symbol or syntax node here would keep old compilations alive and defeat caching
+sealed record MarkupClassModel(string ClassName, string Accessibility, string DeclaringTypeName, string CrefTypeName, bool NeedsClassDocumentation, EquatableArray<MarkupSetterModel> Setters);
+
+sealed record MarkupSetterModel(string MethodName, string DeclaringTypeName, string CrefTypeName, string? TypeParameterName, string ReceiverName, string Summary, EquatableArray<string> CopiedAttributes, EquatableArray<MarkupValueModel> Values, EquatableArray<HidingTypeModel> HidingTypes);
+
+// InheritanceDepth puts the most derived control first in the type tests
+sealed record HidingTypeModel(string TypeName, int InheritanceDepth);
+
+sealed record MarkupValueModel(string PropertyName, string ParameterName, string ParameterTypeName, string? CastTypeName, bool DefaultsToTrue);
+
+// What one opted-in control contributes for one declaring type
+sealed record ControlContribution(string DeclaringTypeName, string CrefTypeName, string ClassName, EquatableArray<MarkupMemberModel> Members);
+
+// IsBlocked: on this control, a method with this name would be ambiguous or would set another property
+sealed record MarkupMemberModel(MarkupSetterModel Setter, bool IsBlocked);
