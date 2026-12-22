@@ -217,18 +217,36 @@ class MarkupPropertyRegistryTests : BaseMarkupTestFixture
 	public void RegistrationsFromManyThreads_AreAllKept()
 	{
 		// Arrange
-		const int registrationCount = 1000;
-		var control = new TwoTextsControl();
+		const string countedName = "CountedProperty";
+		const int threadCount = 8;
+		const int registrationsPerThread = 10_000;
+		var keptRegistrations = 0;
+		var findCountedProperty = BindableProperty? (Type controlType, string propertyName) =>
+		{
+			if (controlType == typeof(TwoTextsControl) && propertyName is countedName)
+			{
+				keptRegistrations++;
+			}
+
+			return null;
+		};
+		using var allThreadsStarted = new Barrier(threadCount);
+		var threads = Enumerable.Range(0, threadCount).Select(_ => new Thread(() =>
+		{
+			allThreadsStarted.SignalAndWait();
+			for (var index = 0; index < registrationsPerThread; index++)
+			{
+				MarkupPropertyRegistry.Register(findCountedProperty);
+			}
+		})).ToList();
 
 		// Act
-		Parallel.For(0, registrationCount, static index =>
-		{
-			var name = $"Property{index}";
-			MarkupPropertyRegistry.Register((controlType, propertyName) => controlType == typeof(TwoTextsControl) && propertyName == name ? TwoTextsControl.SecondTextProperty : null);
-		});
+		threads.ForEach(static thread => thread.Start());
+		threads.ForEach(static thread => thread.Join());
+		MarkupPropertyRegistry.Find(new TwoTextsControl(), countedName);
 
 		// Assert
-		Assert.That(Enumerable.Range(0, registrationCount).Where(index => MarkupPropertyRegistry.Find(control, $"Property{index}") is null), Is.Empty);
+		Assert.That(keptRegistrations, Is.EqualTo(threadCount * registrationsPerThread));
 	}
 
 	static BindableProperty? FindTextOfTwoTextsControl(Type controlType, string propertyName) =>
