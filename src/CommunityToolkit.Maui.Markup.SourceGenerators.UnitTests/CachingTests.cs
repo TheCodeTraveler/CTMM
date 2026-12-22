@@ -30,8 +30,10 @@ class CachingTests
 
 	static readonly string dialSource = AppModeHost.App(
 		"""
+		public partial class DialBase : ContentView { }
+
 		[GenerateMarkupExtensions]
-		public class Dial : ContentView
+		public class Dial : DialBase
 		{
 			public int Ticks { get; set; }
 		}
@@ -77,6 +79,17 @@ class CachingTests
 			Assert.That(GetReasons(result.TrackedOutputSteps["SourceOutput"]).Where(static reason => reason is IncrementalStepRunReason.Cached or IncrementalStepRunReason.Unchanged), Has.Exactly(2).Items);
 			Assert.That(AppModeHost.Format(result.GeneratedSources), Does.Contain("Position"));
 		}
+	}
+
+	// The base class has no attribute, so only its control asks for it to be read again
+	[Test]
+	public void EditingABaseClassInAnotherFile_RegeneratesItsMethods()
+	{
+		// Act
+		var result = RunAfterEdit(unrelatedFileName, "namespace Demo { public partial class DialBase { public int Added { get; set; } } }");
+
+		// Assert
+		Assert.That(AppModeHost.Format(result.GeneratedSources), Does.Contain("Added"));
 	}
 
 	[Test]
