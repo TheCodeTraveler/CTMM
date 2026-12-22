@@ -1,5 +1,17 @@
 #nullable enable
+*REMOVED*static CommunityToolkit.Maui.Markup.ItemsViewExtensions.EmptyView<TItemsView>(this TItemsView! itemsView, object! view) -> TItemsView!
+*REMOVED*static CommunityToolkit.Maui.Markup.ItemsViewExtensions.EmptyViewTemplate<TItemsView>(this TItemsView! itemsView, Microsoft.Maui.Controls.DataTemplate! view) -> TItemsView!
+*REMOVED*static CommunityToolkit.Maui.Markup.ItemsViewExtensions.ItemTemplate<TItemsView>(this TItemsView! itemsView, Microsoft.Maui.Controls.DataTemplate! template) -> TItemsView!
+*REMOVED*static CommunityToolkit.Maui.Markup.ItemsViewExtensions.ItemsSource<TItemsView>(this TItemsView! itemsView, System.Collections.IEnumerable! itemsSource) -> TItemsView!
+*REMOVED*static CommunityToolkit.Maui.Markup.ItemsViewExtensions.RemainingItemsThresholdReachedCommand<TItemsView>(this TItemsView! itemsView, System.Windows.Input.ICommand! command) -> TItemsView!
+*REMOVED*static CommunityToolkit.Maui.Markup.ItemsViewExtensions.RemainingItemsThresholdReachedCommand<TItemsView>(this TItemsView! itemsView, System.Windows.Input.ICommand! command, object? parameter) -> TItemsView!
 CommunityToolkit.Maui.Markup.GenerateMarkupExtensionsAttribute
 CommunityToolkit.Maui.Markup.GenerateMarkupExtensionsAttribute.GenerateMarkupExtensionsAttribute() -> void
 CommunityToolkit.Maui.Markup.GenerateMarkupExtensionsAttribute.GenerateMarkupExtensionsAttribute(System.Type! controlType) -> void
 static CommunityToolkit.Maui.Markup.BindableObjectExtensions.Set<TBindable>(this TBindable! bindable, Microsoft.Maui.Controls.BindableProperty! property, object? value) -> TBindable!
+static CommunityToolkit.Maui.Markup.ItemsViewExtensions.EmptyView<TItemsView>(this TItemsView! itemsView, object? view) -> TItemsView!
+static CommunityToolkit.Maui.Markup.ItemsViewExtensions.EmptyViewTemplate<TItemsView>(this TItemsView! itemsView, Microsoft.Maui.Controls.DataTemplate? view) -> TItemsView!
+static CommunityToolkit.Maui.Markup.ItemsViewExtensions.ItemTemplate<TItemsView>(this TItemsView! itemsView, Microsoft.Maui.Controls.DataTemplate? template) -> TItemsView!
+static CommunityToolkit.Maui.Markup.ItemsViewExtensions.ItemsSource<TItemsView>(this TItemsView! itemsView, System.Collections.IEnumerable? itemsSource) -> TItemsView!
+static CommunityToolkit.Maui.Markup.ItemsViewExtensions.RemainingItemsThresholdReachedCommand<TItemsView>(this TItemsView! itemsView, System.Windows.Input.ICommand? command) -> TItemsView!
+static CommunityToolkit.Maui.Markup.ItemsViewExtensions.RemainingItemsThresholdReachedCommand<TItemsView>(this TItemsView! itemsView, System.Windows.Input.ICommand? command, object? parameter) -> TItemsView!
