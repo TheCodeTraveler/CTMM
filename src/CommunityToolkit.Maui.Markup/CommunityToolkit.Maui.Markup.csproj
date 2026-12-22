@@ -82,7 +82,7 @@
   <ItemGroup>
     <ProjectReference Include="..\CommunityToolkit.Maui.Markup.SourceGenerators.Internal\CommunityToolkit.Maui.Markup.SourceGenerators.Internal.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
     <!-- The compiler returns no documentation for referenced assemblies in a command-line build -->
-    <AdditionalFiles Include="$(NuGetPackageRoot)microsoft.maui.controls.core/$(MauiPackageVersion)/lib/$(TargetFramework)/Microsoft.Maui.Controls.xml" Visible="false" />
+    <AdditionalFiles Include="$([MSBuild]::EnsureTrailingSlash('$(NuGetPackageRoot)'))microsoft.maui.controls.core/$(MauiPackageVersion)/lib/$(TargetFramework)/Microsoft.Maui.Controls.xml" Visible="false" />
   </ItemGroup>
 
   <ItemGroup Condition=" '$(Configuration)'=='Release' ">
