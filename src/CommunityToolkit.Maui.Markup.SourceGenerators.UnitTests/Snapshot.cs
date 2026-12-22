@@ -12,7 +12,9 @@ static class Snapshot
 	{
 		if (Environment.GetEnvironmentVariable("UPDATE_MARKUP_SNAPSHOTS") is "1")
 		{
-			File.WriteAllText(Path.Combine(GetSourceDirectory(), "Snapshots", fileName), actual);
+			var path = Path.Combine(GetSourceDirectory(), "Snapshots", fileName);
+			Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+			File.WriteAllText(path, actual);
 			return;
 		}
 
