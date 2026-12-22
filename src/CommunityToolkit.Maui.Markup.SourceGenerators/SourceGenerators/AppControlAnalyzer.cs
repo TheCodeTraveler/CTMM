@@ -10,8 +10,6 @@ namespace CommunityToolkit.Maui.Markup.SourceGenerators;
 sealed class AppControlAnalyzer
 {
 	const string mauiControlsAssemblyName = "Microsoft.Maui.Controls";
-	const string commandSuffix = "Command";
-	const string parameterSuffix = "Parameter";
 
 	readonly Compilation compilation;
 	readonly MarkupCoverage coverage;
@@ -184,12 +182,12 @@ sealed class AppControlAnalyzer
 		foreach (var type in types)
 		{
 			// ToList, because the new methods join the list that is read
-			foreach (var member in members[type].Where(static member => member.Setter.MethodName.EndsWith(commandSuffix, StringComparison.Ordinal)).ToList())
+			foreach (var member in members[type].Where(static member => member.Setter.MethodName.EndsWith(MarkupPropertyRules.CommandSuffix, StringComparison.Ordinal)).ToList())
 			{
 				var command = declarations[member.Setter.MethodName].First(property => SymbolEqualityComparer.Default.Equals(property.ContainingType, type));
-				var parameterName = command.Name + parameterSuffix;
+				var parameterName = command.Name + MarkupPropertyRules.CommandParameterSuffix;
 
-				if (command.Type.ToDisplayString() is not ("System.Windows.Input.ICommand" or "System.Windows.Input.ICommand?")
+				if (!MarkupPropertyRules.IsCommand(command)
 					|| !declarations.TryGetValue(parameterName, out var parameterDeclarations))
 				{
 					continue;
@@ -215,7 +213,7 @@ sealed class AppControlAnalyzer
 					type,
 					command.Name,
 					[MarkupPropertyRules.CreateValue(command, compilation), MarkupPropertyRules.CreateValue(parameter, compilation) with { DefaultsToTrue = false }],
-					$"Sets <see cref=\"{cref}.{command.Name}\"/> and <see cref=\"{cref}.{parameterName}\"/>.",
+					MarkupPropertyRules.CreatePairSummary(cref, command.Name, parameterName),
 					MarkupPropertyRules.GetPlatformAttributes(command, parameter, type));
 
 				EquatableArray<HidingTypeModel> hidingTypes = member.Setter.HidingTypes.AsImmutableArray()

@@ -3,7 +3,7 @@ namespace CommunityToolkit.Maui.Markup.SourceGenerators;
 // Only strings, booleans, numbers and EquatableArray<T>: a symbol or syntax node here would keep old compilations alive and defeat caching
 sealed record MarkupClassModel(string ClassName, string Accessibility, string DeclaringTypeName, string CrefTypeName, bool NeedsClassDocumentation, EquatableArray<MarkupSetterModel> Setters);
 
-sealed record MarkupSetterModel(string MethodName, string DeclaringTypeName, string CrefTypeName, string? TypeParameterName, string ReceiverName, string Summary, EquatableArray<string> CopiedAttributes, EquatableArray<MarkupValueModel> Values, EquatableArray<HidingTypeModel> HidingTypes);
+sealed record MarkupSetterModel(string MethodName, string DeclaringTypeName, string CrefTypeName, string? TypeParameterName, string ReceiverName, string Summary, EquatableArray<string> CopiedAttributes, EquatableArray<MarkupValueModel> Values, EquatableArray<HidingTypeModel> HidingTypes, bool UsesObsoleteMember = false);
 
 // InheritanceDepth puts the most derived control first in the type tests
 sealed record HidingTypeModel(string TypeName, int InheritanceDepth);

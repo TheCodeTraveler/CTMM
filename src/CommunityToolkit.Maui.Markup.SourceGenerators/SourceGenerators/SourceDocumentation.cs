@@ -37,9 +37,7 @@ static class SourceDocumentation
 				return null;
 			}
 
-			var content = string.Concat(summary.Nodes().Select(static node => node.ToString(SaveOptions.DisableFormatting)));
-
-			return string.Join(" ", content.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+			return DocumentationText.GetContent(summary);
 		}
 		catch (XmlException)
 		{

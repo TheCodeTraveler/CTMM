@@ -5,6 +5,8 @@
 		<ImplicitUsings>enable</ImplicitUsings>
 		<GenerateDocumentationFile>true</GenerateDocumentationFile>
 		<IsAotCompatible>true</IsAotCompatible>
+		<!-- Writes the generated methods under obj/, where CI picks them up for review -->
+		<EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
 	</PropertyGroup>
 
 	<PropertyGroup>
@@ -70,6 +72,12 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" Version="5.6.0" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\CommunityToolkit.Maui.Markup.SourceGenerators.Internal\CommunityToolkit.Maui.Markup.SourceGenerators.Internal.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <!-- The compiler returns no documentation for referenced assemblies in a command-line build -->
+    <AdditionalFiles Include="$(NuGetPackageRoot)microsoft.maui.controls.core/$(MauiPackageVersion)/lib/$(TargetFramework)/Microsoft.Maui.Controls.xml" Visible="false" />
   </ItemGroup>
 
   <ItemGroup Condition=" '$(Configuration)'=='Release' ">

@@ -1,0 +1,294 @@
+using System.Collections.Immutable;
+using Microsoft.CodeAnalysis;
+
+namespace CommunityToolkit.Maui.Markup.SourceGenerators;
+
+sealed record LibraryModel(EquatableArray<MarkupClassModel> Classes, EquatableArray<DiagnosticInfo> Errors);
+
+// Reads the assembly attributes of MarkupSetters.cs into the models that Markup's methods are emitted from
+sealed class LibraryAnalyzer
+{
+	const string markupNamespaceName = "CommunityToolkit.Maui.Markup";
+
+	readonly Compilation compilation;
+	readonly CancellationToken token;
+
+	readonly List<(INamedTypeSymbol Type, string PropertyName, AttributeData Attribute)> rows = [];
+	readonly List<(INamedTypeSymbol Type, AttributeData Attribute)> wholeTypes = [];
+	readonly List<(INamedTypeSymbol Type, string PropertyName)> skips = [];
+	readonly List<(INamedTypeSymbol Type, string? PropertyName, string DiagnosticId)> obsoletions = [];
+	readonly List<DiagnosticInfo> errors = [];
+
+	LibraryAnalyzer(Compilation compilation, CancellationToken token)
+	{
+		this.compilation = compilation;
+		this.token = token;
+		ReadAttributes();
+	}
+
+	public static LibraryModel Analyze(Compilation compilation, MauiDocumentation? documentation, ShippedApi? shippedApi, CancellationToken token)
+	{
+		var analyzer = new LibraryAnalyzer(compilation, token);
+		var classes = ImmutableArray<MarkupClassModel>.Empty;
+
+		if (analyzer.rows.Count > 0 || analyzer.wholeTypes.Count > 0)
+		{
+			if (documentation is null)
+			{
+				analyzer.AddError(null, "Every method", "Microsoft.Maui.Controls.xml isn't in AdditionalFiles");
+			}
+			else if (shippedApi is null)
+			{
+				analyzer.AddError(null, "Every method", "PublicAPI.Shipped.txt isn't in AdditionalFiles");
+			}
+			else
+			{
+				classes = analyzer.CreateClasses(documentation, shippedApi);
+			}
+		}
+
+		return new(classes, analyzer.errors.ToImmutableArray());
+	}
+
+	void ReadAttributes()
+	{
+		foreach (var attribute in compilation.Assembly.GetAttributes())
+		{
+			if (attribute.AttributeClass?.ContainingNamespace.ToDisplayString() is not markupNamespaceName
+				|| attribute.ConstructorArguments is not [{ Value: INamedTypeSymbol type }, ..] arguments)
+			{
+				continue;
+			}
+
+			// The second argument is a property name, except on MarkupObsoletion, where it is the diagnostic id
+			var secondArgument = arguments.Length > 1 ? arguments[1].Value as string : null;
+
+			switch (attribute.AttributeClass.Name)
+			{
+				case "MarkupSetterAttribute" when secondArgument is not null:
+					rows.Add((type, secondArgument, attribute));
+					break;
+				case "MarkupSkipAttribute" when secondArgument is not null:
+					skips.Add((type, secondArgument));
+					break;
+				case "MarkupObsoletionAttribute" when secondArgument is not null:
+					obsoletions.Add((type, GetNamedArgument(attribute, "PropertyName"), secondArgument));
+					break;
+				case "GenerateMarkupExtensionsAttribute":
+					wholeTypes.Add((type, attribute));
+					break;
+			}
+		}
+	}
+
+	ImmutableArray<MarkupClassModel> CreateClasses(MauiDocumentation documentation, ShippedApi shippedApi)
+	{
+		var members = new List<LibraryMember>();
+
+		foreach (var (type, attribute) in wholeTypes)
+		{
+			members.AddRange(GetWholeTypeMembers(type, attribute));
+		}
+
+		// Two identical rows emit two identical methods, which the compiler rejects
+		foreach (var (type, propertyName, attribute) in rows)
+		{
+			if (FindProperty(type, propertyName, attribute) is IPropertySymbol property)
+			{
+				members.Add(new(
+					type,
+					property,
+					GetNamedArgument(attribute, "MethodName") ?? property.Name,
+					GetNamedArgument(attribute, "ReceiverName"),
+					GetNamedArgument(attribute, "ParameterName"),
+					attribute));
+			}
+		}
+
+		var setters = new List<(string ClassName, INamedTypeSymbol Type, MarkupSetterModel Setter)>();
+
+		foreach (var member in members)
+		{
+			token.ThrowIfCancellationRequested();
+
+			var cref = MarkupPropertyRules.GetCref(member.Type);
+			var summary = MarkupPropertyRules.CreateSummary(cref, member.Property.Name, documentation.GetSummary(member.Property));
+			AddSetter(setters, shippedApi, member, summary, member);
+
+			// For <X>Command and <X>CommandParameter, a second method sets both
+			if (MarkupPropertyRules.IsCommand(member.Property)
+				&& members.FirstOrDefault(other => IsSameType(other.Type, member.Type) && other.Property.Name == member.Property.Name + MarkupPropertyRules.CommandParameterSuffix) is LibraryMember parameter)
+			{
+				AddSetter(setters, shippedApi, member, MarkupPropertyRules.CreatePairSummary(cref, member.Property.Name, parameter.Property.Name), member, parameter);
+			}
+		}
+
+		return
+		[
+			.. setters.GroupBy(static setter => setter.ClassName, StringComparer.Ordinal)
+				.OrderBy(static group => group.Key, StringComparer.Ordinal)
+				.Select(group => new MarkupClassModel(
+					group.Key,
+					"public",
+					MarkupPropertyRules.GetTypeName(group.First().Type),
+					MarkupPropertyRules.GetCref(group.First().Type),
+					compilation.Assembly.GetTypeByMetadataName($"{markupNamespaceName}.{group.Key}") is null,
+					group.Select(static setter => setter.Setter)
+						.OrderBy(static setter => setter.MethodName, StringComparer.Ordinal)
+						.ThenBy(static setter => setter.Values.AsImmutableArray().Length)
+						.ThenBy(static setter => setter.DeclaringTypeName, StringComparer.Ordinal)
+						.ToImmutableArray()))
+		];
+	}
+
+	// The names come from the member that the method is named after; each value has the names of its own member
+	void AddSetter(List<(string ClassName, INamedTypeSymbol Type, MarkupSetterModel Setter)> setters, ShippedApi shippedApi, LibraryMember member, string summary, params LibraryMember[] values)
+	{
+		var type = member.Type;
+		var className = type.Name + "Extensions";
+		var attributes = MarkupPropertyRules.GetPlatformAttributes([.. values.Select(static value => value.Property), type]);
+		var obsoleteMember = values.FirstOrDefault(value => MarkupPropertyRules.IsObsolete(value.Property) || MarkupPropertyRules.IsObsolete(type));
+
+		if (obsoleteMember is not null)
+		{
+			// A new method for an obsolete property would be obsolete on the day it ships
+			if (!shippedApi.Contains(className, member.MethodName))
+			{
+				return;
+			}
+
+			var propertyName = obsoleteMember.Property.Name;
+			var obsoletion = obsoletions.Where(row => IsSameType(row.Type, type) && (row.PropertyName is null || row.PropertyName == propertyName))
+				.Select(static row => row.DiagnosticId)
+				.FirstOrDefault();
+
+			if (obsoletion is null)
+			{
+				AddError(member.Attribute, Describe(type, propertyName), "the method shipped and MAUI has made the property obsolete, so it needs a MarkupObsoletion row");
+				return;
+			}
+
+			var message = GetObsoleteMessage(obsoleteMember.Property) ?? GetObsoleteMessage(type);
+			attributes = attributes.Add(MarkupObsoletionText.CreateAttribute(message, obsoletion));
+		}
+
+		var setter = MarkupPropertyRules.CreateSetter(
+			type,
+			member.MethodName,
+			[.. values.Select(value => CreateValue(value, isAlone: values.Length is 1))],
+			summary,
+			attributes,
+			member.ReceiverName);
+
+		setters.Add((className, type, setter with { UsesObsoleteMember = obsoleteMember is not null }));
+	}
+
+	MarkupValueModel CreateValue(LibraryMember member, bool isAlone)
+	{
+		var value = MarkupPropertyRules.CreateValue(member.Property, compilation);
+
+		return value with
+		{
+			ParameterName = member.ParameterName ?? value.ParameterName,
+			DefaultsToTrue = isAlone && value.DefaultsToTrue
+		};
+	}
+
+	// Every property that the type declares and that Markup has nothing for yet. A row for a member takes its place.
+	IEnumerable<LibraryMember> GetWholeTypeMembers(INamedTypeSymbol type, AttributeData attribute)
+	{
+		// T<DeclaringType> would be constrained to an open generic type, and calls would fail to compile
+		if (IsOpenGeneric(type))
+		{
+			return [];
+		}
+
+		var coverage = new MarkupCoverage(attribute.AttributeClass!.ContainingNamespace, compilation);
+
+		return type.GetMembers().OfType<IPropertySymbol>()
+			.Where(property => MarkupPropertyRules.IsPublicDeclaration(property)
+				&& MarkupPropertyRules.CanBeSetWhenShipped(property)
+				&& !HasRow(type, property.Name)
+				&& !skips.Any(skip => IsSameType(skip.Type, type) && skip.PropertyName == property.Name)
+				&& !HidesInheritedMember(type, property.Name))
+			.Select(property => new LibraryMember(type, property, MarkupPropertyRules.GetLibraryMethodName(property), null, null, attribute))
+			.Where(member => !HasMethodOrEvent(type, member.MethodName)
+				&& !coverage.IsCovered(member.MethodName, MarkupPropertyRules.GetParameterType(member.Property, compilation), type));
+	}
+
+	bool HasRow(INamedTypeSymbol type, string propertyName) => rows.Any(row => IsSameType(row.Type, type) && row.PropertyName == propertyName);
+
+	IPropertySymbol? FindProperty(INamedTypeSymbol type, string propertyName, AttributeData attribute)
+	{
+		var property = type.GetMembers(propertyName).OfType<IPropertySymbol>().FirstOrDefault();
+		string problem;
+
+		if (IsOpenGeneric(type))
+		{
+			problem = "the type is an open generic type";
+		}
+		else if (property is null or { IsOverride: true })
+		{
+			problem = GetBaseTypes(type).FirstOrDefault(baseType => baseType.GetMembers(propertyName).Any(static member => member is IPropertySymbol { IsOverride: false })) is INamedTypeSymbol declaringType
+				? $"the property is declared on {declaringType.ToDisplayString()}, so the row must name that type"
+				: "the type has no such property";
+		}
+		else if (!MarkupPropertyRules.IsPublicDeclaration(property) || !MarkupPropertyRules.HasUsableSetter(property))
+		{
+			problem = "the property has no public setter that a method can call";
+		}
+		else
+		{
+			return property;
+		}
+
+		AddError(attribute, Describe(type, propertyName), problem);
+		return null;
+	}
+
+	void AddError(AttributeData? attribute, string subject, string problem)
+	{
+		var reference = attribute?.ApplicationSyntaxReference;
+
+		errors.Add(new(
+			MarkupDiagnosticIds.InvalidLibrarySetup,
+			reference?.SyntaxTree.FilePath ?? "",
+			reference?.Span ?? default,
+			ImmutableArray.Create(subject, problem)));
+	}
+
+	static string Describe(INamedTypeSymbol type, string propertyName) => $"{type.ToDisplayString()}.{propertyName}";
+
+	static bool IsSameType(INamedTypeSymbol first, INamedTypeSymbol second) => SymbolEqualityComparer.Default.Equals(first, second);
+
+	static bool IsOpenGeneric(INamedTypeSymbol type) =>
+		type.IsUnboundGenericType
+		|| type.TypeArguments.Any(static argument => argument.TypeKind is TypeKind.TypeParameter)
+		|| (type.ContainingType is INamedTypeSymbol containingType && IsOpenGeneric(containingType));
+
+	static IEnumerable<INamedTypeSymbol> GetBaseTypes(INamedTypeSymbol type)
+	{
+		for (var baseType = type.BaseType; baseType is not null && baseType.SpecialType is not SpecialType.System_Object; baseType = baseType.BaseType)
+		{
+			yield return baseType;
+		}
+	}
+
+	static bool HidesInheritedMember(INamedTypeSymbol type, string name) =>
+		GetBaseTypes(type).Any(baseType => baseType.GetMembers(name).Any(static member => member.DeclaredAccessibility is Accessibility.Public));
+
+	// `control.Name(value)` would call the control's own member
+	static bool HasMethodOrEvent(INamedTypeSymbol type, string name) =>
+		GetBaseTypes(type).Prepend(type).Any(declaringType => declaringType.GetMembers(name)
+			.Any(static member => member is { IsStatic: false, DeclaredAccessibility: not Accessibility.Private } and (IMethodSymbol { MethodKind: MethodKind.Ordinary } or IEventSymbol)));
+
+	static string? GetNamedArgument(AttributeData attribute, string name) =>
+		attribute.NamedArguments.FirstOrDefault(argument => argument.Key == name).Value.Value as string;
+
+	static string? GetObsoleteMessage(ISymbol symbol) => symbol.GetAttributes()
+		.Where(static attribute => attribute.AttributeClass?.ToDisplayString() is "System.ObsoleteAttribute")
+		.Select(static attribute => attribute.ConstructorArguments is [{ Value: string message }, ..] ? message : null)
+		.FirstOrDefault();
+
+	sealed record LibraryMember(INamedTypeSymbol Type, IPropertySymbol Property, string MethodName, string? ReceiverName, string? ParameterName, AttributeData Attribute);
+}

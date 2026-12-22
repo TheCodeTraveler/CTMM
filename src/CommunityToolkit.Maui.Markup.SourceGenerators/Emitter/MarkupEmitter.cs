@@ -41,6 +41,12 @@ static class MarkupEmitter
 		var receiverType = setter.TypeParameterName ?? setter.DeclaringTypeName;
 		var receiver = EscapeKeyword(setter.ReceiverName);
 
+		// Only this method may name the obsolete member, so that any other use in the library still fails its build
+		if (setter.UsesObsoleteMember)
+		{
+			source.Append("#pragma warning disable CS0618\n");
+		}
+
 		source.Append($"\t/// <summary>{setter.Summary}</summary>\n");
 		if (setter.TypeParameterName is not null)
 		{
@@ -85,6 +91,10 @@ static class MarkupEmitter
 		}
 
 		source.Append($"\t\treturn {receiver};\n\t}}\n");
+		if (setter.UsesObsoleteMember)
+		{
+			source.Append("#pragma warning restore CS0618\n");
+		}
 	}
 
 	static void AppendConstraint(StringBuilder source, string typeParameterName, string declaringTypeName)

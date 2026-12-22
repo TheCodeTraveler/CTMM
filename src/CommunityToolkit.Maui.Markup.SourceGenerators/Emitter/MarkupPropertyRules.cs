@@ -7,16 +7,47 @@ namespace CommunityToolkit.Maui.Markup.SourceGenerators;
 // Which properties get a method, and the names and types of that method
 static class MarkupPropertyRules
 {
+	public const string CommandSuffix = "Command";
+	public const string CommandParameterSuffix = "Parameter";
+
 	static readonly SymbolDisplayFormat annotatedTypeNameFormat = SymbolDisplayFormat.FullyQualifiedFormat.AddMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
 
 	public static bool IsPublicDeclaration(IPropertySymbol property) => property is { DeclaredAccessibility: Accessibility.Public, IsStatic: false, IsIndexer: false, IsOverride: false };
 
 	// A delegate-typed property is left out because `control.Property(value)` would invoke the delegate
-	public static bool CanBeSet(IPropertySymbol property) =>
-		property is { SetMethod: { DeclaredAccessibility: Accessibility.Public, IsInitOnly: false }, Type.TypeKind: not (TypeKind.Delegate or TypeKind.Pointer or TypeKind.FunctionPointer) }
-		&& !IsObsolete(property)
+	public static bool HasUsableSetter(IPropertySymbol property) =>
+		property is { SetMethod: { DeclaredAccessibility: Accessibility.Public, IsInitOnly: false }, Type.TypeKind: not (TypeKind.Delegate or TypeKind.Pointer or TypeKind.FunctionPointer) };
+
+	public static bool CanBeSet(IPropertySymbol property) => !IsObsolete(property) && CanBeSetWhenShipped(property);
+
+	// A method that shipped stays when MAUI obsoletes its property
+	public static bool CanBeSetWhenShipped(IPropertySymbol property) =>
+		HasUsableSetter(property)
 		&& !IsNeverBrowsable(property)
 		&& !IsUnusableType(property.Type);
+
+	// Library mode only: apps always get the property's own name
+	public static string GetLibraryMethodName(IPropertySymbol property) => property.Name switch
+	{
+		"HeightRequest" => "Height",
+		"WidthRequest" => "Width",
+		"MinimumHeightRequest" => "MinHeight",
+		"MinimumWidthRequest" => "MinWidth",
+		"MaximumHeightRequest" => "MaxHeight",
+		"MaximumWidthRequest" => "MaxWidth",
+		"MinimumHeight" when IsMauiWindow(property.ContainingType) => "MinHeight",
+		"MinimumWidth" when IsMauiWindow(property.ContainingType) => "MinWidth",
+		"MaximumHeight" when IsMauiWindow(property.ContainingType) => "MaxHeight",
+		"MaximumWidth" when IsMauiWindow(property.ContainingType) => "MaxWidth",
+		_ => property.Name
+	};
+
+	// <X>Command also gets a method that sets <X>CommandParameter
+	public static bool IsCommand(IPropertySymbol property) =>
+		property.Name.EndsWith(CommandSuffix, StringComparison.Ordinal) && property.Type.ToDisplayString() is "System.Windows.Input.ICommand" or "System.Windows.Input.ICommand?";
+
+	public static string CreatePairSummary(string crefTypeName, string commandName, string parameterName) =>
+		$"Sets <see cref=\"{crefTypeName}.{commandName}\"/> and <see cref=\"{crefTypeName}.{parameterName}\"/>.";
 
 	public static bool IsObsolete(ISymbol symbol) => symbol.GetAttributes().Any(static attribute => IsAttribute(attribute, "System", "ObsoleteAttribute"));
 
@@ -70,10 +101,10 @@ static class MarkupPropertyRules
 			property.Type.SpecialType is SpecialType.System_Boolean);
 	}
 
-	public static MarkupSetterModel CreateSetter(INamedTypeSymbol declaringType, string methodName, ImmutableArray<MarkupValueModel> values, string summary, ImmutableArray<string> copiedAttributes)
+	public static MarkupSetterModel CreateSetter(INamedTypeSymbol declaringType, string methodName, ImmutableArray<MarkupValueModel> values, string summary, ImmutableArray<string> copiedAttributes, string? shippedReceiverName = null)
 	{
-		var receiverName = GetParameterName(declaringType.Name);
-		if (values.Any(value => value.ParameterName == receiverName))
+		var receiverName = shippedReceiverName ?? GetParameterName(declaringType.Name);
+		if (shippedReceiverName is null && values.Any(value => value.ParameterName == receiverName))
 		{
 			receiverName += "Control";
 		}
@@ -100,6 +131,8 @@ static class MarkupPropertyRules
 
 	static bool IsAttribute(AttributeData attribute, string namespaceName, string typeName) =>
 		attribute.AttributeClass is INamedTypeSymbol attributeClass && attributeClass.Name == typeName && attributeClass.ContainingNamespace.ToDisplayString() == namespaceName;
+
+	static bool IsMauiWindow(INamedTypeSymbol type) => type.Name is "Window" && type.ContainingNamespace.ToDisplayString() is "Microsoft.Maui.Controls";
 
 	static bool IsNeverBrowsable(ISymbol symbol) => symbol.GetAttributes().Any(static attribute =>
 		IsAttribute(attribute, "System.ComponentModel", "EditorBrowsableAttribute") && attribute.ConstructorArguments is [{ Value: 1 }]);

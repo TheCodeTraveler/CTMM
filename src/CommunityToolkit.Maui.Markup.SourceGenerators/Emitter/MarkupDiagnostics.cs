@@ -14,6 +14,22 @@ static class MarkupDiagnostics
 		DiagnosticSeverity.Warning,
 		isEnabledByDefault: true);
 
+	public static readonly DiagnosticDescriptor InvalidLibrarySetup = new(
+		MarkupDiagnosticIds.InvalidLibrarySetup,
+		"Markup's library generator can't emit a method",
+		"{0} can't be generated: {1}",
+		category,
+		DiagnosticSeverity.Error,
+		isEnabledByDefault: true);
+
+	public static DiagnosticDescriptor GetDescriptor(string id) => id switch
+	{
+		MarkupDiagnosticIds.MarkupMethodDoesNotSetProperty => MarkupMethodDoesNotSetProperty,
+		MarkupDiagnosticIds.HiddenMemberSkipped => HiddenMemberSkipped,
+		MarkupDiagnosticIds.InvalidLibrarySetup => InvalidLibrarySetup,
+		_ => throw new ArgumentOutOfRangeException(nameof(id), id, "No descriptor has this id")
+	};
+
 	public static readonly DiagnosticDescriptor HiddenMemberSkipped = new(
 		MarkupDiagnosticIds.HiddenMemberSkipped,
 		"No method was generated for a hidden member",
