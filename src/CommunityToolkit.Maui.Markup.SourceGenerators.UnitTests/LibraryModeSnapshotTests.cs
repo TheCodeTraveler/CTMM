@@ -54,17 +54,6 @@ class LibraryModeSnapshotTests
 				public int Secret { get; set; }
 
 				public new string Margin { get; set; } = "";
-
-				// The methods would be named MinWidth and MaxWidth, which the control already has
-				public double MinimumWidthRequest { get; set; }
-
-				public event Action? MinWidth;
-
-				public double MaximumWidthRequest { get; set; }
-
-				public void MaxWidth() { }
-
-				public int Tapped { get; set; }
 			}
 			""",
 			"[assembly: GenerateMarkupExtensions(typeof(Badge))]")
@@ -81,7 +70,7 @@ class LibraryModeSnapshotTests
 
 		// Act & Assert
 		AssertSnapshot(source);
-		LibraryModeHost.AssertCalls(source, "new Badge().Count(1).IsRound().Depth(1.5).Tapped(2)");
+		LibraryModeHost.AssertCalls(source, "new Badge().Count(1).IsRound().Depth(1.5)");
 	}
 
 	[Test]
@@ -119,6 +108,40 @@ class LibraryModeSnapshotTests
 		LibraryModeHost.AssertCalls(source,
 			"new Box().Height(1).Width(1).MinHeight(1).MinWidth(1).MaxHeight(1).MaxWidth(1).MinimumWidth(1)",
 			"new Window().MinWidth(1).MaxWidth(1).MinHeight(1).MaxHeight(1)");
+	}
+
+	// `control.MinWidth(1)` would call the control's own member, so no method may have its name
+	[Test]
+	public void WholeType_SkipsANameThatTheTypeAlreadyHas()
+	{
+		// Arrange
+		var source = LibraryModeHost.Source(
+			"""
+			public class Panel : BindableObject
+			{
+				public double MinimumWidthRequest { get; set; }
+
+				public event Action? MinWidth;
+
+				public double MaximumWidthRequest { get; set; }
+
+				public void MaxWidth() { }
+
+				public double HeightRequest { get; set; }
+			}
+			""",
+			"[assembly: GenerateMarkupExtensions(typeof(Panel))]");
+
+		// Act
+		var generated = LibraryModeHost.Generate(source);
+
+		// Assert
+		using (Assert.EnterMultipleScope())
+		{
+			Assert.That(generated, Does.Contain(" Height<TPanel>("));
+			Assert.That(generated, Does.Not.Contain(" MinWidth<TPanel>("));
+			Assert.That(generated, Does.Not.Contain(" MaxWidth<TPanel>("));
+		}
 	}
 
 	[Test]
@@ -199,6 +222,8 @@ class LibraryModeSnapshotTests
 			public class Chart<TItem> : View
 			{
 				public TItem? Item { get; set; }
+
+				public int Series { get; set; }
 			}
 			""",
 			"[assembly: GenerateMarkupExtensions(typeof(Chart<>))]");

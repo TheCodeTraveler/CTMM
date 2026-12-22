@@ -45,17 +45,4 @@ public static partial class BadgeExtensions
 		badge.IsRound = isRound;
 		return badge;
 	}
-
-	/// <summary>Sets <see cref="global::Demo.Badge.Tapped"/>.</summary>
-	/// <typeparam name="TBadge">The type of the <paramref name="badge"/>.</typeparam>
-	/// <param name="badge">The <see cref="global::Demo.Badge"/> to change.</param>
-	/// <param name="tapped">The value for <see cref="global::Demo.Badge.Tapped"/>.</param>
-	/// <returns>The same <paramref name="badge"/>, so calls chain.</returns>
-	[global::System.CodeDom.Compiler.GeneratedCode("CommunityToolkit.Maui.Markup.SourceGenerators", "1.0.0.0")]
-	public static TBadge Tapped<TBadge>(this TBadge badge, int tapped)
-		where TBadge : global::Demo.Badge
-	{
-		badge.Tapped = tapped;
-		return badge;
-	}
 }
