@@ -1,11 +1,11 @@
 namespace CommunityToolkit.Maui.Markup.SourceGenerators;
 
-// Placeholder ids: the numbers are settled with PR #553, and then change here only
+// MCTM001 and MCTM002 belong to CommunityToolkit.Maui.Markup.Analyzers. Reserved: MCTM003 for a call that sets a hidden base property, MCTM101 for issue #567.
 static class MarkupDiagnosticIds
 {
-	public const string TextAlignmentForwarder = "CTKMARKUP0002";
-	public const string EntryCellTextAlignment = "CTKMARKUP0003";
-	public const string MarkupMethodDoesNotSetProperty = "CTKMARKUP1002";
-	public const string HiddenMemberSkipped = "CTKMARKUP1003";
-	public const string InvalidLibrarySetup = "CTKMARKUP9001";
+	public const string MarkupMethodDoesNotSetProperty = "MCTM004";
+	public const string HiddenMemberSkipped = "MCTM005";
+	public const string TextAlignmentForwarder = "MCTM102";
+	public const string EntryCellTextAlignment = "MCTM103";
+	public const string InvalidLibrarySetup = "MCTM901";
 }

@@ -4,7 +4,8 @@ namespace CommunityToolkit.Maui.Markup.SourceGenerators;
 
 static class MarkupDiagnostics
 {
-	const string category = "CommunityToolkit.Maui.Markup";
+	const string category = "Usage";
+	const string helpLinkUri = "https://learn.microsoft.com/dotnet/communitytoolkit/maui/markup/diagnostics#";
 
 	public static readonly DiagnosticDescriptor MarkupMethodDoesNotSetProperty = new(
 		MarkupDiagnosticIds.MarkupMethodDoesNotSetProperty,
@@ -12,7 +13,8 @@ static class MarkupDiagnostics
 		"Markup's {0}() doesn't set '{1}.{2}'. Set the property directly or use {3}.",
 		category,
 		DiagnosticSeverity.Warning,
-		isEnabledByDefault: true);
+		isEnabledByDefault: true,
+		helpLinkUri: helpLinkUri + MarkupDiagnosticIds.MarkupMethodDoesNotSetProperty.ToLowerInvariant());
 
 	public static readonly DiagnosticDescriptor InvalidLibrarySetup = new(
 		MarkupDiagnosticIds.InvalidLibrarySetup,
@@ -36,5 +38,6 @@ static class MarkupDiagnostics
 		"No method was generated for '{0}.{1}', because it hides '{2}.{1}' and Markup's {3}() sets the hidden property. Use .Set({0}.{1}Property, value).",
 		category,
 		DiagnosticSeverity.Info,
-		isEnabledByDefault: true);
+		isEnabledByDefault: true,
+		helpLinkUri: helpLinkUri + MarkupDiagnosticIds.HiddenMemberSkipped.ToLowerInvariant());
 }

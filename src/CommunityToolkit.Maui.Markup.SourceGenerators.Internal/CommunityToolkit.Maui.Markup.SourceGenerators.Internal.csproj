@@ -6,8 +6,6 @@
     <IsRoslynComponent>true</IsRoslynComponent>
     <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
     <RootNamespace>CommunityToolkit.Maui.Markup.SourceGenerators</RootNamespace>
-    <!-- Release tracking files would repeat the diagnostic ids, whose numbers aren't final -->
-    <NoWarn>$(NoWarn);RS2008</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
@@ -18,6 +16,7 @@
   <!-- Linked, not referenced: an analyzer that depends on a second DLL needs that DLL loaded next to it -->
   <ItemGroup>
     <Compile Include="..\CommunityToolkit.Maui.Markup.SourceGenerators\Emitter\**\*.cs" LinkBase="Emitter" />
+    <AdditionalFiles Include="..\CommunityToolkit.Maui.Markup.SourceGenerators\AnalyzerReleases.*.md" />
   </ItemGroup>
 
   <ItemGroup>
