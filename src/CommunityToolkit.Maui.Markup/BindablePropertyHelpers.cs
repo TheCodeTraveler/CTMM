@@ -116,6 +116,13 @@ static class BindablePropertyHelpers
 		_ => MarkupPropertyRegistry.Find(bindable, RegisteredPropertyNames.PlaceholderColor) ?? throw CreateUnsupportedException(bindable, "PlaceholderColor")
 	};
 
-	static NotSupportedException CreateUnsupportedException(BindableObject bindable, string propertyName)
-		=> new($"{bindable.GetType()} does not expose a public {propertyName} bindable property.");
+	static NotSupportedException CreateUnsupportedException(BindableObject bindable, string propertyName) => CreateUnsupportedException(bindable.GetType(), propertyName);
+
+	public static NotSupportedException CreateUnsupportedException(Type controlType, string propertyName)
+	{
+		// typeof() can't be written with the runtime name of a generic type
+		var typeName = controlType.IsGenericType ? "..." : controlType.FullName?.Replace('+', '.');
+
+		return new($"Markup's setters don't know the {propertyName} property of {controlType}. If the control declares a public {propertyName}Property, add [assembly: GenerateMarkupExtensions(typeof({typeName}))].");
+	}
 }

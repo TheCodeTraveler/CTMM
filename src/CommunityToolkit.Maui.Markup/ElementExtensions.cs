@@ -226,7 +226,7 @@ public static class ElementExtensions
 				break;
 
 			default:
-				throw new NotSupportedException($"{typeof(TBindable)} is not supported");
+				throw BindablePropertyHelpers.CreateUnsupportedException(bindable?.GetType() ?? typeof(TBindable), "Text");
 		}
 
 		return bindable;
