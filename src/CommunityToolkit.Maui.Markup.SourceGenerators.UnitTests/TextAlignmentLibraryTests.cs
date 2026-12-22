@@ -36,10 +36,11 @@ class TextAlignmentLibraryTests
 				public TextAlignment VerticalTextAlignment { get; set; }
 			}
 
-			public class InputIndicator : InputBase, ITextAlignment { }
+			public partial class InputIndicator : InputBase, ITextAlignment { }
 
 			public class DerivedIndicator : InputIndicator { }
 
+			[System.Runtime.Versioning.SupportedOSPlatform("ios17.0")]
 			public sealed class SealedIndicator : InputBase, ITextAlignment { }
 
 			class InternalIndicator : InputBase, ITextAlignment { }
@@ -147,6 +148,68 @@ class TextAlignmentLibraryTests
 		}
 	}
 
+	[Test]
+	public void PlatformAttribute_OfAControl_IsCopied()
+	{
+		// Act
+		var (output, _) = RunOnFutureMaui();
+
+		// Assert
+		var type = output.GetTypeByMetadataName("CommunityToolkit.Maui.Markup.SealedIndicatorExtensions")!;
+		var symbols = type.GetMembers().OfType<IMethodSymbol>().Cast<ISymbol>().Prepend(type).ToList();
+
+		using (Assert.EnterMultipleScope())
+		{
+			Assert.That(symbols, Has.Count.EqualTo(9));
+
+			foreach (var symbol in symbols)
+			{
+				Assert.That(symbol.GetAttributes().Select(static attribute => attribute.AttributeClass!.Name), Has.Member("SupportedOSPlatformAttribute"), symbol.ToDisplayString());
+			}
+		}
+	}
+
+	// A control family turns on a type's properties, which puts two generated files into one class
+	[Test]
+	public void TypeWithRows_DocumentsItsClassOnce()
+	{
+		// Arrange
+		const string controlRow = "[assembly: GenerateMarkupExtensions(typeof(InputIndicator))]";
+		const string members = "public partial class InputIndicator { public int Ticks { get; set; } }";
+
+		// Act
+		var (output, result) = RunOnFutureMaui(controlRow, members);
+
+		// Assert
+		var generated = AppModeHost.Format(result.GeneratedSources);
+
+		using (Assert.EnterMultipleScope())
+		{
+			Assert.That(result.Diagnostics, Is.Empty);
+			AppModeHost.AssertNoErrors(output);
+			Assert.That(result.GeneratedSources.Select(static file => file.HintName), Has.Member("InputIndicatorExtensions.g.cs").And.Member("InputIndicatorTextAlignment.g.cs"));
+			Assert.That(generated.Split("/// <summary>Markup methods for <see cref=\"global::Microsoft.Maui.Controls.InputIndicator\"/>."), Has.Length.EqualTo(2));
+		}
+	}
+
+	// Markup's own LabelExtensions already has a summary
+	[Test]
+	public void ClassWithAHandWrittenPart_GetsNoSecondSummary()
+	{
+		// Act
+		var (output, result) = RunOnFutureMaui(handWrittenSource: "namespace CommunityToolkit.Maui.Markup { /// <summary>Hand-written.</summary>\npublic static partial class InputIndicatorExtensions { } }");
+
+		// Assert
+		var generated = AppModeHost.Format(result.GeneratedSources);
+
+		using (Assert.EnterMultipleScope())
+		{
+			AppModeHost.AssertNoErrors(output);
+			Assert.That(generated, Does.Not.Contain("/// <summary>Markup methods for <see cref=\"global::Microsoft.Maui.Controls.InputIndicator\"/>."));
+			Assert.That(generated, Does.Contain("/// <summary>Markup methods for <see cref=\"global::Microsoft.Maui.Controls.SealedIndicator\"/>."));
+		}
+	}
+
 	[TestCase("tr-TR")]
 	[TestCase("az-Latn-AZ")]
 	[TestCase("de-DE")]
@@ -207,9 +270,9 @@ class TextAlignmentLibraryTests
 	}
 
 	// The library-mode generator on a Markup build against a Microsoft.Maui.Controls that has other types
-	static (Compilation Output, GeneratorRunResult Result) RunOnFutureMaui()
+	static (Compilation Output, GeneratorRunResult Result) RunOnFutureMaui(string moreRows = "", string mauiMembers = "", string handWrittenSource = "")
 	{
-		var compilation = LibraryModeHost.Compile(LibraryModeHost.Source("", rowOn).Replace("using Demo;", "", StringComparison.Ordinal));
+		var compilation = LibraryModeHost.Compile(LibraryModeHost.Source("", $"{rowOn}\n{moreRows}").Replace("using Demo;", "", StringComparison.Ordinal));
 		var references = compilation.References
 			.Where(static reference => !Path.GetFileName(reference.Display)!.StartsWith("Microsoft.Maui.Controls", StringComparison.Ordinal)
 				&& !Path.GetFileName(reference.Display)!.StartsWith("CommunityToolkit", StringComparison.Ordinal))
@@ -217,14 +280,15 @@ class TextAlignmentLibraryTests
 
 		var futureMaui = CSharpCompilation.Create(
 			"Microsoft.Maui.Controls",
-			[LibraryModeHost.Parse(futureMauiSource, "Maui.cs")],
+			[LibraryModeHost.Parse(futureMauiSource, "Maui.cs"), LibraryModeHost.Parse($"namespace Microsoft.Maui.Controls {{ {mauiMembers} }}", "Members.cs")],
 			references,
 			new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 		using var assembly = new MemoryStream();
 		var emitResult = futureMaui.Emit(assembly);
 		Assert.That(emitResult.Diagnostics.Where(static diagnostic => diagnostic.Severity is DiagnosticSeverity.Error), Is.Empty);
 
-		compilation = compilation.WithReferences([.. references, MetadataReference.CreateFromImage(assembly.ToArray())]);
+		compilation = compilation.WithReferences([.. references, MetadataReference.CreateFromImage(assembly.ToArray())])
+			.AddSyntaxTrees(LibraryModeHost.Parse(handWrittenSource, "HandWritten.cs"));
 		var additionalTexts = LibraryModeHost.CreateAdditionalTexts(LibraryModeHost.EmptyDocumentation, LibraryModeHost.EmptyShippedApi);
 		var driver = LibraryModeHost.CreateDriver(additionalTexts).RunGeneratorsAndUpdateCompilation(compilation, out var output, out _);
 

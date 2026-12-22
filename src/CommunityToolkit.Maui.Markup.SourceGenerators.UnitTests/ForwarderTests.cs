@@ -99,6 +99,7 @@ class ForwarderTests
 			Assert.That(methods.Where(static method => method.IsExtensionMethod), Is.Empty);
 			Assert.That(methods.Select(static method => method.ContainingType.DeclaredAccessibility), Is.All.EqualTo(Accessibility.Internal));
 			Assert.That(methods.Select(static method => method.Parameters.Single().Name), Is.All.EqualTo("textAlignmentControl"));
+			Assert.That(methods.Where(static method => !method.ContainingType.GetAttributes().Any(static attribute => attribute.AttributeClass!.Name is "EditorBrowsableAttribute")), Is.Empty);
 		}
 	}
 
