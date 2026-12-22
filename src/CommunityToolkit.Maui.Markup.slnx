@@ -6,6 +6,7 @@
   </Folder>
   <Project Path="CommunityToolkit.Maui.Markup.Benchmarks/CommunityToolkit.Maui.Markup.Benchmarks.csproj" />
   <Project Path="CommunityToolkit.Maui.Markup.SourceGenerators/CommunityToolkit.Maui.Markup.SourceGenerators.csproj" />
+  <Project Path="CommunityToolkit.Maui.Markup.SourceGenerators.UnitTests/CommunityToolkit.Maui.Markup.SourceGenerators.UnitTests.csproj" />
   <Project Path="CommunityToolkit.Maui.Markup.UnitTests/CommunityToolkit.Maui.Markup.UnitTests.csproj" />
   <Project Path="CommunityToolkit.Maui.Markup/CommunityToolkit.Maui.Markup.csproj" />
 </Solution>
