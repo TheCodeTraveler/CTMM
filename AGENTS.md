@@ -1,6 +1,6 @@
 # Agent instructions
 
-This is the .NET MAUI Community Toolkit Markup library (a sibling of [CommunityToolkit.Maui](https://github.com/CommunityToolkit/Maui), "CTM"): one NuGet package (`CommunityToolkit.Maui.Markup`) of C# fluent extension methods for building .NET MAUI UIs in code, with no XAML. It lives in `src/`, next to its source generator (`CommunityToolkit.Maui.Markup.SourceGenerators`), unit tests (`CommunityToolkit.Maui.Markup.UnitTests`) and benchmarks. A sample app is in `samples/`. There are no device tests, platform handlers, Camera or MediaElement here.
+This is the .NET MAUI Community Toolkit Markup library (a sibling of [CommunityToolkit.Maui](https://github.com/CommunityToolkit/Maui), "CTM"): one NuGet package (`CommunityToolkit.Maui.Markup`) of C# fluent extension methods for building .NET MAUI UIs in code, with no XAML. It lives in `src/`, next to its source generators (`CommunityToolkit.Maui.Markup.SourceGenerators`, which ships in the package, and `.SourceGenerators.Internal`, which runs only on Markup's own build), unit tests (`CommunityToolkit.Maui.Markup.UnitTests` and `.SourceGenerators.UnitTests`) and benchmarks. A sample app is in `samples/`. There are no device tests, platform handlers, Camera or MediaElement here.
 
 ## Keep the guidance in sync with CommunityToolkit.Maui
 
@@ -14,6 +14,7 @@ This is the .NET MAUI Community Toolkit Markup library (a sibling of [CommunityT
 * Solution: `src/CommunityToolkit.Maui.Markup.slnx`. Pinned SDK: `global.json`.
 * Build the library: `dotnet build src/CommunityToolkit.Maui.Markup/CommunityToolkit.Maui.Markup.csproj -c Release`
 * Unit tests: `dotnet run -c Release --project src/CommunityToolkit.Maui.Markup.UnitTests` (NUnit on the Microsoft Testing Platform, as CI runs them; `dotnet test` doesn't work here). For code that touches strings, numbers or cultures also run them under Turkish: `LANG=tr_TR.UTF-8 LC_ALL=tr_TR.UTF-8 dotnet run -c Release --project src/CommunityToolkit.Maui.Markup.UnitTests`. There is no CLI culture switch; inside a test use NUnit `[SetCulture("tr-TR")]` and `[SetUICulture("tr-TR")]`.
+* Generator tests: `dotnet run -c Release --project src/CommunityToolkit.Maui.Markup.SourceGenerators.UnitTests`, and the same command under `LANG=tr_TR.UTF-8 LC_ALL=tr_TR.UTF-8`. CI runs both test projects.
 * Format: `dotnet format samples/CommunityToolkit.Maui.Markup.Sample.slnx --exclude-diagnostics CS0612 CS0618 CS0672 CS1062 CS1064`. Without the exclusions, `dotnet format` adds `[Obsolete]` to every member that uses or overrides an obsolete API.
 
 ## Trimming and NativeAOT are required
@@ -31,12 +32,16 @@ Specific to this library's extension methods; they stay here and do not go back 
 * **Collections as spans.** Methods that add items take `params ReadOnlySpan<T>` (`Effects`, `FormattedText`).
 * **Return the same instance.** Return the object you were given. Hand-written methods don't null-check the object they extend. Delegate arguments they store or call get `ArgumentNullException.ThrowIfNull` (`Invoke`, `Bind`, `BindCommand`), or go to a MAUI constructor that throws (`TapGesture`, `ItemTemplate`), and the generated text-alignment methods also check the control.
 * **XML docs on every public member.** `CS1591` and the other XML-doc warnings are errors in `Directory.Build.props`. Include `typeparam`, `param` and `returns`.
-* **Source-generated text alignment.** `CommunityToolkit.Maui.Markup.SourceGenerators` emits `TextAlignmentExtensions_<ClassName>` for each class that implements `ITextAlignment` directly, in the app and in `Microsoft.Maui.Controls`, when its base type does not. It never emits for a subclass of such a class.
-  * The emitted class is `internal` for controls in `Microsoft.Maui.Controls`. For app classes it is `public` or `internal`, as the app class is.
-  * It adds `TextStart`, `TextEnd`, `TextTop`, `TextBottom`, `TextCenter`, `TextCenterHorizontal`, `TextCenterVertical` and `TextJustify`, each constrained to that control and its generic arguments, and each setting `HorizontalTextAlignment` or `VerticalTextAlignment`, or both (`TextCenter`).
-  * `TextLeft` and `TextRight` exist only in the `CommunityToolkit.Maui.Markup.LeftToRight` and `.RightToLeft` namespaces, with opposite mappings, like `ViewExtensions`' `Left` and `Right`.
-  * It runs in the developer's culture, so everything it emits is invariant. Do not hand-write these methods.
-* **Tests.** Every new method has a unit test in `src/CommunityToolkit.Maui.Markup.UnitTests` that checks the property is set with `TestPropertiesSet` (`BaseMarkupTestFixture`), plus a `SupportDerivedFrom<Control>` test that chains the calls on a subclass.
+* **Generated setters.** A setter for one MAUI property is not hand-written. Add an `[assembly: MarkupSetter(...)]` row to `MarkupSetters.cs` (for every property of a type, `[assembly: GenerateMarkupExtensions(typeof(...))]`); the build generates the method and its XML docs. Combined setters, value shortcuts and setters that extend an interface stay hand-written.
+  * Method, receiver and parameter names are public API. Set them on the row where they differ from the property's, and never change them after they ship.
+  * A hand-written class that gets generated methods is `partial`.
+  * Accept the new API lines with `pwsh build/Update-PublicApi.ps1`, then review the diff of `PublicAPI.Unshipped.txt` (the RS0016 code fix can't see generated members). Update the method counts in `GeneratedMethodTests`.
+* **Generated text alignment.** The methods for MAUI's controls are public in the DLL: `TextStart`, `TextEnd`, `TextTop`, `TextBottom`, `TextCenter`, `TextCenterHorizontal`, `TextCenterVertical` and `TextJustify` in `<Type>Extensions`, and `TextLeft` and `TextRight` in `<Type>TextAlignmentExtensions`, which exists only in the `CommunityToolkit.Maui.Markup.LeftToRight` and `.RightToLeft` namespaces, with opposite mappings, like `ViewExtensions`' `Left` and `Right`. To change them, edit `TextAlignmentEmitter`.
+  * For the 9.0.0 class names (`TextAlignmentExtensions_Label`, ...) apps get `[Obsolete]` forwarders, which are not extension methods.
+  * For each app class that implements `ITextAlignment` directly, the packed generator emits `TextAlignmentExtensions_<ClassName>`, `public` or `internal` as the app class is. It never emits for a subclass of such a class.
+  * Both generators run in the developer's culture, so everything they emit is invariant. Do not hand-write these methods.
+* **Tests.** Every new method has a unit test in `src/CommunityToolkit.Maui.Markup.UnitTests` that checks the property is set with `TestPropertiesSet` (`BaseMarkupTestFixture`), plus a `SupportDerivedFrom<Control>` test that chains the calls on a subclass. `GeneratedMethodTests` covers the generated setters.
+* **Call binding.** Every new public Markup method needs a call in the generator tests' `Snapshots/CallShapes.txt`, or `CallShapes_CoverEveryPublicMethod` fails. `UPDATE_MARKUP_SNAPSHOTS=1` rewrites the snapshots; review the diff before committing it.
 
 ## Mark OS-version limits with [SupportedOSPlatform]
 
