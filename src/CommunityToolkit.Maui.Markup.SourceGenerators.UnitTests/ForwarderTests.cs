@@ -125,6 +125,21 @@ class ForwarderTests
 		Assert.That(GetForwarderMethods(output).Select(static method => method.ContainingType.Name), Has.Member("TextAlignmentExtensions_Label"));
 	}
 
+	// An app may add its own extensions to Markup's namespace, under a name that the DLL now uses too
+	[TestCase("EntryExtensions", "Entry")]
+	[TestCase("LabelExtensions", "Label")]
+	public void AppClassNamedLikeAMarkupClass_DoesNotBreakTheForwarders(string className, string controlName)
+	{
+		// Arrange
+		var source = AppModeHost.Usings
+			+ $"namespace Demo {{ }}\nnamespace {markupNamespaceName} {{ static class {className} {{ public static void Limit(this {controlName} control) {{ }} }} }}\n";
+
+		// Act & Assert
+		AppModeHost.AssertCalls(source,
+			($"new {controlName}().Limit()", className),
+			($"new {controlName}().TextCenter()", $"{controlName}Extensions"));
+	}
+
 	[Test]
 	public void TypeThatMauiNoLongerHas_IsLeftOut()
 	{

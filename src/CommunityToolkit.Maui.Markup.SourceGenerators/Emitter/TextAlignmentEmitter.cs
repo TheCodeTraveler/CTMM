@@ -48,9 +48,9 @@ static class TextAlignmentEmitter
 
 		foreach (var typeName in typeNames.AsImmutableArray())
 		{
-			AppendForwarderClass(source, typeName, markupNamespaceName, typeName + "Extensions", mainMethods, diagnosticId);
-			AppendForwarderClass(source, typeName, leftToRightNamespaceName, typeName + "TextAlignmentExtensions", leftToRightMethods, diagnosticId);
-			AppendForwarderClass(source, typeName, rightToLeftNamespaceName, typeName + "TextAlignmentExtensions", rightToLeftMethods, diagnosticId);
+			AppendForwarderClass(source, typeName, markupNamespaceName, mainMethods, diagnosticId);
+			AppendForwarderClass(source, typeName, leftToRightNamespaceName, leftToRightMethods, diagnosticId);
+			AppendForwarderClass(source, typeName, rightToLeftNamespaceName, rightToLeftMethods, diagnosticId);
 		}
 
 		return source.ToString();
@@ -143,8 +143,9 @@ static class TextAlignmentEmitter
 		}
 	}
 
-	// Not extension methods, so that `label.TextCenter()` binds only to the DLL's method
-	static void AppendForwarderClass(StringBuilder source, string typeName, string namespaceName, string targetClassName, AlignmentMethod[] methods, string diagnosticId)
+	// Not extension methods, so that `label.TextCenter()` binds only to the DLL's method.
+	// They call it as an extension, because an app's own EntryExtensions in Markup's namespace would hide the DLL's class from a call by name.
+	static void AppendForwarderClass(StringBuilder source, string typeName, string namespaceName, AlignmentMethod[] methods, string diagnosticId)
 	{
 		source.Append($"\nnamespace {namespaceName}\n{{\n")
 			.Append($"\t{MarkupEmitter.GeneratedCodeAttribute}\n")
@@ -159,7 +160,7 @@ static class TextAlignmentEmitter
 				.Append($"\t\t{MarkupObsoletionText.CreateAttribute($"Use the {method.Name}() extension method.", diagnosticId)}\n")
 				.Append($"\t\tpublic static TAssignable {method.Name}<TAssignable>(TAssignable textAlignmentControl)\n")
 				.Append($"\t\t\twhere TAssignable : global::Microsoft.Maui.Controls.{typeName}\n")
-				.Append($"\t\t\t=> global::{namespaceName}.{targetClassName}.{method.Name}(textAlignmentControl);\n");
+				.Append($"\t\t\t=> textAlignmentControl.{method.Name}();\n");
 			separator = "\n";
 		}
 
