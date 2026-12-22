@@ -24,6 +24,14 @@ class CultureTests
 			public object? İptalCommandParameter { get; set; }
 
 			public TItem? Item { get; set; }
+
+			public static readonly BindableProperty TextProperty = null!;
+
+			public static readonly BindableProperty IsOpaqueProperty = null!;
+
+			public string Text { get; set; } = "";
+
+			public bool IsOpaque { get; set; }
 		}
 
 		[GenerateMarkupExtensions]
@@ -68,6 +76,7 @@ class CultureTests
 		{
 			Assert.That(actual, Is.EqualTo(expected));
 			Assert.That(expected, Does.Contain("IndicatorWidth = (float)indicatorWidth;"));
+			Assert.That(expected, Does.Contain("\"IsOpaque\""));
 		}
 	}
 

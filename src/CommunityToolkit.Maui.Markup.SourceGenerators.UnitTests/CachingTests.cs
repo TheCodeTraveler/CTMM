@@ -41,6 +41,20 @@ class CachingTests
 
 	static readonly string[] stepNames = ["Controls", "Classes"];
 
+	// A registration and a warning
+	static readonly string tagSource = AppModeHost.App(
+		"""
+		[GenerateMarkupExtensions]
+		public class Tag : ContentView
+		{
+			public static readonly BindableProperty TextProperty = null!;
+
+			public string Text { get; set; } = "";
+
+			public int Row { get; set; }
+		}
+		""");
+
 	static readonly string librarySource = LibraryModeHost.Source(
 		"""
 		public class Gauge : View
@@ -128,6 +142,38 @@ class CachingTests
 		Assert.That(offenders, Is.Empty);
 	}
 
+	[Test]
+	public void UnrelatedEdit_ReusesTheRegistrations()
+	{
+		// Act
+		var result = RunAfterEdit(unrelatedFileName, "class Unrelated { void Run() { } }", tagSource);
+
+		// Assert
+		Assert.That(GetReasons(result.TrackedSteps["Registrations"]), Is.Not.Empty.And.All.AnyOf(IncrementalStepRunReason.Cached, IncrementalStepRunReason.Unchanged));
+	}
+
+	[Test]
+	public void RegistrationsAndDiagnostics_HoldNoRoslynObjects()
+	{
+		// Act
+		var result = RunAfterEdit(unrelatedFileName, "class Unrelated { }", tagSource);
+
+		// Assert
+		var offenders = new List<string>();
+		foreach (var stepName in new[] { "Registrations", "Diagnostics" })
+		{
+			var values = result.TrackedSteps[stepName].SelectMany(static step => step.Outputs).Select(static output => output.Value).ToList();
+			Assert.That(values, Is.Not.Empty);
+
+			foreach (var value in values)
+			{
+				FindRoslynObjects(value, stepName, new HashSet<object>(ReferenceEqualityComparer.Instance), offenders);
+			}
+		}
+
+		Assert.That(offenders, Is.Empty);
+	}
+
 	[TestCase("Unrelated.cs", "class Unrelated { void Run() { } }")]
 	[TestCase("Library.cs", null)]
 	public void LibraryMode_AnEditThatKeepsTheRows_ReusesEveryCachedOutput(string editedFileName, string? editedSource)
@@ -202,13 +248,14 @@ class CachingTests
 		return result;
 	}
 
-	static GeneratorRunResult RunAfterEdit(string editedFileName, string editedSource)
+	static GeneratorRunResult RunAfterEdit(string editedFileName, string editedSource, string? additionalSource = null)
 	{
 		var compilation = GeneratorTestHost.CreateCompilation("App",
 		[
 			GeneratorTestHost.Parse(gaugeSource, controlFileName),
 			GeneratorTestHost.Parse(dialSource, "Dial.cs"),
-			GeneratorTestHost.Parse("class Unrelated { }", unrelatedFileName)
+			GeneratorTestHost.Parse("class Unrelated { }", unrelatedFileName),
+			.. additionalSource is null ? [] : new[] { GeneratorTestHost.Parse(additionalSource, "Tag.cs") }
 		]);
 		var editedTree = compilation.SyntaxTrees.Single(tree => tree.FilePath == editedFileName);
 

@@ -50,12 +50,24 @@ static class AppModeHost
 		return Format(GetMarkupFiles(result));
 	}
 
-	public static IReadOnlyList<GeneratedSourceResult> GetMarkupFiles(GeneratorDriverRunResult result)
+	public static IReadOnlyList<GeneratedSourceResult> GetMarkupFiles(GeneratorDriverRunResult result) =>
+		[.. GetMarkupResult(result).GeneratedSources.OrderBy(static source => source.HintName, StringComparer.Ordinal)];
+
+	/// <summary>What the app-mode generator reports and nothing suppresses. Fails when the generated code doesn't compile.</summary>
+	public static IReadOnlyList<Diagnostic> Diagnose(Compilation compilation, IEnumerable<ISourceGenerator>? otherGenerators = null)
+	{
+		var (output, result) = GeneratorTestHost.Run(compilation, otherGenerators: otherGenerators);
+		AssertNoErrors(output);
+
+		return [.. GetMarkupResult(result).Diagnostics.Where(static diagnostic => !diagnostic.IsSuppressed)];
+	}
+
+	static GeneratorRunResult GetMarkupResult(GeneratorDriverRunResult result)
 	{
 		var markupResult = result.Results.Single(static generatorResult => generatorResult.Generator.GetGeneratorType() == typeof(GenerateMarkupExtensionsGenerator));
 		Assert.That(markupResult.Exception, Is.Null);
 
-		return [.. markupResult.GeneratedSources.OrderBy(static source => source.HintName, StringComparer.Ordinal)];
+		return markupResult;
 	}
 
 	public static void AssertNoErrors(Compilation compilation) =>
