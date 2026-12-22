@@ -1,0 +1,88 @@
+using System.Globalization;
+using NUnit.Framework;
+
+namespace CommunityToolkit.Maui.Markup.SourceGenerators.UnitTests;
+
+[TestFixture]
+class CultureTests
+{
+	// Names that casing and sorting treat differently in Turkish, and enough of them for the order to show
+	static readonly string source = AppModeHost.App(
+		$$"""
+		public class IİiıBase<TItem> : ContentView
+		{
+			public float IndicatorWidth { get; set; }
+
+			public bool isİnline { get; set; }
+
+			public bool IsInline { get; set; }
+
+			public bool ısInline { get; set; }
+
+			public ICommand? İptalCommand { get; set; }
+
+			public object? İptalCommandParameter { get; set; }
+
+			public TItem? Item { get; set; }
+		}
+
+		[GenerateMarkupExtensions]
+		public class TITLE : IİiıBase<int>
+		{
+			public double I { get; set; }
+
+			public double i { get; set; }
+
+			public double İ { get; set; }
+
+			public double ı { get; set; }
+		}
+
+		[GenerateMarkupExtensions]
+		public class Title : ContentView
+		{
+			public int Width2 { get; set; }
+		}
+
+		public class {{new string('I', 210)}} { }
+
+		[GenerateMarkupExtensions]
+		public class Long : IİiıBase<{{new string('I', 210)}}> { }
+		""");
+
+	[TestCase("tr-TR")]
+	[TestCase("az-Latn-AZ")]
+	[TestCase("de-DE")]
+	[TestCase("sv-SE")]
+	[TestCase("ar-SA")]
+	public void EmittedText_IsTheSameInEveryCulture(string cultureName)
+	{
+		// Arrange
+		var expected = GenerateIn(CultureInfo.InvariantCulture);
+
+		// Act
+		var actual = GenerateIn(CultureInfo.GetCultureInfo(cultureName));
+
+		// Assert
+		using (Assert.EnterMultipleScope())
+		{
+			Assert.That(actual, Is.EqualTo(expected));
+			Assert.That(expected, Does.Contain("IndicatorWidth = (float)indicatorWidth;"));
+		}
+	}
+
+	static string GenerateIn(CultureInfo culture)
+	{
+		var (originalCulture, originalUICulture) = (CultureInfo.CurrentCulture, CultureInfo.CurrentUICulture);
+		try
+		{
+			CultureInfo.CurrentCulture = CultureInfo.CurrentUICulture = culture;
+
+			return AppModeHost.Generate(source);
+		}
+		finally
+		{
+			(CultureInfo.CurrentCulture, CultureInfo.CurrentUICulture) = (originalCulture, originalUICulture);
+		}
+	}
+}
