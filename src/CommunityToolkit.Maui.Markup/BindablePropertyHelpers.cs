@@ -4,7 +4,7 @@ namespace CommunityToolkit.Maui.Markup;
 
 static class BindablePropertyHelpers
 {
-	public static BindableProperty GetPaddingProperty(BindableObject bindable) => MarkupPropertyRegistry.Find(bindable, RegisteredPropertyNames.Padding) ?? bindable switch
+	public static BindableProperty GetPaddingProperty(BindableObject bindable) => bindable switch
 	{
 		Border => Border.PaddingProperty,
 		Button => Button.PaddingProperty,
@@ -15,10 +15,10 @@ static class BindablePropertyHelpers
 		Layout => Layout.PaddingProperty,
 		Page => Page.PaddingProperty,
 		TemplatedView => TemplatedView.PaddingProperty,
-		_ => throw CreateUnsupportedException(bindable, "Padding")
+		_ => MarkupPropertyRegistry.Find(bindable, RegisteredPropertyNames.Padding) ?? throw CreateUnsupportedException(bindable, "Padding")
 	};
 
-	public static BindableProperty GetFontFamilyProperty(BindableObject bindable) => MarkupPropertyRegistry.Find(bindable, RegisteredPropertyNames.FontFamily) ?? bindable switch
+	public static BindableProperty GetFontFamilyProperty(BindableObject bindable) => bindable switch
 	{
 		Button => Button.FontFamilyProperty,
 		DatePicker => DatePicker.FontFamilyProperty,
@@ -31,10 +31,10 @@ static class BindablePropertyHelpers
 		SearchHandler => SearchHandler.FontFamilyProperty,
 		Span => Span.FontFamilyProperty,
 		TimePicker => TimePicker.FontFamilyProperty,
-		_ => throw CreateUnsupportedException(bindable, "FontFamily")
+		_ => MarkupPropertyRegistry.Find(bindable, RegisteredPropertyNames.FontFamily) ?? throw CreateUnsupportedException(bindable, "FontFamily")
 	};
 
-	public static BindableProperty GetFontSizeProperty(BindableObject bindable) => MarkupPropertyRegistry.Find(bindable, RegisteredPropertyNames.FontSize) ?? bindable switch
+	public static BindableProperty GetFontSizeProperty(BindableObject bindable) => bindable switch
 	{
 		Button => Button.FontSizeProperty,
 		DatePicker => DatePicker.FontSizeProperty,
@@ -46,10 +46,10 @@ static class BindablePropertyHelpers
 		SearchHandler => SearchHandler.FontSizeProperty,
 		Span => Span.FontSizeProperty,
 		TimePicker => TimePicker.FontSizeProperty,
-		_ => throw CreateUnsupportedException(bindable, "FontSize")
+		_ => MarkupPropertyRegistry.Find(bindable, RegisteredPropertyNames.FontSize) ?? throw CreateUnsupportedException(bindable, "FontSize")
 	};
 
-	public static BindableProperty GetFontAttributesProperty(BindableObject bindable) => MarkupPropertyRegistry.Find(bindable, RegisteredPropertyNames.FontAttributes) ?? bindable switch
+	public static BindableProperty GetFontAttributesProperty(BindableObject bindable) => bindable switch
 	{
 		Button => Button.FontAttributesProperty,
 		DatePicker => DatePicker.FontAttributesProperty,
@@ -61,10 +61,10 @@ static class BindablePropertyHelpers
 		SearchHandler => SearchHandler.FontAttributesProperty,
 		Span => Span.FontAttributesProperty,
 		TimePicker => TimePicker.FontAttributesProperty,
-		_ => throw CreateUnsupportedException(bindable, "FontAttributes")
+		_ => MarkupPropertyRegistry.Find(bindable, RegisteredPropertyNames.FontAttributes) ?? throw CreateUnsupportedException(bindable, "FontAttributes")
 	};
 
-	public static BindableProperty GetTextColorProperty(BindableObject bindable) => MarkupPropertyRegistry.Find(bindable, RegisteredPropertyNames.TextColor) ?? bindable switch
+	public static BindableProperty GetTextColorProperty(BindableObject bindable) => bindable switch
 	{
 		Button => Button.TextColorProperty,
 		DatePicker => DatePicker.TextColorProperty,
@@ -76,44 +76,44 @@ static class BindablePropertyHelpers
 		SearchHandler => SearchHandler.TextColorProperty,
 		Span => Span.TextColorProperty,
 		TimePicker => TimePicker.TextColorProperty,
-		_ => throw CreateUnsupportedException(bindable, "TextColor")
+		_ => MarkupPropertyRegistry.Find(bindable, RegisteredPropertyNames.TextColor) ?? throw CreateUnsupportedException(bindable, "TextColor")
 	};
 
-	public static BindableProperty GetImageSourceProperty(BindableObject bindable) => MarkupPropertyRegistry.Find(bindable, RegisteredPropertyNames.Source) ?? bindable switch
+	public static BindableProperty GetImageSourceProperty(BindableObject bindable) => bindable switch
 	{
 		Image => Image.SourceProperty,
 		ImageButton => ImageButton.SourceProperty,
-		_ => throw CreateUnsupportedException(bindable, "Source")
+		_ => MarkupPropertyRegistry.Find(bindable, RegisteredPropertyNames.Source) ?? throw CreateUnsupportedException(bindable, "Source")
 	};
 
-	public static BindableProperty GetImageAspectProperty(BindableObject bindable) => MarkupPropertyRegistry.Find(bindable, RegisteredPropertyNames.Aspect) ?? bindable switch
+	public static BindableProperty GetImageAspectProperty(BindableObject bindable) => bindable switch
 	{
 		Image => Image.AspectProperty,
 		ImageButton => ImageButton.AspectProperty,
-		_ => throw CreateUnsupportedException(bindable, "Aspect")
+		_ => MarkupPropertyRegistry.Find(bindable, RegisteredPropertyNames.Aspect) ?? throw CreateUnsupportedException(bindable, "Aspect")
 	};
 
-	public static BindableProperty GetImageIsOpaqueProperty(BindableObject bindable) => MarkupPropertyRegistry.Find(bindable, RegisteredPropertyNames.IsOpaque) ?? bindable switch
+	public static BindableProperty GetImageIsOpaqueProperty(BindableObject bindable) => bindable switch
 	{
 		Image => Image.IsOpaqueProperty,
 		ImageButton => ImageButton.IsOpaqueProperty,
-		_ => throw CreateUnsupportedException(bindable, "IsOpaque")
+		_ => MarkupPropertyRegistry.Find(bindable, RegisteredPropertyNames.IsOpaque) ?? throw CreateUnsupportedException(bindable, "IsOpaque")
 	};
 
-	public static BindableProperty GetPlaceholderProperty(BindableObject bindable) => MarkupPropertyRegistry.Find(bindable, RegisteredPropertyNames.Placeholder) ?? bindable switch
+	public static BindableProperty GetPlaceholderProperty(BindableObject bindable) => bindable switch
 	{
 		SearchBar => SearchBar.PlaceholderProperty,
 		InputView => InputView.PlaceholderProperty,
 		SearchHandler => SearchHandler.PlaceholderProperty,
-		_ => throw CreateUnsupportedException(bindable, "Placeholder")
+		_ => MarkupPropertyRegistry.Find(bindable, RegisteredPropertyNames.Placeholder) ?? throw CreateUnsupportedException(bindable, "Placeholder")
 	};
 
-	public static BindableProperty GetPlaceholderColorProperty(BindableObject bindable) => MarkupPropertyRegistry.Find(bindable, RegisteredPropertyNames.PlaceholderColor) ?? bindable switch
+	public static BindableProperty GetPlaceholderColorProperty(BindableObject bindable) => bindable switch
 	{
 		SearchBar => SearchBar.PlaceholderColorProperty,
 		InputView => InputView.PlaceholderColorProperty,
 		SearchHandler => SearchHandler.PlaceholderColorProperty,
-		_ => throw CreateUnsupportedException(bindable, "PlaceholderColor")
+		_ => MarkupPropertyRegistry.Find(bindable, RegisteredPropertyNames.PlaceholderColor) ?? throw CreateUnsupportedException(bindable, "PlaceholderColor")
 	};
 
 	static NotSupportedException CreateUnsupportedException(BindableObject bindable, string propertyName)

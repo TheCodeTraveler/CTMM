@@ -11,7 +11,7 @@ namespace CommunityToolkit.Maui.Markup.SourceGenerators.UnitTests;
 class RealControlsTests
 {
 	// The simple name of the registered type, and the property name
-	const string registrationPattern = @"Register\(typeof\([\w:.]*?(\w+)\), ""(\w+)""";
+	const string registrationPattern = @"""\w+"" => [\w:.]*?(\w+)\.(\w+)Property,";
 
 	// Properties that Markup already sets through an interface or a base type, so its method takes the call
 	static readonly string[] namesThatMarkupCovers =

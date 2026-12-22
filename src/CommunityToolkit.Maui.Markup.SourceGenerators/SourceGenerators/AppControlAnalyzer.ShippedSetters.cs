@@ -13,12 +13,33 @@ sealed partial class AppControlAnalyzer
 {
 	const string invokeAlternative = ".Invoke(...)";
 
+	// Type.FullName has no @ before a keyword
+	static readonly SymbolDisplayFormat reflectionNamespaceFormat = SymbolDisplayFormat.CSharpErrorMessageFormat.RemoveMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.EscapeKeywordIdentifiers);
+
 	ImmutableArray<MarkupRegistrationModel> GetRegistrations() =>
 	[
 		.. declarations.Values.SelectMany(static properties => properties)
 			.Where(CanBeRegistered)
-			.Select(static property => new MarkupRegistrationModel(MarkupPropertyRules.GetTypeName(property.ContainingType), property.Name))
+			.Select(property => new MarkupRegistrationModel(MarkupPropertyRules.GetTypeName(property.ContainingType), GetIdentifier(property.ContainingType), GetReflectionName(property.ContainingType), CanBeRenamed(property.ContainingType), property.Name))
 	];
+
+	// An obfuscator renames the app's own types after the build, but not the names in the generated strings
+	bool CanBeRenamed(INamedTypeSymbol type) => SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, compilation.Assembly);
+
+	// The reflection name of a generic type holds the versions of its type arguments' assemblies
+	static string? GetReflectionName(INamedTypeSymbol type)
+	{
+		if (type.IsGenericType)
+		{
+			return null;
+		}
+
+		var containingName = type.ContainingType is null
+			? type.ContainingNamespace.IsGlobalNamespace ? "" : type.ContainingNamespace.ToDisplayString(reflectionNamespaceFormat) + "."
+			: GetReflectionName(type.ContainingType) + "+";
+
+		return containingName + type.MetadataName;
+	}
 
 	// A property that hides a MAUI one stays unregistered, because Markup's setters already work for the MAUI property
 	bool CanBeRegistered(IPropertySymbol property) =>

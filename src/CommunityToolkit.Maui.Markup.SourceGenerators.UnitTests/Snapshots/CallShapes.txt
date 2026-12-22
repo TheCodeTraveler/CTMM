@@ -264,7 +264,7 @@ label.Set(Label.TextProperty, null);
 myLabel.Set(Label.TextProperty, "a");
 
 // MarkupPropertyRegistry
-MarkupPropertyRegistry.Register(typeof(Label), "Text", Label.TextProperty);
+MarkupPropertyRegistry.Register((controlType, propertyName) => null);
 
 // BindableObjectMultiBindExtensions
 label.Bind(Label.TextProperty, new List<BindingBase> { binding }, multiConverter);

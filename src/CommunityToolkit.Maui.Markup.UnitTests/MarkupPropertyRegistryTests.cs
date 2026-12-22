@@ -139,63 +139,109 @@ class MarkupPropertyRegistryTests : BaseMarkupTestFixture
 	public void MauiControls_AreNotAffected()
 	{
 		// Arrange
-		MarkupPropertyRegistry.Register(typeof(Label), "TextColor", ReplaceableTextControl.FirstTextColorProperty);
+		MarkupPropertyRegistry.Register(static (controlType, propertyName) => controlType == typeof(Label) && propertyName is "Text" or "TextColor" ? TwoTextsControl.SecondTextProperty : null);
 
 		// Act
-		var label = new Label().TextColor(Colors.Red);
-		var derivedLabel = new DerivedLabel().TextColor(Colors.Blue);
+		var label = new Label().Text("AB").TextColor(Colors.Red);
+		var derivedLabel = new DerivedLabel().Text("CD").TextColor(Colors.Blue);
 
 		// Assert
 		using (Assert.EnterMultipleScope())
 		{
+			Assert.That(label.Text, Is.EqualTo("AB"));
 			Assert.That(label.TextColor, Is.EqualTo(Colors.Red));
+			Assert.That(derivedLabel.Text, Is.EqualTo("CD"));
 			Assert.That(derivedLabel.TextColor, Is.EqualTo(Colors.Blue));
 		}
 	}
 
 	[Test]
-	public void Register_NullArguments_Throw()
+	public void Register_NullFunction_ThrowsArgumentNullException()
 	{
-		// Arrange
-		var property = ReplaceableTextControl.FirstTextColorProperty;
-
 		// Act & Assert
-		using (Assert.EnterMultipleScope())
-		{
-			Assert.Throws<ArgumentNullException>(() => MarkupPropertyRegistry.Register(null!, "Text", property));
-			Assert.Throws<ArgumentNullException>(() => MarkupPropertyRegistry.Register(typeof(ReplaceableTextControl), null!, property));
-			Assert.Throws<ArgumentException>(() => MarkupPropertyRegistry.Register(typeof(ReplaceableTextControl), "", property));
-			Assert.Throws<ArgumentNullException>(() => MarkupPropertyRegistry.Register(typeof(ReplaceableTextControl), "Text", null!));
-		}
+		Assert.Throws<ArgumentNullException>(() => MarkupPropertyRegistry.Register(null!));
 	}
 
+	// A UI library and the app can both opt in the same control
 	[Test]
-	public void Register_SameKeyTwice_ReplacesTheProperty()
+	public void ControlOfTwoAssemblies_SetsItsProperty()
 	{
 		// Arrange
-		MarkupPropertyRegistry.Register(typeof(ReplaceableTextControl), "Text", ReplaceableTextControl.FirstTextProperty);
-		MarkupPropertyRegistry.Register(typeof(ReplaceableTextControl), "Text", ReplaceableTextControl.SecondTextProperty);
+		MarkupPropertyRegistry.Register(FindTextOfTwoTextsControl);
+		MarkupPropertyRegistry.Register(FindTextOfTwoTextsControl);
 
 		// Act
-		var control = new ReplaceableTextControl().Text("AB");
+		var control = new TwoTextsControl().Text("AB");
+
+		// Assert
+		Assert.That(control.GetValue(TwoTextsControl.FirstTextProperty), Is.EqualTo("AB"));
+	}
+
+	// A UI library that opts in another control with the same base type doesn't know that this one hides the property
+	[Test]
+	public void AssemblyThatKnowsOnlyTheBaseType_LeavesTheControlItsOwnProperty()
+	{
+		// Arrange
+		MarkupPropertyRegistry.Register(static (controlType, propertyName) => controlType == typeof(PaddedControl) && propertyName is "Padding" ? PaddedControl.PaddingProperty : null);
+
+		// Act
+		var control = new HidingPaddedControl().Padding(new Thickness(8));
 
 		// Assert
 		using (Assert.EnterMultipleScope())
 		{
-			Assert.That(control.GetValue(ReplaceableTextControl.SecondTextProperty), Is.EqualTo("AB"));
-			Assert.That(control.GetValue(ReplaceableTextControl.FirstTextProperty), Is.Null);
+			Assert.That(control.Padding, Is.EqualTo(new Thickness(8)));
+			Assert.That(((PaddedControl)control).Padding, Is.EqualTo(Thickness.Zero));
 		}
 	}
+
+	[Test]
+	public void ControlWhoseStaticFieldsNeedTheRunningApp_InitializesWithItsFirstInstance()
+	{
+		// Arrange
+		var wasInitializedAtLaunch = AccentedControlState.IsInitialized;
+		AccentedControlState.IsAppRunning = true;
+
+		// Act
+		var control = new AccentedControl().Padding(new Thickness(8));
+
+		// Assert
+		using (Assert.EnterMultipleScope())
+		{
+			Assert.That(wasInitializedAtLaunch, Is.False);
+			Assert.That(control.Padding, Is.EqualTo(new Thickness(8)));
+		}
+	}
+
+	[Test]
+	public void RegistrationsFromManyThreads_AreAllKept()
+	{
+		// Arrange
+		const int registrationCount = 1000;
+		var control = new TwoTextsControl();
+
+		// Act
+		Parallel.For(0, registrationCount, static index =>
+		{
+			var name = $"Property{index}";
+			MarkupPropertyRegistry.Register((controlType, propertyName) => controlType == typeof(TwoTextsControl) && propertyName == name ? TwoTextsControl.SecondTextProperty : null);
+		});
+
+		// Assert
+		Assert.That(Enumerable.Range(0, registrationCount).Where(index => MarkupPropertyRegistry.Find(control, $"Property{index}") is null), Is.Empty);
+	}
+
+	static BindableProperty? FindTextOfTwoTextsControl(Type controlType, string propertyName) =>
+		controlType == typeof(TwoTextsControl) && propertyName is "Text" ? TwoTextsControl.FirstTextProperty : null;
 
 	class DerivedAvatarView : AvatarView;
 
 	class DerivedLabel : Label;
 
-	class ReplaceableTextControl : View, IText
+	class TwoTextsControl : View, IText
 	{
-		public static readonly BindableProperty FirstTextProperty = BindableProperty.Create("FirstText", typeof(string), typeof(ReplaceableTextControl));
-		public static readonly BindableProperty SecondTextProperty = BindableProperty.Create("SecondText", typeof(string), typeof(ReplaceableTextControl));
-		public static readonly BindableProperty FirstTextColorProperty = BindableProperty.Create("FirstTextColor", typeof(Color), typeof(ReplaceableTextControl));
+		public static readonly BindableProperty FirstTextProperty = BindableProperty.Create("FirstText", typeof(string), typeof(TwoTextsControl));
+		public static readonly BindableProperty SecondTextProperty = BindableProperty.Create("SecondText", typeof(string), typeof(TwoTextsControl));
 
 		string IText.Text => "";
 
@@ -312,5 +358,34 @@ class SearchImage : View, IPlaceholder, Microsoft.Maui.IImage
 
 	void IImageSourcePart.UpdateIsLoading(bool isLoading)
 	{
+	}
+}
+
+static class AccentedControlState
+{
+	public static bool IsAppRunning { get; set; }
+
+	public static bool IsInitialized { get; set; }
+}
+
+// Its static fields read the running app, so anything that touches them while the app launches crashes it
+[GenerateMarkupExtensions]
+class AccentedControl : View, IPadding
+{
+	public static readonly BindableProperty PaddingProperty = CreatePaddingProperty();
+
+	public Thickness Padding
+	{
+		get => (Thickness)GetValue(PaddingProperty);
+		set => SetValue(PaddingProperty, value);
+	}
+
+	static BindableProperty CreatePaddingProperty()
+	{
+		AccentedControlState.IsInitialized = true;
+
+		return AccentedControlState.IsAppRunning
+			? BindableProperty.Create(nameof(Padding), typeof(Thickness), typeof(AccentedControl), Thickness.Zero)
+			: throw new InvalidOperationException("The app isn't running yet.");
 	}
 }

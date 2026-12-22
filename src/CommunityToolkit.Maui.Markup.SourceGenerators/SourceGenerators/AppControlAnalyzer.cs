@@ -248,32 +248,34 @@ sealed partial class AppControlAnalyzer
 	}
 
 	// The full name, so that two controls with the same simple name don't share a class
-	static string GetClassName(INamedTypeSymbol type)
+	static string GetClassName(INamedTypeSymbol type) => GetIdentifier(type) + "_MarkupExtensions";
+
+	static string GetIdentifier(INamedTypeSymbol type)
 	{
 		var fullName = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat.WithGlobalNamespaceStyle(SymbolDisplayGlobalNamespaceStyle.Omitted));
-		var className = new StringBuilder();
+		var identifier = new StringBuilder();
 
 		foreach (var character in fullName)
 		{
 			if (character is '.' or '+')
 			{
-				className.Append('_');
+				identifier.Append('_');
 			}
 			else if (character is '_')
 			{
-				className.Append("__");
+				identifier.Append("__");
 			}
 			else if (SyntaxFacts.IsIdentifierPartCharacter(character))
 			{
-				className.Append(character);
+				identifier.Append(character);
 			}
 			else
 			{
-				className.Append("_x").Append(((int)character).ToString("X4", CultureInfo.InvariantCulture)).Append('_');
+				identifier.Append("_x").Append(((int)character).ToString("X4", CultureInfo.InvariantCulture)).Append('_');
 			}
 		}
 
-		return className.Append("_MarkupExtensions").ToString();
+		return identifier.ToString();
 	}
 
 	// A UI library that opts in the same type and grants InternalsVisibleTo already provides the class

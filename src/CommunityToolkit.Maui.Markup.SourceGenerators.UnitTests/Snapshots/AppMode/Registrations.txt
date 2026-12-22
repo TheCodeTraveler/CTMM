@@ -8,18 +8,28 @@ namespace CommunityToolkit.Maui.Markup;
 internal static class MarkupPropertyRegistrations
 {
 	[global::System.Runtime.CompilerServices.ModuleInitializer]
-	internal static void Register()
+	internal static void Register() =>
+		global::CommunityToolkit.Maui.Markup.MarkupPropertyRegistry.Register(new global::System.Func<global::System.Type, string, global::Microsoft.Maui.Controls.BindableProperty?>(FindProperty));
+
+	static global::Microsoft.Maui.Controls.BindableProperty? FindProperty(global::System.Type controlType, string propertyName) => controlType.FullName switch
 	{
-		global::CommunityToolkit.Maui.Markup.MarkupPropertyRegistry.Register(typeof(global::Demo.Card), "Aspect", global::Demo.Card.AspectProperty);
-		global::CommunityToolkit.Maui.Markup.MarkupPropertyRegistry.Register(typeof(global::Demo.Card), "FontAttributes", global::Demo.Card.FontAttributesProperty);
-		global::CommunityToolkit.Maui.Markup.MarkupPropertyRegistry.Register(typeof(global::Demo.Card), "FontFamily", global::Demo.Card.FontFamilyProperty);
-		global::CommunityToolkit.Maui.Markup.MarkupPropertyRegistry.Register(typeof(global::Demo.Card), "FontSize", global::Demo.Card.FontSizeProperty);
-		global::CommunityToolkit.Maui.Markup.MarkupPropertyRegistry.Register(typeof(global::Demo.Card), "IsOpaque", global::Demo.Card.IsOpaqueProperty);
-		global::CommunityToolkit.Maui.Markup.MarkupPropertyRegistry.Register(typeof(global::Demo.Card), "Padding", global::Demo.Card.PaddingProperty);
-		global::CommunityToolkit.Maui.Markup.MarkupPropertyRegistry.Register(typeof(global::Demo.Card), "Placeholder", global::Demo.Card.PlaceholderProperty);
-		global::CommunityToolkit.Maui.Markup.MarkupPropertyRegistry.Register(typeof(global::Demo.Card), "PlaceholderColor", global::Demo.Card.PlaceholderColorProperty);
-		global::CommunityToolkit.Maui.Markup.MarkupPropertyRegistry.Register(typeof(global::Demo.Card), "Source", global::Demo.Card.SourceProperty);
-		global::CommunityToolkit.Maui.Markup.MarkupPropertyRegistry.Register(typeof(global::Demo.Card), "Text", global::Demo.Card.TextProperty);
-		global::CommunityToolkit.Maui.Markup.MarkupPropertyRegistry.Register(typeof(global::Demo.Card), "TextColor", global::Demo.Card.TextColorProperty);
-	}
+		"Demo.Card" => FindPropertyOf_Demo_Card(controlType, propertyName),
+		_ => FindPropertyOf_Demo_Card(controlType, propertyName)
+	};
+
+	static global::Microsoft.Maui.Controls.BindableProperty? FindPropertyOf_Demo_Card(global::System.Type controlType, string propertyName) => controlType != typeof(global::Demo.Card) ? null : propertyName switch
+	{
+		"Aspect" => global::Demo.Card.AspectProperty,
+		"FontAttributes" => global::Demo.Card.FontAttributesProperty,
+		"FontFamily" => global::Demo.Card.FontFamilyProperty,
+		"FontSize" => global::Demo.Card.FontSizeProperty,
+		"IsOpaque" => global::Demo.Card.IsOpaqueProperty,
+		"Padding" => global::Demo.Card.PaddingProperty,
+		"Placeholder" => global::Demo.Card.PlaceholderProperty,
+		"PlaceholderColor" => global::Demo.Card.PlaceholderColorProperty,
+		"Source" => global::Demo.Card.SourceProperty,
+		"Text" => global::Demo.Card.TextProperty,
+		"TextColor" => global::Demo.Card.TextColorProperty,
+		_ => null
+	};
 }

@@ -1,3 +1,6 @@
+using System.Reflection;
+using System.Runtime.Loader;
+using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
@@ -37,6 +40,89 @@ class RegistrationTests
 
 		// Assert
 		Snapshot.AssertMatches(Path.Combine("AppMode", "Registrations.txt"), registrations);
+	}
+
+	// A type test loads the type, so the first setter would load every control of the list
+	[Test]
+	public void ControlsOfAnotherAssembly_AreFoundByNameAndGenericOnesByType()
+	{
+		// Arrange
+		var library = AppModeHost.CompileLibrary("UiLibrary", otherLibrary);
+
+		// Act
+		var registrations = AppModeHost.GetMarkupFiles(GeneratorTestHost.Run(AppModeHost.Compile(otherLibraryApp, [library])).Result).Single(static file => file.HintName is fileName).SourceText.ToString();
+
+		// Assert
+		Snapshot.AssertMatches(Path.Combine("AppMode", "RegistrationsOfAnotherAssembly.txt"), registrations);
+	}
+
+	// Type.FullName has no @, so a name with one would never match
+	[Test]
+	public void ControlInAKeywordNamespace_IsFoundByItsReflectionName()
+	{
+		// Arrange
+		var library = AppModeHost.CompileLibrary("UiLibrary", AppModeHost.Usings + $"namespace UiLibrary.@event;\npublic class @object : View\n{{\n{BindableMember("string", "Text", "@object")}}}\n");
+
+		// Act
+		var registrations = AppModeHost.GetMarkupFiles(GeneratorTestHost.Run(AppModeHost.Compile(AppModeHost.App("", "[assembly: GenerateMarkupExtensions(typeof(UiLibrary.@event.@object))]"), [library])).Result).Single(static file => file.HintName is fileName).SourceText.ToString();
+
+		// Assert
+		Assert.That(registrations, Does.Contain("\"UiLibrary.event.object\" => "));
+	}
+
+	[Test]
+	public void FindProperty_FindsEveryRegisteredProperty()
+	{
+		// Arrange
+		using var libraryImage = new MemoryStream();
+		using var appImage = new MemoryStream();
+		var library = GeneratorTestHost.Run(AppModeHost.Compile(otherLibrary, assemblyName: "UiLibrary")).Output;
+		library.Emit(libraryImage);
+		GeneratorTestHost.Run(AppModeHost.Compile(otherLibraryApp, [MetadataReference.CreateFromImage(libraryImage.ToArray())])).Output.Emit(appImage);
+
+		var context = new AssemblyLoadContext(nameof(FindProperty_FindsEveryRegisteredProperty), isCollectible: true);
+		var libraryAssembly = context.LoadFromStream(new MemoryStream(libraryImage.ToArray()));
+		var appAssembly = context.LoadFromStream(new MemoryStream(appImage.ToArray()));
+		var findProperty = appAssembly.GetType("CommunityToolkit.Maui.Markup.MarkupPropertyRegistrations")!.GetMethod("FindProperty", BindingFlags.NonPublic | BindingFlags.Static)!;
+		Type[] controlTypes =
+		[
+			libraryAssembly.GetType("UiLibrary.Gauge")!,
+			libraryAssembly.GetType("UiLibrary.Panel+Header")!,
+			libraryAssembly.GetType("UiLibrary.ListBase`1")!.MakeGenericType(typeof(string)),
+			appAssembly.GetType("Demo.Card")!
+		];
+
+		// Act
+		var foundProperties = controlTypes.Select(controlType => findProperty.Invoke(null, [controlType, "Text"])).ToList();
+		var unknownProperties = controlTypes.Select(controlType => findProperty.Invoke(null, [controlType, "TextColor"])).Append(findProperty.Invoke(null, [typeof(Microsoft.Maui.Controls.View), "Text"])).ToList();
+
+		// Assert
+		using (Assert.EnterMultipleScope())
+		{
+			Assert.That(foundProperties, Is.EqualTo(controlTypes.Select(static controlType => controlType.GetField("TextProperty")!.GetValue(null))));
+			Assert.That(foundProperties, Has.None.Null);
+			Assert.That(unknownProperties, Has.All.Null);
+		}
+	}
+
+	// Whatever the initializer does, every launch of the app pays for
+	[Test]
+	public void ModuleInitializer_IsTheSameForOneControlAndForMany()
+	{
+		// Arrange
+		var card = $"[GenerateMarkupExtensions]\npublic class Card : View\n{{\n{BindableMember("string", "Text", "Card")}}}\n";
+		var badge = $"[GenerateMarkupExtensions]\npublic class Badge : View\n{{\n{BindableMember("string", "Text", "Badge")}{BindableMember("Color", "TextColor", "Badge")}}}\n";
+
+		// Act
+		var initializerForOneControl = GetModuleInitializer(GetRegistrations(AppModeHost.App(card)));
+		var initializerForTwoControls = GetModuleInitializer(GetRegistrations(AppModeHost.App(card + badge)));
+
+		// Assert
+		using (Assert.EnterMultipleScope())
+		{
+			Assert.That(initializerForTwoControls, Is.EqualTo(initializerForOneControl));
+			Assert.That(initializerForOneControl, Does.Not.Contain("Demo"));
+		}
 	}
 
 	// Markup's setters already set the MAUI property, which this one hides
@@ -241,6 +327,44 @@ class RegistrationTests
 		}
 	}
 
+	static readonly string otherLibrary = AppModeHost.Usings +
+		$$"""
+		namespace UiLibrary;
+
+		public class Gauge : View
+		{
+		{{BindableMember("string", "Text", "Gauge")}}
+		}
+
+		public class Panel
+		{
+			public class Header : View
+			{
+			{{BindableMember("string", "Text", "Header")}}
+			}
+		}
+
+		public class ListBase<T> : View
+		{
+		{{BindableMember("string", "Text", "ListBase<T>")}}
+		}
+		""";
+
+	static readonly string otherLibraryApp = AppModeHost.App(
+		$$"""
+		[GenerateMarkupExtensions]
+		public class Names : UiLibrary.ListBase<string> { }
+
+		[GenerateMarkupExtensions]
+		public class Card : View
+		{
+		{{BindableMember("string", "Text", "Card")}}
+		}
+		""",
+		"[assembly: GenerateMarkupExtensions(typeof(UiLibrary.Gauge))]\n[assembly: GenerateMarkupExtensions(typeof(UiLibrary.Panel.Header))]");
+
+	static string GetModuleInitializer(string registrations) => registrations[registrations.IndexOf("[global::System.Runtime.CompilerServices.ModuleInitializer]", StringComparison.Ordinal)..registrations.IndexOf("static global::Microsoft.Maui.Controls.BindableProperty? FindProperty(", StringComparison.Ordinal)];
+
 	static string BindableMember(string type, string name, string owner, string modifier = "")
 	{
 		var ownerName = owner.Replace("<T>", "", StringComparison.Ordinal);
@@ -262,9 +386,7 @@ class RegistrationTests
 
 	static string GetRegistrations(string source) => GetFiles(source).Single(static file => file.HintName is fileName).SourceText.ToString();
 
-	static IEnumerable<string> GetRegisteredTypes(string registrations) => registrations.Split('\n')
-		.Where(static line => line.Contains(".Register(typeof(", StringComparison.Ordinal))
-		.Select(static line => line.Split("typeof(", 2, StringSplitOptions.None)[1].Split("), \"", 2, StringSplitOptions.None)[0]);
+	static IEnumerable<string> GetRegisteredTypes(string registrations) => Regex.Matches(registrations, @"controlType != typeof\((.+)\) \?").Select(static match => match.Groups[1].Value);
 
 	// Stands for CommunityToolkit.Maui's generator, which adds the field and the body of a [BindableProperty] property
 	sealed class BindableFieldGenerator : IIncrementalGenerator

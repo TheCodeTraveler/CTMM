@@ -19,7 +19,8 @@ sealed record ControlContribution(string DeclaringTypeName, string CrefTypeName,
 // IsBlocked: on this control, a method with this name would be ambiguous or would set another property
 sealed record MarkupMemberModel(MarkupSetterModel Setter, bool IsBlocked);
 
-sealed record MarkupRegistrationModel(string DeclaringTypeName, string PropertyName);
+// ReflectionName is null when it isn't known at build time
+sealed record MarkupRegistrationModel(string DeclaringTypeName, string Identifier, string? ReflectionName, bool CanBeRenamed, string PropertyName);
 
 // A diagnostic before it has a location
 sealed record MarkupDiagnosticModel(string DescriptorId, EquatableArray<string> MessageArguments);

@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.ComponentModel;
 
 namespace CommunityToolkit.Maui.Markup;
@@ -7,35 +6,48 @@ namespace CommunityToolkit.Maui.Markup;
 [EditorBrowsable(EditorBrowsableState.Never)]
 public static class MarkupPropertyRegistry
 {
-	static readonly ConcurrentDictionary<(Type ControlType, string PropertyName), BindableProperty> properties = new();
+	static PropertyLookup? latestLookup;
 
-	/// <summary>Tells Markup's setters that <paramref name="property"/> is the <paramref name="propertyName"/> property of <paramref name="controlType"/> and its subclasses.</summary>
-	/// <param name="controlType">The control that declares the property.</param>
-	/// <param name="propertyName">The name of the property.</param>
-	/// <param name="property">The bindable property.</param>
-	/// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
-	/// <exception cref="ArgumentException"><paramref name="propertyName"/> is empty.</exception>
-	public static void Register(Type controlType, string propertyName, BindableProperty property)
+	/// <summary>Adds the function that finds the bindable properties of the controls that an assembly opts in with <see cref="GenerateMarkupExtensionsAttribute"/>.</summary>
+	/// <param name="findProperty">
+	/// Returns the bindable property that a type itself declares under a name, or <see langword="null"/> for every type and name that it doesn't know.
+	/// Markup calls it on the thread of the setter that needs the property: first with the type of the control, then with each of its base types.
+	/// </param>
+	/// <exception cref="ArgumentNullException"><paramref name="findProperty"/> is <see langword="null"/>.</exception>
+	// Runs while the app launches, so it only keeps the function
+	public static void Register(Func<Type, string, BindableProperty?> findProperty)
 	{
-		ArgumentNullException.ThrowIfNull(controlType);
-		ArgumentException.ThrowIfNullOrEmpty(propertyName);
-		ArgumentNullException.ThrowIfNull(property);
+		ArgumentNullException.ThrowIfNull(findProperty);
 
-		// Two assemblies of one app may register the same control, so the last one wins
-		properties[(controlType, propertyName)] = property;
+		var lookup = new PropertyLookup(findProperty);
+		do
+		{
+			lookup.Next = latestLookup;
+		}
+		while (Interlocked.CompareExchange(ref latestLookup, lookup, lookup.Next) != lookup.Next);
 	}
 
 	internal static BindableProperty? Find(BindableObject bindable, string propertyName)
 	{
-		// Only controls outside MAUI register, so the walk ends at the first MAUI type
-		for (var type = bindable.GetType(); type is not null && type.Assembly != typeof(BindableObject).Assembly; type = type.BaseType)
+		// Every assembly is asked about a type before its base type, because a control's own property wins over one that it hides
+		for (var type = bindable.GetType(); type is not null; type = type.BaseType)
 		{
-			if (properties.TryGetValue((type, propertyName), out var property))
+			for (var lookup = latestLookup; lookup is not null; lookup = lookup.Next)
 			{
-				return property;
+				if (lookup.FindProperty(type, propertyName) is BindableProperty property)
+				{
+					return property;
+				}
 			}
 		}
 
 		return null;
+	}
+
+	sealed class PropertyLookup(Func<Type, string, BindableProperty?> findProperty)
+	{
+		public Func<Type, string, BindableProperty?> FindProperty { get; } = findProperty;
+
+		public PropertyLookup? Next { get; set; }
 	}
 }

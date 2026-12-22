@@ -80,7 +80,7 @@ static CommunityToolkit.Maui.Markup.LeftToRight.PickerTextAlignmentExtensions.Te
 static CommunityToolkit.Maui.Markup.LeftToRight.PickerTextAlignmentExtensions.TextRight<TPicker>(this TPicker! picker) -> TPicker!
 static CommunityToolkit.Maui.Markup.LeftToRight.SearchBarTextAlignmentExtensions.TextLeft<TSearchBar>(this TSearchBar! searchBar) -> TSearchBar!
 static CommunityToolkit.Maui.Markup.LeftToRight.SearchBarTextAlignmentExtensions.TextRight<TSearchBar>(this TSearchBar! searchBar) -> TSearchBar!
-static CommunityToolkit.Maui.Markup.MarkupPropertyRegistry.Register(System.Type! controlType, string! propertyName, Microsoft.Maui.Controls.BindableProperty! property) -> void
+static CommunityToolkit.Maui.Markup.MarkupPropertyRegistry.Register(System.Func<System.Type!, string!, Microsoft.Maui.Controls.BindableProperty?>! findProperty) -> void
 static CommunityToolkit.Maui.Markup.PickerExtensions.TextBottom<TPicker>(this TPicker! picker) -> TPicker!
 static CommunityToolkit.Maui.Markup.PickerExtensions.TextCenter<TPicker>(this TPicker! picker) -> TPicker!
 static CommunityToolkit.Maui.Markup.PickerExtensions.TextCenterHorizontal<TPicker>(this TPicker! picker) -> TPicker!
