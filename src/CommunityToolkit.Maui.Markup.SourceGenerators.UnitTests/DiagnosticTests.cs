@@ -131,6 +131,47 @@ class DiagnosticTests
 	}
 
 	[Test]
+	public void PropertyDeclaredTwice_NamesTheMostDerivedType()
+	{
+		// Arrange
+		var source = AppModeHost.App("public class TagBase : ContentView { public int Row { get; set; } }\n[GenerateMarkupExtensions] public class Tag : TagBase { public new int Row { get; set; } }");
+
+		// Act
+		var diagnostics = Diagnose(source);
+
+		// Assert
+		Assert.That(diagnostics, Is.EqualTo(new[] { DoesNotSet("Row", "Tag", "Row", invoke) }));
+	}
+
+	// `tag.Row(1)` calls the control's method, so Markup's Row() can't mislead anyone
+	[Test]
+	public void ControlWithItsOwnMethodOfThatName_ReportsNothing()
+	{
+		// Arrange
+		var source = AppModeHost.App("public class TagBase : ContentView { public int Row { get; set; } }\n[GenerateMarkupExtensions] public class Tag : TagBase { public new void Row(int row) { } }");
+
+		// Act
+		var diagnostics = Diagnose(source);
+
+		// Assert
+		Assert.That(diagnostics, Is.Empty);
+	}
+
+	// FontAttributes is looked up by Bold(), Italic() and Font(), so the message names the first one that reaches Markup
+	[Test]
+	public void ControlWithItsOwnBoldMethod_NamesItalic()
+	{
+		// Arrange
+		var source = Control("Tag : View, ITextStyle", "Color ITextStyle.TextColor => Colors.Black; Microsoft.Maui.Font ITextStyle.Font => default; double ITextStyle.CharacterSpacing => 0; public FontAttributes FontAttributes { get; set; } public void Bold() { }");
+
+		// Act
+		var diagnostics = Diagnose(source);
+
+		// Assert
+		Assert.That(diagnostics, Is.EqualTo(new[] { DoesNotSet("Italic", "Tag", "FontAttributes", invoke) }));
+	}
+
+	[Test]
 	public void RegisteredProperty_ReportsNothing()
 	{
 		// Arrange
@@ -307,6 +348,20 @@ class DiagnosticTests
 		Assert.That(diagnostics, Is.Empty);
 	}
 
+	// `tag.Height(1)` calls the control's method, not Markup's
+	[Test]
+	public void HiddenMemberWithTheControlsOwnMethod_ReportsNothing()
+	{
+		// Arrange
+		var source = Control("Tag : ContentView", "public static new readonly BindableProperty HeightRequestProperty = null!; public new double HeightRequest { get; set; } public new void Height(double height) { }");
+
+		// Act
+		var diagnostics = Diagnose(source);
+
+		// Assert
+		Assert.That(diagnostics, Is.Empty);
+	}
+
 	// `.Set()` couldn't set it either
 	[TestCase("public new double HeightRequest { get; private set; }")]
 	[TestCase("[System.Obsolete] public new double HeightRequest { get; set; }")]
@@ -327,7 +382,9 @@ class DiagnosticTests
 	public void Location_IsTheAttribute()
 	{
 		// Arrange
-		var source = AppModeHost.App(rowControl, "[assembly: GenerateMarkupExtensions(typeof(Demo.Tag))]");
+		var source = AppModeHost.App(
+			rowControl + "\npublic class Quiet : ContentView { }",
+			"[assembly: GenerateMarkupExtensions(typeof(Demo.Quiet))]\n[assembly: GenerateMarkupExtensions(typeof(Demo.Tag))]");
 
 		// Act
 		var location = AppModeHost.Diagnose(AppModeHost.Compile(source)).Single().Location;
@@ -409,12 +466,17 @@ class DiagnosticTests
 				public new Microsoft.Maui.Graphics.Color? BackgroundColor { get; set; }
 
 				public new double WidthRequest { get; set; }
+
+				public static new readonly BindableProperty IsVisibleProperty = null!;
+
+				public new bool IsVisible { get; set; }
 			}
 			""",
 			"""
 			[assembly: GenerateMarkupExtensions(typeof(Tile))]
 			[assembly: MarkupSetter(typeof(VisualElement), nameof(VisualElement.HeightRequest), MethodName = "Height")]
 			[assembly: MarkupSetter(typeof(VisualElement), nameof(VisualElement.WidthRequest), MethodName = "Width")]
+			[assembly: MarkupSetter(typeof(VisualElement), nameof(VisualElement.IsVisible))]
 			""") +
 			"""
 
@@ -437,7 +499,8 @@ class DiagnosticTests
 			Assert.That(result.Diagnostics.Select(Describe), Is.EqualTo(new[]
 			{
 				HiddenMember("Tile", "HeightRequest", "VisualElement", "Height"),
-				HiddenMember("Tile", "BackgroundColor", "VisualElement", "BackgroundColor")
+				HiddenMember("Tile", "BackgroundColor", "VisualElement", "BackgroundColor"),
+				HiddenMember("Tile", "IsVisible", "VisualElement", "IsVisible")
 			}));
 		}
 	}

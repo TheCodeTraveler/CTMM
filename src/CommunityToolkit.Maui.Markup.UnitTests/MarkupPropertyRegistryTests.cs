@@ -48,6 +48,23 @@ class MarkupPropertyRegistryTests : BaseMarkupTestFixture
 		}
 	}
 
+	// Markup has no text color for MAUI's own MenuItem, but a subclass can declare one
+	[Test]
+	public void ToolbarItemWithItsOwnTextColor_TextColorAndText_SetIt()
+	{
+		// Act
+		var coloredItem = new ColoredToolbarItem().TextColor(Colors.Red);
+		var textAndColorItem = new ColoredToolbarItem().Text("AB", Colors.Blue);
+
+		// Assert
+		using (Assert.EnterMultipleScope())
+		{
+			Assert.That(coloredItem.TextColor, Is.EqualTo(Colors.Red));
+			Assert.That(textAndColorItem.Text, Is.EqualTo("AB"));
+			Assert.That(textAndColorItem.TextColor, Is.EqualTo(Colors.Blue));
+		}
+	}
+
 	[Test]
 	public void ControlWithItsOwnPadding_PaddingAndPaddings_SetIt()
 	{
@@ -212,6 +229,18 @@ class UnregisteredLabel : View, ILabel
 	double ILabel.LineHeight => 1;
 
 	Thickness IPadding.Padding => default;
+}
+
+[GenerateMarkupExtensions]
+class ColoredToolbarItem : ToolbarItem
+{
+	public static readonly BindableProperty TextColorProperty = BindableProperty.Create(nameof(TextColor), typeof(Color), typeof(ColoredToolbarItem), Colors.Black);
+
+	public Color TextColor
+	{
+		get => (Color)GetValue(TextColorProperty);
+		set => SetValue(TextColorProperty, value);
+	}
 }
 
 [GenerateMarkupExtensions]

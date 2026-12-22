@@ -160,11 +160,6 @@ public static class ElementExtensions
 	/// <returns>Element with updated text color</returns>
 	public static TBindable TextColor<TBindable>(this TBindable bindable, Color? textColor) where TBindable : BindableObject, ITextStyle
 	{
-		if (bindable is MenuItem)
-		{
-			throw new NotSupportedException($"{typeof(MenuItem)} is not supported");
-		}
-
 		bindable.SetValue(BindablePropertyHelpers.GetTextColorProperty(bindable), textColor);
 
 		return bindable;
