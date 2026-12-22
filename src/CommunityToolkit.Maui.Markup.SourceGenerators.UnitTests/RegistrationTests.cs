@@ -269,7 +269,8 @@ class RegistrationTests
 	// Stands for CommunityToolkit.Maui's generator, which adds the field and the body of a [BindableProperty] property
 	sealed class BindableFieldGenerator : IIncrementalGenerator
 	{
-		public void Initialize(IncrementalGeneratorInitializationContext context) => context.RegisterPostInitializationOutput(static output => output.AddSource("Card.Bindable.g.cs", SourceText.From(
+		// Not as post-initialization output, which other generators can see
+		public void Initialize(IncrementalGeneratorInitializationContext context) => context.RegisterSourceOutput(context.CompilationProvider, static (output, _) => output.AddSource("Card.Bindable.g.cs", SourceText.From(
 			"""
 			namespace Demo;
 

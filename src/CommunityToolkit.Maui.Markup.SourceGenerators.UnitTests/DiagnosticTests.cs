@@ -307,6 +307,21 @@ class DiagnosticTests
 		Assert.That(diagnostics, Is.Empty);
 	}
 
+	// `.Set()` couldn't set it either
+	[TestCase("public new double HeightRequest { get; private set; }")]
+	[TestCase("[System.Obsolete] public new double HeightRequest { get; set; }")]
+	public void HiddenPropertyWithoutASetter_ReportsNothing(string property)
+	{
+		// Arrange
+		var source = Control("Tag : ContentView", "public static new readonly BindableProperty HeightRequestProperty = null!; " + property);
+
+		// Act
+		var diagnostics = Diagnose(source);
+
+		// Assert
+		Assert.That(diagnostics, Is.Empty);
+	}
+
 	// A developer can't change a control from another library, only the line that opts it in
 	[Test]
 	public void Location_IsTheAttribute()
@@ -399,6 +414,7 @@ class DiagnosticTests
 			"""
 			[assembly: GenerateMarkupExtensions(typeof(Tile))]
 			[assembly: MarkupSetter(typeof(VisualElement), nameof(VisualElement.HeightRequest), MethodName = "Height")]
+			[assembly: MarkupSetter(typeof(VisualElement), nameof(VisualElement.WidthRequest), MethodName = "Width")]
 			""") +
 			"""
 
