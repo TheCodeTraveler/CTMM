@@ -83,4 +83,7 @@
     <TrimmerRootAssembly Include="CommunityToolkit.Maui" RootMode="All"/>
   </ItemGroup>
 
+  <!-- A project reference doesn't bring what the NuGet package gives an app -->
+  <Import Project="..\..\src\CommunityToolkit.Maui.Markup\buildTransitive\CommunityToolkit.Maui.Markup.targets" />
+
 </Project>

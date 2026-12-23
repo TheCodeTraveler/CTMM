@@ -147,6 +147,50 @@ public class TypedBindingContextTypeCodeFixTests
 	}
 
 	[Test]
+	public async Task CodeFix_TwoLevelBasePageInAnotherFile_ChangesGetterToTheViewModelType()
+	{
+		// Arrange
+		const string basePages =
+			"""
+			abstract class BasePage<T>(T viewModel) : BasePage(viewModel)
+				where T : class;
+
+			abstract class BasePage : ContentPage
+			{
+				protected BasePage(object? viewModel = null)
+				{
+					BindingContext = viewModel;
+				}
+			}
+			""";
+
+		const string code =
+			"""
+			class HomePage : BasePage<PersonViewModel>
+			{
+				public HomePage(PersonViewModel viewModel) : base({|#1:viewModel|})
+				{
+					Content = new VerticalStackLayout { new Label().Bind(Label.TextProperty, static ({|#0:CompanyViewModel|} vm) => vm.Name) };
+				}
+			}
+			""";
+
+		const string fixedCode =
+			"""
+			class HomePage : BasePage<PersonViewModel>
+			{
+				public HomePage(PersonViewModel viewModel) : base(viewModel)
+				{
+					Content = new VerticalStackLayout { new Label().Bind(Label.TextProperty, static (PersonViewModel vm) => vm.Name) };
+				}
+			}
+			""";
+
+		// Act & Assert
+		await VerifyCodeFixAsync(CreateSource(code), CreateOtherSource(basePages), CreateExpectedDiagnostic("CompanyViewModel", "PersonViewModel", "set by the BasePage constructor"), CreateSource(fixedCode));
+	}
+
+	[Test]
 	public async Task CodeFix_TypeFromAnotherNamespace_AddsItsUsingDirective()
 	{
 		// Arrange
@@ -229,8 +273,8 @@ public class TypedBindingContextTypeCodeFixTests
 
 		DiagnosticResult[] expected =
 		[
-			Diagnostic().WithLocation(0).WithLocation(2).WithArguments("Bind getter", "CompanyViewModel", "PersonViewModel", "set in the PersonPage constructor", "source"),
-			Diagnostic().WithLocation(1).WithLocation(2).WithArguments("BindCommand getter", "CompanyViewModel", "PersonViewModel", "set in the PersonPage constructor", "source")
+			Diagnostic().WithLocation(0).WithLocation(2).WithArguments("Bind getter", "CompanyViewModel", "PersonViewModel", "set in the PersonPage constructor", "source", AdviseAncestorBindingContext("CompanyViewModel")),
+			Diagnostic().WithLocation(1).WithLocation(2).WithArguments("BindCommand getter", "CompanyViewModel", "PersonViewModel", "set in the PersonPage constructor", "source", AdviseAncestorBindingContext("CompanyViewModel"))
 		];
 
 		// Act & Assert
@@ -251,7 +295,7 @@ public class TypedBindingContextTypeCodeFixTests
 		var fixedCode = CreateSource(CreatePageSource("viewModel", fixedBindings));
 
 		var expected = Enumerable.Range(0, bindingCount)
-			.Select(static index => Diagnostic().WithLocation(index).WithLocation(bindingContextMarker).WithArguments("Bind getter", "CompanyViewModel", "PersonViewModel", "set in the PersonPage constructor", "source"))
+			.Select(static index => Diagnostic().WithLocation(index).WithLocation(bindingContextMarker).WithArguments("Bind getter", "CompanyViewModel", "PersonViewModel", "set in the PersonPage constructor", "source", AdviseAncestorBindingContext("CompanyViewModel")))
 			.ToArray();
 
 		// Act & Assert

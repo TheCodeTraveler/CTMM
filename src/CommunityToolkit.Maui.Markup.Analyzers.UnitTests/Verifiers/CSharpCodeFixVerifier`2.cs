@@ -1,5 +1,6 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CodeFixes;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Testing;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Testing;
@@ -50,6 +51,65 @@ public static partial class CSharpCodeFixVerifier<TAnalyzer, TCodeFix>
 		await test.RunAsync(TestContext.CurrentContext.CancellationToken);
 	}
 
+	/// <summary>Verifies the analyzer on a project that references a compiled assembly, as an app references a package.</summary>
+	public static async Task VerifyAnalyzerWithReferencedAssemblyAsync(string source, string referencedAssemblySource, params IReadOnlyList<DiagnosticResult> expected)
+	{
+		var test = new Test
+		{
+			TestCode = source
+		};
+
+		test.ExpectedDiagnostics.AddRange(expected);
+		await VerifyWithReferencedAssemblyAsync(test, referencedAssemblySource);
+	}
+
+	/// <summary>Verifies the analyzer on a project that has two source files and references a compiled assembly.</summary>
+	public static async Task VerifyAnalyzerWithSecondFileAndReferencedAssemblyAsync(string source, string secondFileSource, string referencedAssemblySource)
+	{
+		var test = new Test
+		{
+			TestCode = source
+		};
+
+		test.TestState.Sources.Add(secondFileSource);
+		await VerifyWithReferencedAssemblyAsync(test, referencedAssemblySource);
+	}
+
+	static async Task VerifyWithReferencedAssemblyAsync(Test test, string referencedAssemblySource)
+	{
+		var cancellationToken = TestContext.CurrentContext.CancellationToken;
+
+		var referenceAssemblies = await test.ReferenceAssemblies.ResolveAsync(LanguageNames.CSharp, cancellationToken);
+		var package = CSharpCompilation.Create(
+			"Package",
+			[CSharpSyntaxTree.ParseText(referencedAssemblySource, cancellationToken: cancellationToken)],
+			[.. referenceAssemblies, .. test.TestState.AdditionalReferences],
+			new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+
+		using var packageStream = new MemoryStream();
+		var emitResult = package.Emit(packageStream, cancellationToken: cancellationToken);
+		Assert.That(emitResult.Success, Is.True, string.Join(Environment.NewLine, emitResult.Diagnostics));
+
+		test.TestState.AdditionalReferences.Add(MetadataReference.CreateFromImage(packageStream.ToArray()));
+		await test.RunAsync(cancellationToken);
+	}
+
+	/// <summary>Verifies the analyzer on a project that references another one of its solution, as the editor shows it: by its source, not as an assembly.</summary>
+	public static async Task VerifyAnalyzerWithReferencedProjectAsync(string source, string referencedSource, params IReadOnlyList<DiagnosticResult> expected)
+	{
+		var test = new Test
+		{
+			TestCode = source
+		};
+
+		var referencedProject = test.TestState.AdditionalProjects["SharedPages"];
+		referencedProject.Sources.Add(referencedSource);
+		referencedProject.AdditionalReferences.AddRange(test.TestState.AdditionalReferences);
+		test.TestState.AdditionalProjectReferences.Add("SharedPages");
+		test.ExpectedDiagnostics.AddRange(expected);
+		await test.RunAsync(TestContext.CurrentContext.CancellationToken);
+	}
+
 	/// <summary>Verifies the analyzer on the source and on what the source generator adds to it.</summary>
 	public static async Task VerifyAnalyzerWithGeneratorAsync(string source, Type sourceGenerator, params IReadOnlyList<DiagnosticResult> expected)
 	{
@@ -92,6 +152,20 @@ public static partial class CSharpCodeFixVerifier<TAnalyzer, TCodeFix>
 		await test.RunAsync(TestContext.CurrentContext.CancellationToken);
 	}
 
+	public static async Task VerifyCodeFixTitleAsync(string source, DiagnosticResult expected, string fixedSource, string codeActionEquivalenceKey, string title)
+	{
+		var test = new Test
+		{
+			TestCode = source,
+			FixedCode = fixedSource,
+			CodeActionEquivalenceKey = codeActionEquivalenceKey,
+			CodeActionVerifier = (codeAction, _) => Assert.That(codeAction.Title, Is.EqualTo(title))
+		};
+
+		test.ExpectedDiagnostics.Add(expected);
+		await test.RunAsync(TestContext.CurrentContext.CancellationToken);
+	}
+
 	public static async Task VerifyCodeFixAsync(string source, string otherSource, DiagnosticResult expected, string fixedSource)
 	{
 		var test = new Test
@@ -103,6 +177,29 @@ public static partial class CSharpCodeFixVerifier<TAnalyzer, TCodeFix>
 		test.TestState.Sources.Add(otherSource);
 		test.FixedState.Sources.Add(otherSource);
 		test.ExpectedDiagnostics.Add(expected);
+		await test.RunAsync(TestContext.CurrentContext.CancellationToken);
+	}
+
+	/// <summary>Verifies fixes for a warning the compiler itself reports, in one file or in several.</summary>
+	public static async Task VerifyCompilerWarningCodeFixAsync(string[] sources, IReadOnlyList<DiagnosticResult> expected, string[] fixedSources, IReadOnlyList<DiagnosticResult>? remaining = null)
+	{
+		var test = new Test
+		{
+			CompilerDiagnostics = CompilerDiagnostics.Warnings
+		};
+
+		foreach (var source in sources)
+		{
+			test.TestState.Sources.Add(source);
+		}
+
+		foreach (var fixedSource in fixedSources)
+		{
+			test.FixedState.Sources.Add(fixedSource);
+		}
+
+		test.ExpectedDiagnostics.AddRange(expected);
+		test.FixedState.ExpectedDiagnostics.AddRange(remaining ?? []);
 		await test.RunAsync(TestContext.CurrentContext.CancellationToken);
 	}
 

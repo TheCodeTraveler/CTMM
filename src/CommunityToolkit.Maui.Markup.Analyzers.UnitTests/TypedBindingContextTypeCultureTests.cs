@@ -41,7 +41,7 @@ public class TypedBindingContextTypeCultureTests
 			""";
 
 		var expected = Diagnostic().WithLocation(0).WithLocation(1)
-			.WithMessage("The Bind getter takes 'InvoiceViewModel', but the BindingContext here is 'IdentificationNumber' (set on this Label), which can never be 'InvoiceViewModel', so the binding throws InvalidOperationException; take 'IdentificationNumber' instead, or pass the 'InvoiceViewModel' to bind to as source");
+			.WithMessage("The Bind getter takes 'InvoiceViewModel', but the BindingContext here is 'IdentificationNumber' (set on this Label), which can never be 'InvoiceViewModel', so the binding throws InvalidOperationException; take 'IdentificationNumber' instead, or pass the 'InvoiceViewModel' to bind to as source, such as Relative.AncestorBindingContext<InvoiceViewModel>() in an item template");
 
 		// Act & Assert
 		await VerifyAnalyzerAsync(CreateSource(code) + invoiceModels, expected);
@@ -66,10 +66,71 @@ public class TypedBindingContextTypeCultureTests
 			""";
 
 		var expected = Diagnostic().WithLocation(0).WithLocation(1)
-			.WithMessage("The Bind getter takes 'InvoiceViewModel', but the BindingContext here is 'IdentificationNumber' (set in the IdentificationPage constructor), which can never be 'InvoiceViewModel', so the binding throws InvalidOperationException; take 'IdentificationNumber' instead, or pass the 'InvoiceViewModel' to bind to as source");
+			.WithMessage("The Bind getter takes 'InvoiceViewModel', but the BindingContext here is 'IdentificationNumber' (set in the IdentificationPage constructor), which can never be 'InvoiceViewModel', so the binding throws InvalidOperationException; take 'IdentificationNumber' instead, or pass the 'InvoiceViewModel' to bind to as source, such as Relative.AncestorBindingContext<InvoiceViewModel>() in an item template");
 
 		// Act & Assert
 		await VerifyAnalyzerAsync(CreateSource(code) + invoiceModels, expected);
+	}
+
+	[TestCase("tr-TR")]
+	[TestCase("az-Latn-AZ")]
+	public async Task Bind_PageSetupCallWithDottedAndDotlessI_ReportsNamesUnchanged(string cultureName)
+	{
+		// Arrange
+		using var culture = new CultureScope(cultureName);
+		const string code =
+			"""
+			class IdentificationPage : ContentPage
+			{
+				public IdentificationPage(IdentificationNumber identification)
+				{
+					BindingContext = {|#1:identification|};
+					Shell.SetNavBarIsVisible(this, false);
+					Content = new Label().Bind(Label.TextProperty, static ({|#0:InvoiceViewModel|} invoice) => invoice.Title);
+				}
+			}
+			""";
+
+		var expected = Diagnostic().WithLocation(0).WithLocation(1)
+			.WithMessage("The Bind getter takes 'InvoiceViewModel', but the BindingContext here is 'IdentificationNumber' (set in the IdentificationPage constructor), which can never be 'InvoiceViewModel', so the binding throws InvalidOperationException; take 'IdentificationNumber' instead, or pass the 'InvoiceViewModel' to bind to as source, such as Relative.AncestorBindingContext<InvoiceViewModel>() in an item template");
+
+		// Act & Assert
+		await VerifyAnalyzerAsync(CreateSource(code) + invoiceModels, expected);
+	}
+
+	[TestCase("tr-TR")]
+	[TestCase("az-Latn-AZ")]
+	public async Task Bind_TwoLevelBasePageWithDottedAndDotlessI_ReportsNamesUnchanged(string cultureName)
+	{
+		// Arrange
+		using var culture = new CultureScope(cultureName);
+		const string basePages =
+			"""
+			abstract class IdentificationBasePage<TIdentification>(TIdentification identification) : IdentificationBasePage(identification)
+				where TIdentification : class;
+
+			abstract class IdentificationBasePage : ContentPage
+			{
+				protected IdentificationBasePage(object? identification) => BindingContext = identification;
+			}
+			""";
+
+		const string code =
+			"""
+			class IdentificationPage : IdentificationBasePage<IdentificationNumber>
+			{
+				public IdentificationPage(IdentificationNumber identification) : base({|#1:identification|})
+				{
+					Content = new Label().Bind(Label.TextProperty, static ({|#0:InvoiceViewModel|} invoice) => invoice.Title);
+				}
+			}
+			""";
+
+		var expected = Diagnostic().WithLocation(0).WithLocation(1)
+			.WithMessage("The Bind getter takes 'InvoiceViewModel', but the BindingContext here is 'IdentificationNumber' (set by the IdentificationBasePage constructor), which can never be 'InvoiceViewModel', so the binding throws InvalidOperationException; take 'IdentificationNumber' instead, or pass the 'InvoiceViewModel' to bind to as source, such as Relative.AncestorBindingContext<InvoiceViewModel>() in an item template");
+
+		// Act & Assert
+		await VerifyAnalyzerAsync(CreateSource(code) + invoiceModels, CreateOtherSource(basePages), expected);
 	}
 
 	[TestCase("tr-TR")]
@@ -82,7 +143,7 @@ public class TypedBindingContextTypeCultureTests
 		const string page = "class IdentificationPage : ContentPage { public IdentificationPage(List<IdentificationNumber> numbers) { Content = new CollectionView { ItemTemplate = {|#2:new InvoiceItemTemplate()|}, ItemsSource = {|#1:numbers|} }; } }";
 
 		var expected = new DiagnosticResult(TypedBindingContextTypeAnalyzer.TemplateSubclassDiagnosticId, DiagnosticSeverity.Error).WithLocation(0).WithLocation(1).WithLocation(2)
-			.WithMessage("The Bind getter takes 'InvoiceViewModel', but the BindingContext here is 'IdentificationNumber' (an item of the ItemsSource of the CollectionView that uses InvoiceItemTemplate in IdentificationPage), which can never be 'InvoiceViewModel', so the binding throws InvalidOperationException; take 'IdentificationNumber' instead, or pass the 'InvoiceViewModel' to bind to as source");
+			.WithMessage("The Bind getter takes 'InvoiceViewModel', but the BindingContext here is 'IdentificationNumber' (an item of the ItemsSource of the CollectionView that uses InvoiceItemTemplate in IdentificationPage), which can never be 'InvoiceViewModel', so the binding throws InvalidOperationException; take 'IdentificationNumber' instead, or pass the 'InvoiceViewModel' to bind to as source, such as Relative.AncestorBindingContext<InvoiceViewModel>() in an item template");
 
 		// Act & Assert
 		await VerifyAnalyzerAsync(CreateSource(template) + invoiceModels, CreateOtherSource(page), expected);
@@ -205,7 +266,7 @@ public class TypedBindingContextTypeCultureTests
 		});
 	}
 
-	sealed class CultureScope : IDisposable
+	internal sealed class CultureScope : IDisposable
 	{
 		readonly CultureInfo originalCulture = CultureInfo.CurrentCulture;
 		readonly CultureInfo originalUICulture = CultureInfo.CurrentUICulture;

@@ -36,6 +36,51 @@ public class TypedBindingContextTypeSourceCodeFixTests
 	}
 
 	[Test]
+	public async Task PassSource_TwoLevelBasePageInAnotherFile_AddsSourceArgument()
+	{
+		// Arrange
+		const string basePages =
+			"""
+			abstract class BasePage<T>(T viewModel) : BasePage(viewModel)
+				where T : class;
+
+			abstract class BasePage : ContentPage
+			{
+				protected BasePage(object? viewModel = null)
+				{
+					BindingContext = viewModel;
+				}
+			}
+			""";
+
+		// Revenue is not a member of PersonViewModel, so passing the source is the only fix and therefore the one applied.
+		const string code =
+			"""
+			class HomePage : BasePage<PersonViewModel>
+			{
+				public HomePage(PersonViewModel viewModel, CompanyViewModel company) : base({|#1:viewModel|})
+				{
+					Content = new VerticalStackLayout { new Label().Bind(Label.TextProperty, static ({|#0:CompanyViewModel|} vm) => vm.Revenue, stringFormat: "{0:C}") };
+				}
+			}
+			""";
+
+		const string fixedCode =
+			"""
+			class HomePage : BasePage<PersonViewModel>
+			{
+				public HomePage(PersonViewModel viewModel, CompanyViewModel company) : base(viewModel)
+				{
+					Content = new VerticalStackLayout { new Label().Bind(Label.TextProperty, static (CompanyViewModel vm) => vm.Revenue, stringFormat: "{0:C}", source: company) };
+				}
+			}
+			""";
+
+		// Act & Assert
+		await VerifyCodeFixAsync(CreateSource(code), CreateOtherSource(basePages), CreateExpectedDiagnostic("CompanyViewModel", "PersonViewModel", "set by the BasePage constructor"), CreateSource(fixedCode));
+	}
+
+	[Test]
 	public async Task PassSource_ParameterSourceOfParameterGetter_AddsParameterSourceArgument()
 	{
 		// Arrange
@@ -126,8 +171,11 @@ public class TypedBindingContextTypeSourceCodeFixTests
 			}
 			""";
 
+		var expected = Diagnostic().WithLocation(0).WithLocation(1)
+			.WithArguments("Bind getter", "GreetingPage", "PersonViewModel", "set in the GreetingPage constructor", "source", "Relative.Ancestor<GreetingPage>()");
+
 		// Act & Assert
-		await VerifyCodeFixAsync(CreateSource(code), CreateExpectedDiagnostic("GreetingPage", "PersonViewModel", "set in the GreetingPage constructor"), CreateSource(fixedCode), "PassSource_this");
+		await VerifyCodeFixAsync(CreateSource(code), expected, CreateSource(fixedCode), "PassSource_this");
 	}
 
 	[Test]

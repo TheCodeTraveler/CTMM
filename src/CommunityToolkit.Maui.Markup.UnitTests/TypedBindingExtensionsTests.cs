@@ -1,5 +1,5 @@
-﻿using System.ComponentModel;
-using System.Diagnostics;
+﻿#pragma warning disable MCTM008, MCTM010 // These tests run the bindings that the analyzer reports, to prove what they do at run time
+using System.ComponentModel;
 using System.Globalization;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -222,17 +222,82 @@ class TypedBindingExtensionsTests : BaseMarkupTestFixture
 	}
 
 	[Test]
-	public void IdentityGetterOnTwoWayPropertyWithDefaultModeOnlyReads()
+	public void IdentityGetterBehavesLikeXamlSelfBindingForEveryModeThatWritesBack(
+		[Values(BindingMode.Default, BindingMode.TwoWay, BindingMode.OneWayToSource)] BindingMode mode,
+		[Values] bool isConverted)
 	{
 		// Arrange
-		var entry = new Entry { BindingContext = "First" }.Bind(Entry.TextProperty, static (string text) => text);
+		Func<string?, string> addPrefix = static text => $"#{text}";
+		var shownText = (mode, isConverted) switch
+		{
+			(BindingMode.OneWayToSource, _) => string.Empty,
+			(_, true) => "#First",
+			_ => "First"
+		};
+		var xamlEntry = new Entry { BindingContext = "First" };
+		var entry = new Entry { BindingContext = "First" };
+		xamlEntry.SetBinding(Entry.TextProperty, new Binding(Binding.SelfPath, mode, converter: isConverted ? new FuncConverter<string, string>(addPrefix) : null));
 
 		// Act
+		if (isConverted)
+		{
+			entry.Bind(Entry.TextProperty, static (string text) => text, mode: mode, convert: addPrefix);
+		}
+		else
+		{
+			entry.Bind(Entry.TextProperty, static (string text) => text, mode: mode);
+		}
+
+		// Assert
+		Assert.Multiple(() =>
+		{
+			Assert.That(entry.Text ?? string.Empty, Is.EqualTo(shownText));
+			Assert.That(entry.Text, Is.EqualTo(xamlEntry.Text));
+		});
+
+		// Act
+		((ITextInput)xamlEntry).Text = "Typed";
+		((ITextInput)entry).Text = "Typed";
+
+		// Assert
+		Assert.Multiple(() =>
+		{
+			Assert.That(entry.Text, Is.EqualTo("Typed"));
+			Assert.That(entry.Text, Is.EqualTo(xamlEntry.Text));
+			Assert.That(entry.BindingContext, Is.EqualTo("First"));
+			Assert.That(xamlEntry.BindingContext, Is.EqualTo("First"));
+		});
+
+		// Act
+		xamlEntry.BindingContext = "Second";
 		entry.BindingContext = "Second";
 
 		// Assert
-		Assert.That(entry.Text, Is.EqualTo("Second"));
-		BindingHelpers.AssertTypedBindingExists(entry, Entry.TextProperty, BindingMode.OneWay, "Second");
+		Assert.That(entry.Text, Is.EqualTo(xamlEntry.Text));
+	}
+
+	[TestCase(BindingMode.Default)]
+	[TestCase(BindingMode.TwoWay)]
+	public void IdentityGetterShowsTheNextItemAfterTheUserMovesTheSlider(BindingMode mode)
+	{
+		// Arrange
+		var xamlSlider = new Slider { BindingContext = 0.25 };
+		var slider = new Slider { BindingContext = 0.25 };
+		xamlSlider.SetBinding(Slider.ValueProperty, new Binding(Binding.SelfPath, mode));
+		slider.Bind(Slider.ValueProperty, static (object value) => (double)value, mode: mode);
+
+		// Act
+		((ISlider)xamlSlider).Value = 0.5;
+		((ISlider)slider).Value = 0.5;
+		xamlSlider.BindingContext = 0.75;
+		slider.BindingContext = 0.75;
+
+		// Assert
+		Assert.Multiple(() =>
+		{
+			Assert.That(xamlSlider.Value, Is.EqualTo(0.75));
+			Assert.That(slider.Value, Is.EqualTo(0.75));
+		});
 	}
 
 	[Test]
@@ -281,36 +346,21 @@ class TypedBindingExtensionsTests : BaseMarkupTestFixture
 				static (ViewModel vm) => vm,
 				static (_, _) => { }));
 			Assert.That(exception?.Message, Does.Contain("no member to write back to"));
-			Assert.Throws<InvalidOperationException>(() => button.BindCommand(
-				static (ViewModel vm) => vm.Command,
-				parameterGetter: static (ViewModel vm) => vm,
-				parameterSetter: static (_, _) => { }));
-		});
-	}
-
-	[TestCase(BindingMode.TwoWay)]
-	[TestCase(BindingMode.OneWayToSource)]
-	public void IdentityGetterWithModeThatWritesBackThrowsInvalidOperationException(BindingMode mode)
-	{
-		// Arrange
-		var button = new Button();
-
-		// Act & Assert
-		Assert.Multiple(() =>
-		{
-			Assert.Throws<InvalidOperationException>(() => button.Bind(Button.CommandParameterProperty, static (ViewModel vm) => vm, mode: mode));
-			Assert.Throws<InvalidOperationException>(() => button.Bind(Button.CommandParameterProperty, static (ViewModel vm) => (object)vm, mode: mode));
+			Assert.Throws<InvalidOperationException>(() => button.Bind(
+				Button.CommandParameterProperty,
+				static (ViewModel vm) => (object)vm,
+				static (_, _) => { }));
 			Assert.Throws<InvalidOperationException>(() => button.Bind(
 				Button.CommandParameterProperty,
 				static (ViewModel vm) => vm,
-				mode: mode,
+				static (_, _) => { },
 				converter: new FuncConverter<ViewModel, string>(static vm => vm?.ToString() ?? string.Empty),
 				converterParameter: "parameter",
 				targetNullValue: string.Empty));
 			Assert.Throws<InvalidOperationException>(() => button.BindCommand(
 				static (ViewModel vm) => vm.Command,
 				parameterGetter: static (ViewModel vm) => vm,
-				parameterBindingMode: mode));
+				parameterSetter: static (_, _) => { }));
 		});
 	}
 
@@ -718,8 +768,9 @@ class TypedBindingExtensionsTests : BaseMarkupTestFixture
 	}
 
 	[Test]
-	public void DefaultTwoWayTypedBindingWithoutSetterDoesNotWriteBack()
+	public void DefaultTwoWayTypedBindingWithoutSetterWritesBack()
 	{
+		// Arrange
 		ArgumentNullException.ThrowIfNull(viewModel);
 
 		var slider = new Slider
@@ -727,15 +778,12 @@ class TypedBindingExtensionsTests : BaseMarkupTestFixture
 			BindingContext = viewModel
 		}.Bind(Slider.ValueProperty, static (ViewModel viewModel) => viewModel.Percentage);
 
-		BindingHelpers.AssertTypedBindingExists(slider, Slider.ValueProperty, BindingMode.OneWay, viewModel);
-
+		// Act
 		slider.Value = 1;
 
-		Assert.Multiple(() =>
-		{
-			Assert.That(slider.Value, Is.EqualTo(1));
-			Assert.That(viewModel.Percentage, Is.EqualTo(ViewModel.DefaultPercentage));
-		});
+		// Assert
+		BindingHelpers.AssertTypedBindingExists(slider, Slider.ValueProperty, BindingMode.TwoWay, viewModel);
+		Assert.That(viewModel.Percentage, Is.EqualTo(1));
 	}
 
 	[Test]
@@ -788,24 +836,25 @@ class TypedBindingExtensionsTests : BaseMarkupTestFixture
 	}
 
 	[Test]
-	public void DefaultTwoWayObjectTypedBindingWithoutSetterDoesNotWriteBack()
+	public void DefaultTwoWayObjectTypedBindingWithoutSetterWritesBack()
 	{
+		// Arrange
 		ArgumentNullException.ThrowIfNull(viewModel);
 
-		var selectedItem = new object();
+		viewModel.SelectedItem = new object();
 		var updatedSelectedItem = new object();
-		viewModel.SelectedItem = selectedItem;
 
 		var collectionView = new CollectionView
 		{
 			BindingContext = viewModel
 		}.Bind(SelectableItemsView.SelectedItemProperty, static (ViewModel viewModel) => viewModel.SelectedItem);
 
-		BindingHelpers.AssertTypedBindingExists(collectionView, SelectableItemsView.SelectedItemProperty, BindingMode.OneWay, viewModel);
-
+		// Act
 		collectionView.SelectedItem = updatedSelectedItem;
 
-		Assert.That(viewModel.SelectedItem, Is.SameAs(selectedItem));
+		// Assert
+		BindingHelpers.AssertTypedBindingExists(collectionView, SelectableItemsView.SelectedItemProperty, BindingMode.TwoWay, viewModel);
+		Assert.That(viewModel.SelectedItem, Is.SameAs(updatedSelectedItem));
 	}
 
 	[Test]
@@ -3747,37 +3796,6 @@ class TypedBindingExtensionsTests : BaseMarkupTestFixture
 		{
 			ConvertBackCount++;
 			return convertBackValue;
-		}
-	}
-
-	sealed class TraceWarningRecorder : TraceListener
-	{
-		readonly List<string> messages = [];
-
-		public TraceWarningRecorder() => Trace.Listeners.Add(this);
-
-		public IReadOnlyList<string> Messages => messages;
-
-		public override void TraceEvent(TraceEventCache? eventCache, string source, TraceEventType eventType, int id, string? message)
-		{
-			if (eventType is TraceEventType.Warning)
-			{
-				messages.Add(message ?? string.Empty);
-			}
-		}
-
-		public override void Write(string? message)
-		{
-		}
-
-		public override void WriteLine(string? message)
-		{
-		}
-
-		protected override void Dispose(bool disposing)
-		{
-			Trace.Listeners.Remove(this);
-			base.Dispose(disposing);
 		}
 	}
 

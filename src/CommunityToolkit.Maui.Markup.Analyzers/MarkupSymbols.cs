@@ -30,6 +30,10 @@ sealed class MarkupSymbols
 		BindingContextProperty = bindableObject.GetMembers("BindingContextProperty").OfType<IFieldSymbol>().FirstOrDefault();
 		BindingContext = bindableObject.GetMembers("BindingContext").OfType<IPropertySymbol>().FirstOrDefault();
 
+		Element = GetType($"{controlsNamespace}.Element");
+		ViewInterface = GetType("Microsoft.Maui.IView");
+		Behavior = GetType($"{controlsNamespace}.Behavior");
+		Setter = GetType($"{controlsNamespace}.Setter");
 		ContentPage = GetType($"{controlsNamespace}.ContentPage");
 		ContentView = GetType($"{controlsNamespace}.ContentView");
 		ScrollView = GetType($"{controlsNamespace}.ScrollView");
@@ -41,6 +45,13 @@ sealed class MarkupSymbols
 		BindableLayout = GetType($"{controlsNamespace}.BindableLayout");
 		DataTemplate = GetType($"{controlsNamespace}.DataTemplate");
 		FormattedString = GetType($"{controlsNamespace}.FormattedString");
+
+		Grid = GetType($"{controlsNamespace}.Grid");
+		RowDefinition = GetType($"{controlsNamespace}.RowDefinition");
+		ColumnDefinition = GetType($"{controlsNamespace}.ColumnDefinition");
+		GridLength = GetType("Microsoft.Maui.GridLength");
+		GridRowsColumns = GetType($"{markupNamespace}.GridRowsColumns");
+		GridLengths = GridLength is null ? null : GetType("System.ReadOnlySpan`1")?.Construct(GridLength);
 
 		MarkupStyle = GetType($"{markupNamespace}.Style`1");
 		CanCallParamsSpan = compilation is CSharpCompilation { LanguageVersion: >= LanguageVersion.CSharp13 };
@@ -64,6 +75,10 @@ sealed class MarkupSymbols
 	public INamedTypeSymbol BindableObject { get; }
 	public IFieldSymbol? BindingContextProperty { get; }
 	public IPropertySymbol? BindingContext { get; }
+	public INamedTypeSymbol? Element { get; }
+	public INamedTypeSymbol? ViewInterface { get; }
+	public INamedTypeSymbol? Behavior { get; }
+	public INamedTypeSymbol? Setter { get; }
 	public INamedTypeSymbol? ContentPage { get; }
 	public INamedTypeSymbol? ContentView { get; }
 	public INamedTypeSymbol? ScrollView { get; }
@@ -75,6 +90,12 @@ sealed class MarkupSymbols
 	public INamedTypeSymbol? BindableLayout { get; }
 	public INamedTypeSymbol? DataTemplate { get; }
 	public INamedTypeSymbol? FormattedString { get; }
+	public INamedTypeSymbol? Grid { get; }
+	public INamedTypeSymbol? RowDefinition { get; }
+	public INamedTypeSymbol? ColumnDefinition { get; }
+	public INamedTypeSymbol? GridLength { get; }
+	public INamedTypeSymbol? GridRowsColumns { get; }
+	public INamedTypeSymbol? GridLengths { get; }
 	public INamedTypeSymbol? MarkupStyle { get; }
 	public bool CanCallParamsSpan { get; }
 	public INamedTypeSymbol GenericEnumerable { get; }
@@ -140,6 +161,8 @@ sealed class MarkupSymbols
 		=> symbol is IPropertySymbol property && SymbolEqualityComparer.Default.Equals(GetOverriddenRoot(property), BindingContext);
 
 	public bool IsMarkupStyle(ITypeSymbol type) => SymbolEqualityComparer.Default.Equals(type.OriginalDefinition, MarkupStyle);
+
+	public bool IsDeclaredInThisProject(ITypeSymbol type) => SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, Compilation.Assembly);
 
 	public bool IsControlsType(ITypeSymbol type) => SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, ControlsAssembly);
 
@@ -217,6 +240,9 @@ sealed class MarkupSymbols
 
 	public bool IsLayoutChildrenProperty(IPropertySymbol property)
 		=> string.Equals(property.Name, "Children", StringComparison.Ordinal) && IsDeclaredBy(property, Layout);
+
+	public bool IsGridDefinitions(IPropertySymbol property)
+		=> property.Name is "RowDefinitions" or "ColumnDefinitions" && IsDeclaredBy(property, Grid);
 
 	public bool IsItemsSourceProperty(ISymbol? symbol)
 		=> symbol is IFieldSymbol field

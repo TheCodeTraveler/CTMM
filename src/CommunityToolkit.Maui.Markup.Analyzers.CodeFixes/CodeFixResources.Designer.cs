@@ -78,9 +78,48 @@ namespace CommunityToolkit.Maui.Markup.Analyzers {
             }
         }
         
+        /// <summary>
+        ///   Looks up a localized string similar to Give the getter&apos;s parameter a type.
+        /// </summary>
+        internal static string TypeTheGetterParameterTitle {
+            get {
+                return ResourceManager.GetString("TypeTheGetterParameterTitle", resourceCulture);
+            }
+        }
+        
         internal static string UseMarkupMethodsTitle {
             get {
                 return ResourceManager.GetString("UseMarkupMethodsTitle", resourceCulture);
+            }
+        }
+
+        internal static string PassSetterTitle {
+            get {
+                return ResourceManager.GetString("PassSetterTitle", resourceCulture);
+            }
+        }
+
+        internal static string RemoveSetterTitle {
+            get {
+                return ResourceManager.GetString("RemoveSetterTitle", resourceCulture);
+            }
+        }
+
+        internal static string RemoveSetterAndUseOneWayTitle {
+            get {
+                return ResourceManager.GetString("RemoveSetterAndUseOneWayTitle", resourceCulture);
+            }
+        }
+
+        internal static string UseOneWayTitle {
+            get {
+                return ResourceManager.GetString("UseOneWayTitle", resourceCulture);
+            }
+        }
+
+        internal static string UseOneWayKeepsEditedValueTitle {
+            get {
+                return ResourceManager.GetString("UseOneWayKeepsEditedValueTitle", resourceCulture);
             }
         }
     }

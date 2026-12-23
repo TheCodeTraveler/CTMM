@@ -18,7 +18,25 @@
   <data name="PassSourceTitle" xml:space="preserve">
     <value>Pass '{0}' as {1}</value>
   </data>
+  <data name="TypeTheGetterParameterTitle" xml:space="preserve">
+    <value>Give the getter's parameter a type</value>
+  </data>
   <data name="UseMarkupMethodsTitle" xml:space="preserve">
     <value>Use Markup methods</value>
+  </data>
+  <data name="PassSetterTitle" xml:space="preserve">
+    <value>Pass a {0} that writes back</value>
+  </data>
+  <data name="RemoveSetterTitle" xml:space="preserve">
+    <value>Remove the {0}</value>
+  </data>
+  <data name="RemoveSetterAndUseOneWayTitle" xml:space="preserve">
+    <value>Remove the {0} and use {1}: BindingMode.OneWay</value>
+  </data>
+  <data name="UseOneWayTitle" xml:space="preserve">
+    <value>Only read with {0}: BindingMode.OneWay</value>
+  </data>
+  <data name="UseOneWayKeepsEditedValueTitle" xml:space="preserve">
+    <value>Only read with {0}: BindingMode.OneWay (after an edit, the control no longer shows the source's next value)</value>
   </data>
 </root>

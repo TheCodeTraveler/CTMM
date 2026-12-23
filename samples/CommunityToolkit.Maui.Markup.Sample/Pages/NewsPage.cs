@@ -16,6 +16,7 @@ sealed partial class NewsPage : BaseContentPage<NewsViewModel>
 		ToolbarItems.Add(new ToolbarItem { Command = new AsyncRelayCommand(NavigateToSettingsPage) }.Text("Settings"));
 		ToolbarItems.Add(new ToolbarItem { Command = new AsyncRelayCommand(NavigateToAnyControlPage), Order = ToolbarItemOrder.Secondary }.Text("Any Control"));
 		ToolbarItems.Add(new ToolbarItem { Command = new AsyncRelayCommand(NavigateToLayoutsPage), Order = ToolbarItemOrder.Secondary }.Text("Layouts"));
+		ToolbarItems.Add(new ToolbarItem { Command = new AsyncRelayCommand(NavigateToSubmitStoryPage), Order = ToolbarItemOrder.Secondary }.Text("Submit"));
 
 		Content = new RefreshView()
 			.Content(new CollectionView { SelectionMode = SelectionMode.Single }
@@ -24,7 +25,7 @@ sealed partial class NewsPage : BaseContentPage<NewsViewModel>
 				.Invoke(collectionView => collectionView.SelectionChanged += HandleSelectionChanged)
 				.Bind(CollectionView.ItemsSourceProperty, static (NewsViewModel vm) => vm.TopStoryCollection)
 				.AutomationId("NewsCollectionView"))
-			.Bind(RefreshView.IsRefreshingProperty, static (NewsViewModel vm) => vm.IsListRefreshing, static (vm, isRefreshing) => vm.IsListRefreshing = isRefreshing)
+			.Bind(RefreshView.IsRefreshingProperty, static (NewsViewModel vm) => vm.IsListRefreshing)
 			.BindCommand(static (NewsViewModel vm) => vm.PullToRefreshCommand, mode: BindingMode.OneTime)
 			.AppThemeColorBinding(RefreshView.RefreshColorProperty, Colors.Black, Colors.LightGray)
 			.Assign(out refreshView);
@@ -94,6 +95,12 @@ sealed partial class NewsPage : BaseContentPage<NewsViewModel>
 	Task NavigateToLayoutsPage() => dispatcher.DispatchAsync(() =>
 	{
 		var route = AppShell.GetRoute<LayoutsPage, LayoutsViewModel>();
+		return Shell.Current.GoToAsync(route);
+	});
+
+	Task NavigateToSubmitStoryPage() => dispatcher.DispatchAsync(() =>
+	{
+		var route = AppShell.GetRoute<SubmitStoryPage, SubmitStoryViewModel>();
 		return Shell.Current.GoToAsync(route);
 	});
 

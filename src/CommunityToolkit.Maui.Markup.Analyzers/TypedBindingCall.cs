@@ -1,3 +1,4 @@
+using CommunityToolkit.Maui.Markup.SourceGenerators;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -18,7 +19,7 @@ static class TypedBindingCall
 	const int defaultBindingModeArgumentIndex = 4;
 
 	public static bool IsCandidateName(string name)
-		=> name is "Bind" or "BindCommand" or "BindTapGesture" or "BindSwipeGesture";
+		=> TypedBindSyntax.IsBindMethodName(name);
 
 	public static bool IsTypedBindingMethod(IMethodSymbol method, MarkupSymbols symbols)
 		=> method.ContainingType is INamedTypeSymbol containingType
@@ -113,7 +114,7 @@ static class TypedBindingCall
 
 	static bool TargetPropertyNeverDefaultsToOneWayToSource(InvocationExpressionSyntax invocation, IMethodSymbol method, SemanticModel semanticModel, MarkupSymbols symbols, CancellationToken cancellationToken)
 	{
-		// BindCommand and the gesture methods bind Command and CommandParameter, which default to OneWay.
+		// These calls bind a default property, or Command and CommandParameter, and none of the built-in ones defaults to OneWayToSource.
 		if (FindArgument(invocation, method, "targetProperty") is not ArgumentSyntax targetArgument)
 		{
 			return true;
@@ -148,9 +149,12 @@ static class TypedBindingCall
 	}
 
 	public static ArgumentSyntax? FindArgument(InvocationExpressionSyntax invocation, IMethodSymbol method, string parameterName)
+		=> FindArgument(invocation.ArgumentList, method, parameterName);
+
+	public static ArgumentSyntax? FindArgument(ArgumentListSyntax argumentList, IMethodSymbol method, string parameterName)
 	{
 		var parameters = method.Parameters;
-		var arguments = invocation.ArgumentList.Arguments;
+		var arguments = argumentList.Arguments;
 
 		for (var position = 0; position < arguments.Count; position++)
 		{

@@ -17,6 +17,12 @@
     <PackageReference Include="PolySharp" Version="1.17.1" PrivateAssets="all" IncludeAssets="build; analyzers" />
   </ItemGroup>
 
+  <!-- MCTM010 asks the source generator's own code which calls it writes back for, so the two can't disagree -->
+  <ItemGroup>
+    <Compile Include="..\CommunityToolkit.Maui.Markup.SourceGenerators\SourceGenerators\InterceptorSupport.cs;..\CommunityToolkit.Maui.Markup.SourceGenerators\SourceGenerators\SetterAccess.cs;..\CommunityToolkit.Maui.Markup.SourceGenerators\SourceGenerators\TypedBindReader.cs;..\CommunityToolkit.Maui.Markup.SourceGenerators\SourceGenerators\TypedBindSyntax.cs" Link="TypedBindGenerator\%(Filename)%(Extension)" />
+    <Compile Include="..\CommunityToolkit.Maui.Markup.SourceGenerators\Emitter\EquatableArray{T}.cs;..\CommunityToolkit.Maui.Markup.SourceGenerators\Emitter\TypedBindModels.cs" Link="TypedBindGenerator\%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="CommunityToolkit.Maui.Markup.Analyzers.CodeFixes" />
     <InternalsVisibleTo Include="CommunityToolkit.Maui.Markup.Analyzers.UnitTests" />

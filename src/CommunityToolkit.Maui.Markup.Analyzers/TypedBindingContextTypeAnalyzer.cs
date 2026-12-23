@@ -55,7 +55,7 @@ public sealed class TypedBindingContextTypeAnalyzer : DiagnosticAnalyzer
 			var templateSubclassChecker = new TemplateSubclassChecker();
 			compilationContext.RegisterSyntaxNodeAction(nodeContext => AnalyzeInvocation(nodeContext, symbols, writerCache, templateSubclassChecker), SyntaxKind.InvocationExpression);
 			compilationContext.RegisterSyntaxNodeAction(nodeContext => AddTemplateSubclassPlacement(nodeContext, symbols, writerCache, templateSubclassChecker), SyntaxKind.ObjectCreationExpression);
-			compilationContext.RegisterCompilationEndAction(endContext => ReportTemplateSubclassMismatches(endContext, templateSubclassChecker));
+			compilationContext.RegisterCompilationEndAction(endContext => ReportTemplateSubclassMismatches(endContext, symbols, templateSubclassChecker));
 		});
 	}
 
@@ -82,6 +82,14 @@ public sealed class TypedBindingContextTypeAnalyzer : DiagnosticAnalyzer
 			return [];
 		}
 
+		var quickResolver = new BindingContextResolver(semanticModel, symbols, writerCache, cancellationToken) { SkipsContextChanges = true };
+		if (quickResolver.TryGetBindingContext(invocation, out var uncheckedContext)
+			? uses.All(use => CanTake(use, uncheckedContext))
+			: quickResolver.TemplateSubclassConstructors.IsEmpty)
+		{
+			return [];
+		}
+
 		var resolver = new BindingContextResolver(semanticModel, symbols, writerCache, cancellationToken);
 		if (!resolver.TryGetBindingContext(invocation, out var bindingContext))
 		{
@@ -93,11 +101,14 @@ public sealed class TypedBindingContextTypeAnalyzer : DiagnosticAnalyzer
 			return [];
 		}
 
-		// Only a type that no object of the BindingContext's type could ever be: an interface, an unsealed base type or object always converts.
 		return uses
-			.Where(use => !semanticModel.Compilation.ClassifyConversion(bindingContext.Type, use.BindingContextType).Exists)
+			.Where(use => !CanTake(use, bindingContext))
 			.Select(use => new TypedBindingContextMismatch(use, bindingContext))
 			.ToList();
+
+		// Only a type that no object of the BindingContext's type could ever be doesn't fit: an interface, an unsealed base type or object always converts.
+		bool CanTake(TypedBindingContextUse use, ProvenBindingContext provenContext)
+			=> semanticModel.Compilation.ClassifyConversion(provenContext.Type, use.BindingContextType).Exists;
 	}
 
 	static void AnalyzeInvocation(SyntaxNodeAnalysisContext context, MarkupSymbols symbols, BindingContextWriterCache writerCache, TemplateSubclassChecker templateSubclassChecker)
@@ -113,7 +124,7 @@ public sealed class TypedBindingContextTypeAnalyzer : DiagnosticAnalyzer
 
 		foreach (var (use, bindingContext) in mismatches)
 		{
-			context.ReportDiagnostic(CreateBindingDiagnostic(rule, methodName, use, bindingContext.Type, DescribeOrigin(bindingContext), [bindingContext.Source], canChangeType: true));
+			context.ReportDiagnostic(CreateBindingDiagnostic(rule, symbols, methodName, use, bindingContext.Type, DescribeOrigin(bindingContext), [bindingContext.Source], canChangeType: true));
 		}
 	}
 
@@ -142,7 +153,7 @@ public sealed class TypedBindingContextTypeAnalyzer : DiagnosticAnalyzer
 		templateSubclassChecker.AddPlacement(new(constructor, templateCreation.GetLocation(), MarkupSymbols.GetDisplayName(placedInType), itemContext));
 	}
 
-	static void ReportTemplateSubclassMismatches(CompilationAnalysisContext context, TemplateSubclassChecker templateSubclassChecker)
+	static void ReportTemplateSubclassMismatches(CompilationAnalysisContext context, MarkupSymbols symbols, TemplateSubclassChecker templateSubclassChecker)
 	{
 		var (wrongBindings, wrongPlacements) = templateSubclassChecker.FindMismatches(context.Compilation, context.CancellationToken);
 
@@ -159,6 +170,7 @@ public sealed class TypedBindingContextTypeAnalyzer : DiagnosticAnalyzer
 
 			context.ReportDiagnostic(CreateBindingDiagnostic(
 				templateSubclassBindingRule,
+				symbols,
 				binding.MethodName,
 				binding.Use,
 				itemType,
@@ -184,7 +196,7 @@ public sealed class TypedBindingContextTypeAnalyzer : DiagnosticAnalyzer
 		}
 	}
 
-	static Diagnostic CreateBindingDiagnostic(DiagnosticDescriptor descriptor, string methodName, TypedBindingContextUse use, ITypeSymbol bindingContextType, string origin, IEnumerable<Location> bindingContextLocations, bool canChangeType)
+	static Diagnostic CreateBindingDiagnostic(DiagnosticDescriptor descriptor, MarkupSymbols symbols, string methodName, TypedBindingContextUse use, ITypeSymbol bindingContextType, string origin, IEnumerable<Location> bindingContextLocations, bool canChangeType)
 	{
 		var properties = ImmutableDictionary<string, string?>.Empty
 			.Add(TypeParameterNameProperty, use.TypeParameterName)
@@ -198,6 +210,9 @@ public sealed class TypedBindingContextTypeAnalyzer : DiagnosticAnalyzer
 
 		var (getterTypeName, bindingContextTypeName) = MarkupSymbols.GetDistinctDisplayNames(use.BindingContextType, bindingContextType);
 
+		// AncestorBindingContext<APage> would look for a BindingContext that is a page, find none, and show nothing without an error.
+		var relativeSourceMethod = symbols.DerivesFrom(use.BindingContextType, symbols.Element) ? "Ancestor" : "AncestorBindingContext";
+
 		return Diagnostic.Create(
 			descriptor,
 			use.TypeLocation,
@@ -207,7 +222,8 @@ public sealed class TypedBindingContextTypeAnalyzer : DiagnosticAnalyzer
 			getterTypeName,
 			bindingContextTypeName,
 			origin,
-			use.SourceParameterName);
+			use.SourceParameterName,
+			$"Relative.{relativeSourceMethod}<{getterTypeName}>()");
 	}
 
 	static string DescribeGetter(string methodName, TypedBindingContextUse use) => string.Concat(methodName, " ", use.GetterParameterName);

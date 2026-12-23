@@ -648,6 +648,47 @@ class WrongBindingContextTypeTests : BaseMarkupTestFixture
 	}
 
 	[Test]
+	public void WrongBindingContext_ViewModelGetter_AdvisesAncestorBindingContext()
+	{
+		// Arrange
+		var label = new Label().Bind(Label.TextProperty, static (ParentViewModel vm) => vm.Name);
+
+		// Act
+		var exception = Assert.Throws<InvalidOperationException>(() => label.BindingContext = new OtherViewModel());
+
+		// Assert
+		Assert.That(exception?.Message, Does.Contain($"Relative.AncestorBindingContext<{nameof(ParentViewModel)}>()"));
+	}
+
+	[Test]
+	public void WrongBindingContext_ViewGetter_AdvisesAncestor()
+	{
+		// Arrange
+		var label = new Label().Bind(Label.TextProperty, static (ContentPage page) => page.Title);
+
+		// Act
+		var exception = Assert.Throws<InvalidOperationException>(() => label.BindingContext = new OtherViewModel());
+
+		// Assert
+		Assert.That(exception?.Message, Does.Contain("Relative.Ancestor<ContentPage>()"));
+	}
+
+	[Test]
+	[SetCulture("tr-TR")]
+	[SetUICulture("tr-TR")]
+	public void WrongBindingContext_GenericViewModelGetter_AdvisesTheTypeAsWrittenInCSharp()
+	{
+		// Arrange
+		var label = new Label().Bind(Label.TextProperty, static (List<List<int>> numbers) => numbers.Count);
+
+		// Act
+		var exception = Assert.Throws<InvalidOperationException>(() => label.BindingContext = new OtherViewModel());
+
+		// Assert
+		Assert.That(exception?.Message, Does.Contain("Relative.AncestorBindingContext<List<List<Int32>>>()"));
+	}
+
+	[Test]
 	public void ContentAndViewModelSwapped_ContentChangedFirst_ThrowsFromNewContent()
 	{
 		// Arrange

@@ -115,7 +115,7 @@ namespace CommunityToolkit.Maui.Markup.Analyzers {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to A typed Bind, BindCommand, BindTapGesture or BindSwipeGesture reads the BindingContext of the object it binds, unless a source is passed. Markup throws InvalidOperationException when that BindingContext is not null and is not the type the getter takes. This rule reports it at build time only when the code proves the BindingContext's type: set in the same object initializer or on a new local, set in the page's or view's constructor or its base constructor, inherited from a parent built in the same expression, or an item of the ItemsView's or BindableLayout's ItemsSource. MCTM002 reports the same mistake in a DataTemplate subclass. To fix it, change the getter's type to the BindingContext's type, pass the object to bind to as source, or set the BindingContext you meant..
+        ///   Looks up a localized string similar to A typed Bind, BindCommand, BindTapGesture or BindSwipeGesture reads the BindingContext of the object it binds, unless a source is passed. Markup throws InvalidOperationException when that BindingContext is not null and is not the type the getter takes. This rule reports it at build time only when the code proves the BindingContext's type: set in the same object initializer or on a new local, set in the page's or view's constructor or a base constructor, inherited from a parent built in the same expression, or an item of the ItemsView's or BindableLayout's ItemsSource. MCTM002 reports the same mistake in a DataTemplate subclass. To fix it, change the getter's type to the BindingContext's type, pass the object to bind to as source, or set the BindingContext you meant..
         /// </summary>
         internal static string BindingContextTypeDescription {
             get {
@@ -124,7 +124,7 @@ namespace CommunityToolkit.Maui.Markup.Analyzers {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The {0} takes '{1}', but the BindingContext here is '{2}' ({3}), which can never be '{1}', so the binding throws InvalidOperationException; take '{2}' instead, or pass the '{1}' to bind to as {4}.
+        ///   Looks up a localized string similar to The {0} takes '{1}', but the BindingContext here is '{2}' ({3}), which can never be '{1}', so the binding throws InvalidOperationException; take '{2}' instead, or pass the '{1}' to bind to as {4}, such as {5} in an item template.
         /// </summary>
         internal static string BindingContextTypeMessageFormat {
             get {
@@ -250,11 +250,188 @@ namespace CommunityToolkit.Maui.Markup.Analyzers {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Markup can't use the setter of {0} in this call, although this class can.
+        /// </summary>
+        internal static string WriteBackReasonSetterNotGenerated {
+            get {
+                return ResourceManager.GetString("WriteBackReasonSetterNotGenerated", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Markup has a fluent method for these properties, so the object can be built in one chain, together with its bindings, gestures and layout position. The code fix moves each property into its method, in the same order, and does the same for every object inside. A property without a Markup method stays in the initializer.
         /// </summary>
         internal static string ObjectInitializerDescription {
             get {
                 return ResourceManager.GetString("ObjectInitializerDescription", resourceCulture);
+            }
+        }
+
+        internal static string ItemItselfTitle {
+            get {
+                return ResourceManager.GetString("ItemItselfTitle", resourceCulture);
+            }
+        }
+
+        internal static string ItemItselfSetterMessageFormat {
+            get {
+                return ResourceManager.GetString("ItemItselfSetterMessageFormat", resourceCulture);
+            }
+        }
+
+        internal static string ItemItselfModeMessageFormat {
+            get {
+                return ResourceManager.GetString("ItemItselfModeMessageFormat", resourceCulture);
+            }
+        }
+
+        internal static string ItemItselfDescription {
+            get {
+                return ResourceManager.GetString("ItemItselfDescription", resourceCulture);
+            }
+        }
+
+        internal static string WriteBackTitle {
+            get {
+                return ResourceManager.GetString("WriteBackTitle", resourceCulture);
+            }
+        }
+
+        internal static string WriteBackMessageFormat {
+            get {
+                return ResourceManager.GetString("WriteBackMessageFormat", resourceCulture);
+            }
+        }
+
+        internal static string WriteBackDescription {
+            get {
+                return ResourceManager.GetString("WriteBackDescription", resourceCulture);
+            }
+        }
+
+        internal static string WriteBackEffectOnlyShows {
+            get {
+                return ResourceManager.GetString("WriteBackEffectOnlyShows", resourceCulture);
+            }
+        }
+
+        internal static string WriteBackEffectNothing {
+            get {
+                return ResourceManager.GetString("WriteBackEffectNothing", resourceCulture);
+            }
+        }
+
+        internal static string WriteBackReasonItemItself {
+            get {
+                return ResourceManager.GetString("WriteBackReasonItemItself", resourceCulture);
+            }
+        }
+
+        internal static string WriteBackReasonUnwritableGetter {
+            get {
+                return ResourceManager.GetString("WriteBackReasonUnwritableGetter", resourceCulture);
+            }
+        }
+
+        internal static string WriteBackReasonMissingSetter {
+            get {
+                return ResourceManager.GetString("WriteBackReasonMissingSetter", resourceCulture);
+            }
+        }
+
+        internal static string WriteBackReasonMissingConvertBack {
+            get {
+                return ResourceManager.GetString("WriteBackReasonMissingConvertBack", resourceCulture);
+            }
+        }
+
+        internal static string WriteBackAdviceSetter {
+            get {
+                return ResourceManager.GetString("WriteBackAdviceSetter", resourceCulture);
+            }
+        }
+
+        internal static string WriteBackAdviceConvertBack {
+            get {
+                return ResourceManager.GetString("WriteBackAdviceConvertBack", resourceCulture);
+            }
+        }
+
+        internal static string WriteBackAdviceOneWay {
+            get {
+                return ResourceManager.GetString("WriteBackAdviceOneWay", resourceCulture);
+            }
+        }
+
+        internal static string WriteBackReasonUnwritableGetterAndMissingConvertBack {
+            get {
+                return ResourceManager.GetString("WriteBackReasonUnwritableGetterAndMissingConvertBack", resourceCulture);
+            }
+        }
+
+        internal static string WriteBackReasonMissingSetterAndConvertBack {
+            get {
+                return ResourceManager.GetString("WriteBackReasonMissingSetterAndConvertBack", resourceCulture);
+            }
+        }
+
+        internal static string WriteBackReasonSetterOutOfReach {
+            get {
+                return ResourceManager.GetString("WriteBackReasonSetterOutOfReach", resourceCulture);
+            }
+        }
+        
+        internal static string WriteBackReasonGetterConvertsMember {
+            get {
+                return ResourceManager.GetString("WriteBackReasonGetterConvertsMember", resourceCulture);
+            }
+        }
+        
+        internal static string WriteBackEffectMayOnlyShow {
+            get {
+                return ResourceManager.GetString("WriteBackEffectMayOnlyShow", resourceCulture);
+            }
+        }
+        
+        internal static string WriteBackEffectMayDoNothing {
+            get {
+                return ResourceManager.GetString("WriteBackEffectMayDoNothing", resourceCulture);
+            }
+        }
+        
+        internal static string WriteBackUnnamedMember {
+            get {
+                return ResourceManager.GetString("WriteBackUnnamedMember", resourceCulture);
+            }
+        }
+
+        internal static string WriteBackAdviceConvertBackAndMaybeSetter {
+            get {
+                return ResourceManager.GetString("WriteBackAdviceConvertBackAndMaybeSetter", resourceCulture);
+            }
+        }
+
+        internal static string WriteBackAdviceSetterAndConvertBack {
+            get {
+                return ResourceManager.GetString("WriteBackAdviceSetterAndConvertBack", resourceCulture);
+            }
+        }
+
+        internal static string WriteBackAdviceSetterAndParameterHandlers {
+            get {
+                return ResourceManager.GetString("WriteBackAdviceSetterAndParameterHandlers", resourceCulture);
+            }
+        }
+
+        internal static string WriteBackAdviceReadFromParameter {
+            get {
+                return ResourceManager.GetString("WriteBackAdviceReadFromParameter", resourceCulture);
+            }
+        }
+
+        internal static string WriteBackAdviceReadFromParameterAndConvertBack {
+            get {
+                return ResourceManager.GetString("WriteBackAdviceReadFromParameterAndConvertBack", resourceCulture);
             }
         }
     }
