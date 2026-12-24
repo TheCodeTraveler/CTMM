@@ -42,11 +42,34 @@ Here are some brief examples showing how common tasks can be achieved through th
 
 ### Bindings
 
-C# Markup allows us to define the binding fluently and therefore chain multiple methods together to reduce the verbosity of our code:
+C# Markup allows us to define the binding fluently and therefore chain multiple methods together to reduce the verbosity of our code.
+
+* `Bind` reads, and writes only through the `setter` you pass.
+* `BindTwoWay` reads and writes the property that its lambda names.
 
 ```csharp
+// Only reads
+new Label()
+    .Bind(Label.TextProperty, static (ViewModel vm) => vm.Title);
+
+// Reads and writes RegistrationCode
 new Entry()
-    .Bind(Entry.TextProperty, static (ViewModel vm) => vm.RegistrationCode, static (ViewModel vm, string? text) => vm.RegistrationCode = text ?? string.Empty);
+    .BindTwoWay(Entry.TextProperty, static (ViewModel vm) => vm.RegistrationCode);
+
+// Writes through the setter, which does more than write back
+new Entry()
+    .Bind(Entry.TextProperty, static (ViewModel vm) => vm.RegistrationCode, static (ViewModel vm, string? text) => vm.RegistrationCode = text?.Trim() ?? string.Empty);
+```
+
+A binding reads the `BindingContext`. Pass `source` to read from an object, or from a relative source: `Relative.Self`, `Relative.TemplatedParent`, `Relative.Ancestor<T>()` or `Relative.AncestorBindingContext<T>()`.
+
+```csharp
+// In an item template, binds to a command of the page's view model and passes the item
+new Button()
+    .BindCommand(
+        static (ViewModel vm) => vm.DeleteCommand,
+        source: Relative.AncestorBindingContext<ViewModel>(),
+        parameterGetter: static (Item item) => item);
 ```
 
 For further details on the possible options for the `Bind` method refer to the [`BindableObject` extensions documentation](https://docs.microsoft.com/dotnet/communitytoolkit/maui/markup/extensions/bindable-object-extensions).
@@ -95,7 +118,7 @@ class SampleContentPage : ContentPage
                     .TextColor(Colors.Black)
                     .Height(44)
                     .Margin(5, 5)
-                    .Bind(Entry.TextProperty, static (ViewModel vm) => vm.RegistrationCode, static (ViewModel vm, string? text) => vm.RegistrationCode = text ?? string.Empty));
+                    .BindTwoWay(Entry.TextProperty, static (ViewModel vm) => vm.RegistrationCode));
     }
 
     enum Row { TextEntry }
