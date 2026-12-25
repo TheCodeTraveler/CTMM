@@ -12,7 +12,7 @@ public static partial class ShellItemExtensions
 	/// <param name="shellItem">The <see cref="ShellItem"/> that receives the tabs.</param>
 	/// <param name="items">The tabs to add: a <see cref="Tab"/>, a <see cref="ShellContent"/> or a <see cref="ContentPage"/>. To add a list, spread it: <c>[.. items.Select(CreateTab)]</c>.</param>
 	/// <returns>The same <paramref name="shellItem"/>.</returns>
-	/// <exception cref="NullReferenceException">An entry is a <see langword="null"/> <see cref="ShellContent"/> or page: .NET MAUI can't convert it to a <see cref="ShellSection"/>. To show a tab only to some users, always add it, with <c>.IsVisible(isAdmin)</c>. A <see langword="null"/> <see cref="Tab"/> is ignored.</exception>
+	/// <exception cref="NullReferenceException">An entry is a <see langword="null"/> <see cref="ShellContent"/> or page: .NET MAUI can't convert it to a <see cref="ShellSection"/>. To show a tab only to some users, always add it, and call <c>.IsVisible(isAdmin)</c> on the <see cref="Tab"/> or <see cref="ShellContent"/> itself. A <see langword="null"/> <see cref="Tab"/> is ignored.</exception>
 	public static TShellItem Items<TShellItem>(this TShellItem shellItem, params ReadOnlySpan<ShellSection?> items) where TShellItem : ShellItem
 	{
 		foreach (var item in items)
