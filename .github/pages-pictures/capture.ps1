@@ -150,7 +150,8 @@ function Invoke-ClickOn([scriptblock]$isMatch, $description) {
 }
 
 function Invoke-Button($name) {
-    Invoke-ClickOn { $_.Current.Name -eq $name -and $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Button } "the button $name"
+    # The window's own close button has the same name as the button on the page
+    Invoke-ClickOn { $_.Current.Name -eq $name -and $_.Current.AutomationId -ne "Close" -and $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Button } "the button $name"
 }
 
 # A tab has the same name as the title above its page, so the text elements come last
