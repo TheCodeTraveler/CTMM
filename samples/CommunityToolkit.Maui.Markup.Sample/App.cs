@@ -10,5 +10,7 @@ partial class App : Application
 		appShell = shell;
 	}
 
-	protected override Window CreateWindow(IActivationState? activationState) => new(appShell);
+	// FORK ONLY: the Windows picture run starts the probes of ShellProbe.cs
+	protected override Window CreateWindow(IActivationState? activationState) =>
+		new(Environment.GetEnvironmentVariable("SHELL_PROBE") is string group ? ShellProbe.Create(group) : appShell);
 }
