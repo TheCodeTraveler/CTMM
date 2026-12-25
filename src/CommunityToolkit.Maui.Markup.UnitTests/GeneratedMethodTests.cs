@@ -45,9 +45,9 @@ class GeneratedMethodTests : BaseMarkupTestFixture
 
 	static IEnumerable<TestCaseData> GeneratedSetters => GetGeneratedSetters().Select(CreateTestCase);
 
-	static IEnumerable<TestCaseData> PropertySetters => GetGeneratedSetters()
-		.Where(static method => method.DeclaringType != typeof(HandlerPropertiesExtensions))
-		.Select(CreateTestCase);
+	static IEnumerable<TestCaseData> PropertySetters => GetGeneratedSetters().Where(static method => !IsAttachedSetter(method)).Select(CreateTestCase);
+
+	static IEnumerable<TestCaseData> AttachedSetters => GetGeneratedSetters().Where(IsAttachedSetter).Select(CreateTestCase);
 
 	static IEnumerable<TestCaseData> TextAlignmentMethods => GetTextAlignmentMethods().Select(CreateTestCase);
 
@@ -58,12 +58,14 @@ class GeneratedMethodTests : BaseMarkupTestFixture
 		// Act
 		var setters = GetGeneratedSetters();
 		var textAlignmentMethods = GetTextAlignmentMethods();
+		var attachedSetters = setters.Where(IsAttachedSetter);
 
 		// Assert
 		using (Assert.EnterMultipleScope())
 		{
 			Assert.That(setters, Is.Not.Empty);
 			Assert.That(textAlignmentMethods, Is.Not.Empty);
+			Assert.That(attachedSetters, Is.Not.Empty);
 		}
 	}
 
@@ -77,7 +79,6 @@ class GeneratedMethodTests : BaseMarkupTestFixture
 		Assert.That(attributes.Where(static attribute => attribute.AttributeType.Name.StartsWith("Markup", StringComparison.Ordinal)), Is.Empty);
 	}
 
-	// An attached property isn't a property of the element, so HandlerDisconnectPolicy has a test of its own
 	[TestCaseSource(nameof(PropertySetters))]
 	public void EveryGeneratedSetter_SetsItsProperty(MethodInfo setter)
 	{
@@ -102,20 +103,27 @@ class GeneratedMethodTests : BaseMarkupTestFixture
 		}
 	}
 
-	[Test]
-	public void HandlerDisconnectPolicy_SetsTheAttachedProperty()
+	// An attached property isn't a property of the element, so its owner's Get method reads it
+	[TestCaseSource(nameof(AttachedSetters))]
+	public void EveryAttachedSetter_SetsItsAttachedProperty(MethodInfo setter)
 	{
 		// Arrange
-		var label = new DerivedLabel();
+		var element = CreateElement(setter);
+		// Not the platform-specific class of the same name
+		var owner = typeof(BindableObject).Assembly.GetExportedTypes().Single(type => type.Namespace == typeof(BindableObject).Namespace && $"{type.Name}Extensions" == setter.DeclaringType!.Name);
+		var propertyName = setter.Name[owner.Name.Replace("Properties", string.Empty, StringComparison.Ordinal).Length..];
+		var getValue = owner.GetMethod($"Get{propertyName}", BindingFlags.Public | BindingFlags.Static);
+		Assert.That(getValue, Is.Not.Null, $"{owner.Name} has no Get{propertyName}, so add a test for {setter.Name}");
+		var value = CreateNewValue(setter.GetParameters()[1].ParameterType, getValue!.Invoke(null, [element]));
 
 		// Act
-		var result = label.HandlerDisconnectPolicy(HandlerDisconnectPolicy.Manual);
+		var result = setter.MakeGenericMethod(element.GetType()).Invoke(null, [element, value]);
 
 		// Assert
 		using (Assert.EnterMultipleScope())
 		{
-			Assert.That(result, Is.SameAs(label));
-			Assert.That(HandlerProperties.GetDisconnectPolicy(label), Is.EqualTo(HandlerDisconnectPolicy.Manual));
+			Assert.That(result, Is.SameAs(element));
+			Assert.That(getValue.Invoke(null, [element]), Is.EqualTo(value));
 		}
 	}
 
@@ -124,6 +132,8 @@ class GeneratedMethodTests : BaseMarkupTestFixture
 	[TestCase("Handler")]
 	[TestCase("Frame")]
 	[TestCase("Visual")]
+	[TestCase("IsBusy")]
+	[TestCase("ContainerArea")]
 	public void SkippedProperty_HasNoMethod(string methodName)
 	{
 		// Act
@@ -292,6 +302,11 @@ class GeneratedMethodTests : BaseMarkupTestFixture
 
 	static List<MethodInfo> GetGeneratedSetters() => [.. GetGeneratedMethods().Where(static method => method.GetParameters().Length > 1)];
 
+	// Without creating an element: a test case source runs before the dispatcher is set
+	static bool IsAttachedSetter(MethodInfo setter)
+		=> setter.GetParameters().Length is 2
+			&& setter.GetGenericArguments().Single().GetGenericParameterConstraints().Single().GetProperty(GetPropertyName(setter, setter.GetParameters()[1])) is null;
+
 	// A text-alignment method takes only the control
 	static List<MethodInfo> GetTextAlignmentMethods() => [.. GetGeneratedMethods().Where(static method => method.GetParameters().Length is 1)];
 
@@ -318,6 +333,10 @@ class GeneratedMethodTests : BaseMarkupTestFixture
 
 		return constraint.Name switch
 		{
+			nameof(Page) => new DerivedPage(),
+			nameof(NavigationPage) => new DerivedNavigationPage(),
+			"MultiPage`1" or nameof(TabbedPage) => new DerivedTabbedPage(),
+			nameof(FlyoutPage) => new DerivedFlyoutPage(),
 			nameof(ItemsView) => new DerivedCollectionView(),
 			nameof(Editor) => new DerivedEditor(),
 			nameof(Entry) => new DerivedEntry(),
@@ -364,6 +383,8 @@ class GeneratedMethodTests : BaseMarkupTestFixture
 		_ when type == typeof(Geometry) => new RectangleGeometry(),
 		_ when type == typeof(DataTemplate) => new DataTemplate(),
 		_ when type == typeof(View) => new Label(),
+		_ when type == typeof(ImageSource) => ImageSource.FromFile("icon.png"),
+		_ when type == typeof(Page) => new ContentPage(),
 		_ when type == typeof(System.Collections.IEnumerable) => new[] { 1 },
 		_ when type == typeof(ICommand) => new Command(() => { }),
 		_ when type == typeof(object) => new object(),
@@ -371,6 +392,14 @@ class GeneratedMethodTests : BaseMarkupTestFixture
 	};
 
 	sealed class DerivedLabel : Label;
+
+	sealed class DerivedPage : Page;
+
+	sealed class DerivedNavigationPage : NavigationPage;
+
+	sealed class DerivedTabbedPage : TabbedPage;
+
+	sealed class DerivedFlyoutPage : FlyoutPage;
 
 	sealed class DerivedCollectionView : CollectionView;
 
