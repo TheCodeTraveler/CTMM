@@ -10,7 +10,6 @@ sealed partial class StorySearchHandler : SearchHandler
 
 		this.Placeholder("Search these stories")
 			.ShowsResults(true)
-			.SearchBoxVisibility(SearchBoxVisibility.Collapsible)
 			.ItemTemplate(new DataTemplate(CreateResultLabel))
 			.OnQueryChanged(query => ItemsSource = FindStories(stories, query));
 	}

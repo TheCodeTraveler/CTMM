@@ -10,7 +10,8 @@ sealed partial class NewsDetailPage : BaseContentPage<NewsDetailViewModel>
 			.ShellNavBarHasShadow(false)
 			// One color in both themes, so the white text on it stays readable
 			.ShellBackgroundColor(AppStyles.ArticleBarColor)
-			.ShellForegroundColor(Colors.White)
+			// Windows puts the back button in the window's title bar, where white can't be read
+			.ShellForegroundColor(OperatingSystem.IsWindows() ? null : Colors.White)
 			.ShellTitleColor(Colors.White)
 			// An icon, not TextOverride: .NET MAUI cuts off more than about four characters on Android
 			.ShellBackButtonBehavior(new BackButtonBehavior()

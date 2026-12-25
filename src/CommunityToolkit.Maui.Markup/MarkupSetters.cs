@@ -252,13 +252,13 @@ using CommunityToolkit.Maui.Markup.SourceGenerators;
 	Description = "Gets or sets the template of this item's row in the flyout. It wins over <see cref=\"global::Microsoft.Maui.Controls.Shell.ItemTemplate\"/>. With <see langword=\"null\"/>, the row has the default look.")]
 [assembly: MarkupAttached(typeof(Shell), nameof(Shell.BackgroundColorProperty), typeof(Element),
 	// Shell hides VisualElement.BackgroundColorProperty with its own, so the two methods set different things on a Shell
-	Description = "Gets or sets the background color of the navigation bar. On a tab, a flyout item or the Shell, it also colors a tab bar that has no color of its own, except on iOS 26. On a Shell, <c>BackgroundColor(...)</c> sets the page background instead, not the bar. <see langword=\"null\"/> uses the value of the tab, the flyout item or the Shell that it is in, or else the platform's color.")]
+	Description = "Gets or sets the background color of the navigation bar. On a tab, a flyout item or the Shell, it also colors a tab bar that has no color of its own, except on iOS 26 and Mac Catalyst. On a Shell, <c>BackgroundColor(...)</c> sets the page background instead, not the bar. <see langword=\"null\"/> uses the value of the tab, the flyout item or the Shell that it is in, or else the platform's color.")]
 [assembly: MarkupAttached(typeof(Shell), nameof(Shell.BackgroundProperty), typeof(Element),
 	// Shell hides VisualElement.BackgroundProperty with its own, so the two methods set different things on a Shell
 	Description = "Gets or sets the brush that paints the background of the navigation bar. It wins over <c>ShellBackgroundColor(...)</c>. On a tab, a flyout item or the Shell, it also paints a tab bar that has no color of its own, except on Windows. On a Shell, <c>Background(...)</c> sets the page background instead, not the bar. <see langword=\"null\"/> uses the brush of the tab, the flyout item or the Shell that it is in.")]
 [assembly: MarkupAttached(typeof(Shell), nameof(Shell.ForegroundColorProperty), typeof(Element),
 	// MAUI's text doesn't name the selected tab
-	Description = "Gets or sets the color of the back button and the icons in the navigation bar. On a tab, a flyout item or the Shell, it also colors the selected tab when the tab bar has no color of its own. <see langword=\"null\"/> uses the value of the tab, the flyout item or the Shell that it is in, or else the platform's color.")]
+	Description = "Gets or sets the color of the back button and the icons in the navigation bar. On a tab, a flyout item or the Shell, it also colors the selected tab when the tab bar has no color of its own. <see langword=\"null\"/> uses the value of the tab, the flyout item or the Shell that it is in, or else the platform's color. On Windows, the back button is in the window's title bar, which doesn't get the navigation bar's color, so a light color can be unreadable there.")]
 [assembly: MarkupAttached(typeof(Shell), nameof(Shell.TitleColorProperty), typeof(Element),
 	// MAUI's summary says that it is the tab bar's title
 	Description = "Gets or sets the color of the title in the navigation bar. On a tab, a flyout item or the Shell, it also colors the selected tab's title when the tab bar has no color of its own. <see langword=\"null\"/> uses the value of the tab, the flyout item or the Shell that it is in, or else the platform's color.")]
@@ -267,10 +267,10 @@ using CommunityToolkit.Maui.Markup.SourceGenerators;
 	Description = "Gets or sets the color of the disabled tabs in the tab bar when <c>ShellTabBarDisabledColor(...)</c> isn't set. Nothing else uses it. Set it on a tab, a flyout item or the Shell: a value on a page has no effect.")]
 [assembly: MarkupAttached(typeof(Shell), nameof(Shell.UnselectedColorProperty), typeof(Element),
 	// MAUI's summary says that it is only the tab bar's
-	Description = "Gets or sets the color of the unselected tabs at the top of the page. On a tab, a flyout item or the Shell, it also colors the unselected tabs in the tab bar when <c>ShellTabBarUnselectedColor(...)</c> isn't set, except on iOS 26. <see langword=\"null\"/> uses the value of the tab, the flyout item or the Shell that it is in, or else the platform's color.")]
+	Description = "Gets or sets the color of the unselected tabs at the top of the page. On a tab, a flyout item or the Shell, it also colors the unselected tabs in the tab bar when <c>ShellTabBarUnselectedColor(...)</c> isn't set, except on iOS 26 and Mac Catalyst. <see langword=\"null\"/> uses the value of the tab, the flyout item or the Shell that it is in, or else the platform's color.")]
 [assembly: MarkupAttached(typeof(Shell), nameof(Shell.TabBarBackgroundColorProperty), typeof(Element),
 	// The tab bar never reads a page (Shell.WalkToPage goes from the flyout item to the tab only)
-	Description = "Gets or sets the background color of the tab bar. Without it, the tab bar has the background of the navigation bar. Set it on a tab, a flyout item or the Shell: a value on a page has no effect. iOS 26 ignores it.")]
+	Description = "Gets or sets the background color of the tab bar. Without it, the tab bar has the background of the navigation bar. Set it on a tab, a flyout item or the Shell: a value on a page has no effect. iOS 26 and Mac Catalyst ignore it.")]
 [assembly: MarkupAttached(typeof(Shell), nameof(Shell.TabBarForegroundColorProperty), typeof(Element),
 	// MAUI's summary doesn't say that only the selected tab uses it
 	Description = "Gets or sets the color of the selected tab's icon in the tab bar, and of its title when <c>ShellTabBarTitleColor(...)</c> isn't set. Set it on a tab, a flyout item or the Shell: a value on a page has no effect.")]
@@ -278,9 +278,9 @@ using CommunityToolkit.Maui.Markup.SourceGenerators;
 	// MAUI's summary doesn't say that only the selected tab uses it
 	Description = "Gets or sets the color of the selected tab's title in the tab bar, and of its icon when <c>ShellTabBarForegroundColor(...)</c> isn't set. Set it on a tab, a flyout item or the Shell: a value on a page has no effect.")]
 [assembly: MarkupAttached(typeof(Shell), nameof(Shell.TabBarUnselectedColorProperty), typeof(Element),
-	Description = "Gets or sets the color of the unselected tabs in the tab bar. Set it on a tab, a flyout item or the Shell: a value on a page has no effect. On iOS 26, it colors only a disabled tab's icon.")]
+	Description = "Gets or sets the color of the unselected tabs in the tab bar. Set it on a tab, a flyout item or the Shell: a value on a page has no effect. On iOS 26, it colors only a disabled tab's icon. Mac Catalyst ignores it.")]
 [assembly: MarkupAttached(typeof(Shell), nameof(Shell.TabBarDisabledColorProperty), typeof(Element),
-	Description = "Gets or sets the color of the disabled tabs in the tab bar. Set it on a tab, a flyout item or the Shell: a value on a page has no effect. On iOS 26, it colors only the title.")]
+	Description = "Gets or sets the color of the disabled tabs in the tab bar. Set it on a tab, a flyout item or the Shell: a value on a page has no effect. On iOS 26, it colors only the title. On Mac Catalyst, it colors the icon and the title.")]
 [assembly: MarkupAttached(typeof(Shell), nameof(Shell.FlyoutBackdropProperty), typeof(ShellItem),
 	// The flyout reads only the current flyout item and the Shell (Shell.WalkToPage), and Windows only the Shell
 	Description = "Gets or sets the brush that covers the page while the flyout is open and this item is current. <see langword=\"null\"/> uses the Shell's. Windows ignores it.")]
@@ -311,10 +311,10 @@ using CommunityToolkit.Maui.Markup.SourceGenerators;
 	Description = "Gets or sets the text of the badge on this item's tab. <c>\"\"</c> shows a dot and <see langword=\"null\"/> removes the badge. Windows shows a dot for text that isn't a number. It works on a <see cref=\"global::Microsoft.Maui.Controls.Tab\"/>, and on a <see cref=\"global::Microsoft.Maui.Controls.ShellContent\"/> that isn't inside a <see cref=\"global::Microsoft.Maui.Controls.Tab\"/>. The flyout shows no badges.")]
 [assembly: MarkupSetter(typeof(BaseShellItem), nameof(BaseShellItem.BadgeColor),
 	// MAUI's summary doesn't say what null does
-	Description = "Gets or sets the background color of the badge on this item's tab. <see langword=\"null\"/> keeps the platform's color. iOS 26 ignores it.")]
+	Description = "Gets or sets the background color of the badge on this item's tab. <see langword=\"null\"/> keeps the platform's color. iOS 26 and Mac Catalyst ignore it.")]
 [assembly: MarkupSetter(typeof(BaseShellItem), nameof(BaseShellItem.BadgeTextColor),
 	// MAUI's summary doesn't say what null does
-	Description = "Gets or sets the text color of the badge on this item's tab. Without it, the badge has the platform's color. iOS 26 ignores it.")]
+	Description = "Gets or sets the text color of the badge on this item's tab. Without it, the badge has the platform's color. iOS 26 and Mac Catalyst ignore it.")]
 
 [assembly: MarkupSetter(typeof(ShellGroupItem), nameof(ShellGroupItem.FlyoutDisplayOptions),
 	// MAUI's summary doesn't say what the values choose between
@@ -409,7 +409,7 @@ using CommunityToolkit.Maui.Markup.SourceGenerators;
 	Description = "Gets or sets the name that Android's screen reader reads out for <see cref=\"global::Microsoft.Maui.Controls.SearchHandler.QueryIcon\"/>. No effect on other platforms.")]
 [assembly: MarkupSetter(typeof(SearchHandler), nameof(SearchHandler.SearchBoxVisibility),
 	// MAUI's summary doesn't say what the values do
-	Description = "Gets or sets whether the search box always shows (the default), collapses or is hidden. On iOS, a collapsed one stays hidden until the user pulls the page down. On Android, it is a search button. Windows never collapses it.")]
+	Description = "Gets or sets whether the search box always shows (the default), collapses or is hidden. On iOS and Mac Catalyst, a collapsed one shows at first and hides when the user scrolls down the page. On Android, it is a search button. Windows never collapses it.")]
 [assembly: MarkupSetter(typeof(SearchHandler), nameof(SearchHandler.ShowsResults),
 	// MAUI's summary doesn't say where the results come from, or that they're off by default
 	Description = "Gets or sets whether <see cref=\"global::Microsoft.Maui.Controls.SearchHandler.ItemsSource\"/> shows as a list of results under the search box. The default value is <see langword=\"false\"/>.")]
