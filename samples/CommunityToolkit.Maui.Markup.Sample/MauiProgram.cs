@@ -18,6 +18,10 @@ public class MauiProgram
 				handlers.AddHandler<CollectionView, Microsoft.Maui.Controls.Handlers.Items2.CollectionViewHandler2>();
 				handlers.AddHandler<CarouselView, Microsoft.Maui.Controls.Handlers.Items2.CarouselViewHandler2>();
 #endif
+#if WINDOWS
+				// Works around a .NET MAUI bug: a tab from an ItemsSource is blank after a tab switch
+				Microsoft.Maui.Handlers.TabbedViewHandler.Mapper.ModifyMapping(nameof(TabbedPage.SelectedItem), static (_, _, _) => { });
+#endif
 			});
 
 		// App Shell
