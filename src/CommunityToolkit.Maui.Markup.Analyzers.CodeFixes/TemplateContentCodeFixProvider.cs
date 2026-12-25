@@ -79,7 +79,8 @@ public sealed class TemplateContentCodeFixProvider : CodeFixProvider
 			}
 
 			var content = value.FindWrongContent(semanticModel, symbols, cancellationToken).FirstOrDefault(content => TemplateContentAnalyzer.GetTypeName(content.Creator).Span == diagnostic.Location.SourceSpan);
-			if (content.Creator is null)
+			// Set and Bind on a template change what it creates, so these fixes would give them to another object or drop them
+			if (content.Creator is null || content.Template is InvocationExpressionSyntax)
 			{
 				return;
 			}
@@ -215,7 +216,7 @@ public sealed class TemplateContentCodeFixProvider : CodeFixProvider
 
 		var newLine = lineBreak > 0 && text[lineBreak - 1] is '\r' ? "\r\n" : "\n";
 		var indentation = Alignment.GetLineIndentation(view);
-		var contentIndentation = indentation + (indentation.EndsWith(" ", StringComparison.Ordinal) ? "    " : "\t");
+		var contentIndentation = indentation + Alignment.GetIndentationStep(indentation);
 		var movedView = new Alignment(indentation, contentIndentation, StartsLine: false).MoveLinesOf(view).WithoutTrivia().ToFullString();
 
 		return $"new ContentPage{newLine}{indentation}{{{newLine}{contentIndentation}Content = {movedView}{newLine}{indentation}}}";

@@ -59,9 +59,11 @@ sealed partial class BindingContextResolver(SemanticModel semanticModel, MarkupS
 
 	/// <summary>Whether this syntax places a new template as an ItemTemplate. It skips the many object creations that aren't templates before any semantic work.</summary>
 	public static bool IsItemTemplatePlacement(ObjectCreationExpressionSyntax creation)
-		=> FluentChain.GetContainingNode(creation, out _) is
+		=> FluentChain.GetContainingNode(FluentChain.FromRoot(creation).Outermost, out _) is
 			AssignmentExpressionSyntax { Left: IdentifierNameSyntax { Identifier.ValueText: "ItemTemplate" } or MemberAccessExpressionSyntax { Name.Identifier.ValueText: "ItemTemplate" } }
-			or ArgumentSyntax { Parent.Parent: InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "ItemTemplate" } } };
+			or ArgumentSyntax { Parent.Parent: InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "ItemTemplate" or "Case" or "When" or "Default" } } }
+			// A selector's items aren't checked here, but its templates are placed too
+			|| FindFunctionReturning(FluentChain.FromRoot(creation).Outermost)?.Parent is ArgumentSyntax { Parent.Parent: InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "ItemTemplateSelector" } } or BaseObjectCreationExpressionSyntax };
 
 	public bool TryGetBindingContext(InvocationExpressionSyntax bindingCall, out ProvenBindingContext context)
 	{
@@ -730,12 +732,20 @@ sealed partial class BindingContextResolver(SemanticModel semanticModel, MarkupS
 		} && !CouldChangeContext(lambda, ContextChangeQuestion.ContextInContent);
 	}
 
-	/// <summary>Finds the BindingContext of what a template creates, where the code gives the template, or a lambda that creates its content, to a control or to Markup's TemplateSelector.</summary>
+	/// <summary>Finds the BindingContext of what a template creates, where the code gives the template, or a lambda that creates its content, to a control or to Markup's TemplateSelector, or returns the template from the lambda of ItemTemplateSelector.</summary>
 	bool TryGetContextOfTemplateContent(ExpressionSyntax template, int depth, out ProvenBindingContext context)
 	{
 		context = default;
 
-		switch (FluentChain.GetContainingNode(template, out var templateExpression))
+		var templateChain = FluentChain.FromRoot(template);
+		var givenTemplate = AreCallsSafe(templateChain.Calls) ? templateChain.Outermost : template;
+
+		if (FindFunctionReturning(givenTemplate) is LambdaExpressionSyntax selectTemplate)
+		{
+			return TryGetContextOfSelectorFunctionItem(selectTemplate, out context);
+		}
+
+		switch (FluentChain.GetContainingNode(givenTemplate, out var templateExpression))
 		{
 			case ArgumentSyntax { Parent.Parent: InvocationExpressionSyntax templateCall } when semanticModel.GetSymbolInfo(templateCall, cancellationToken).Symbol is IMethodSymbol method:
 				if (symbols.IsTemplateSelector(method.ContainingType))
@@ -772,6 +782,43 @@ sealed partial class BindingContextResolver(SemanticModel semanticModel, MarkupS
 				&& TryGetContextOfCreatedObject(controlCreation, controlChain, null, depth, out context, templateCall is null ? null : controlChain.IndexOf(templateCall)),
 			string contextPropertyName => TryGetContextFromItemsView(template, contextPropertyName, controlChain, depth, out context)
 		};
+	}
+
+	static LambdaExpressionSyntax? FindFunctionReturning(ExpressionSyntax value)
+	{
+		SyntaxNode current = value;
+		while (current.Parent is ParenthesizedExpressionSyntax or SwitchExpressionArmSyntax or SwitchExpressionSyntax
+			|| (current.Parent is ConditionalExpressionSyntax conditional && conditional.Condition != current))
+		{
+			current = current.Parent;
+		}
+
+		return current.Parent switch
+		{
+			LambdaExpressionSyntax lambda when lambda.ExpressionBody == current => lambda,
+			ReturnStatementSyntax statement => statement.Ancestors().FirstOrDefault(static ancestor => ancestor is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax or MemberDeclarationSyntax) as LambdaExpressionSyntax,
+			_ => null
+		};
+	}
+
+	// The selector throws for an item that isn't of the lambda's parameter type, so every template that it returns gets one
+	bool TryGetContextOfSelectorFunctionItem(LambdaExpressionSyntax selectTemplate, out ProvenBindingContext context)
+	{
+		context = default;
+
+		if (FluentChain.GetContainingNode(selectTemplate, out _) is not ArgumentSyntax { Parent.Parent: InvocationExpressionSyntax selectorCall }
+			|| semanticModel.GetSymbolInfo(selectorCall, cancellationToken).Symbol is not IMethodSymbol method
+			|| !string.Equals(method.Name, "ItemTemplateSelector", StringComparison.Ordinal)
+			|| !SymbolEqualityComparer.Default.Equals(method.ContainingType, symbols.ItemsViewExtensions)
+			|| method.Parameters.LastOrDefault()?.Type is not INamedTypeSymbol { TypeArguments: [ITypeSymbol itemType, ..] }
+			|| !IsProvableType(itemType)
+			|| selectorCall.Expression is not MemberAccessExpressionSyntax { Name: SimpleNameSyntax selectorMethodName })
+		{
+			return false;
+		}
+
+		context = new(itemType, selectorMethodName.GetLocation(), BindingContextOrigin.SelectedItem, method.Name);
+		return true;
 	}
 
 	/// <summary><c>Case&lt;Cat&gt;</c> uses its template only for a Cat, and <c>When</c> only for an item of the selector's own type. <c>Default</c> takes any other object, so it proves nothing.</summary>

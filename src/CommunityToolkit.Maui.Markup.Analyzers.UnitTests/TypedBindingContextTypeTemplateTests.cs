@@ -24,7 +24,14 @@ public class TypedBindingContextTypeTemplateTests
 	[TestCase("new CollectionView().Bind(ItemsView.ItemsSourceProperty, static (PersonViewModel vm) => vm.Stories).EmptyView({|#1:\"No stories\"|}).EmptyViewTemplate(() => new Label().Bind(Label.TextProperty, static ({|#0:PersonViewModel|} vm) => vm.Name))", "PersonViewModel", "string", "the CollectionView's EmptyView")]
 	[TestCase("new CollectionView().ItemTemplate(new TemplateSelector<object>().{|#1:Case<StoryModel>|}(() => new Label().Bind(Label.TextProperty, static ({|#0:CommentModel|} comment) => comment.Title)))", "CommentModel", "StoryModel", "an item that Case<StoryModel> matches")]
 	[TestCase("new CollectionView().ItemTemplate(new TemplateSelector<StoryModel>().{|#1:When|}(static story => story.Title is \"A\", () => new Label().Bind(Label.TextProperty, static ({|#0:PersonViewModel|} vm) => vm.Name)))", "PersonViewModel", "StoryModel", "an item that When matches")]
+	[TestCase("new CollectionView().{|#1:ItemTemplateSelector|}((StoryModel story) => new DataTemplate(() => new Label().Bind(Label.TextProperty, static ({|#0:PersonViewModel|} vm) => vm.Name)))", "PersonViewModel", "StoryModel", "an item that ItemTemplateSelector matches")]
+	[TestCase("new CollectionView().{|#1:ItemTemplateSelector|}((StoryModel story) => { if (isGrouped) { return new(() => new Label()); } return story.Title is \"A\" ? new DataTemplate(() => new Label()) : new DataTemplate(() => new Label().Bind(Label.TextProperty, static ({|#0:PersonViewModel|} vm) => vm.Name)); })", "PersonViewModel", "StoryModel", "an item that ItemTemplateSelector matches")]
+	[TestCase("new CollectionView().ItemsSource(person.Stories).{|#1:ItemTemplateSelector|}((StoryModel story) => story.Title switch { \"a\" => new DataTemplate(() => new Label()), _ => (new(() => new Label().Bind(Label.TextProperty, static ({|#0:PersonViewModel|} vm) => vm.Name))) })", "PersonViewModel", "StoryModel", "an item that ItemTemplateSelector matches")]
+	[TestCase("new CollectionView().{|#1:ItemTemplateSelector|}((StoryModel story) => new DataTemplate(() => new Label().Bind(Label.TextProperty, static ({|#0:PersonViewModel|} vm) => vm.Name)).Set(VisualElement.HeightRequestProperty, 40d))", "PersonViewModel", "StoryModel", "an item that ItemTemplateSelector matches")]
 	[TestCase("new VerticalStackLayout().ItemsSource({|#1:person.Stories|}).ItemTemplate(() => new Label().Bind(Label.TextProperty, static ({|#0:PersonViewModel|} vm) => vm.Name))", "PersonViewModel", "StoryModel", "an item of the VerticalStackLayout's ItemsSource")]
+	[TestCase("new CollectionView().ItemsSource({|#1:person.Stories|}).ItemTemplate(new DataTemplate(() => new Label().Bind(Label.TextProperty, static ({|#0:PersonViewModel|} vm) => vm.Name)).Set(VisualElement.HeightRequestProperty, 40d))", "PersonViewModel", "StoryModel", "an item of the " + items)]
+	[TestCase("new CollectionView().ItemsSource({|#1:person.Stories|}).ItemTemplate(new DataTemplate(() => new Label().Bind(Label.TextProperty, static ({|#0:PersonViewModel|} vm) => vm.Name)).Set(VisualElement.HeightRequestProperty, 40d).Bind(SemanticProperties.DescriptionProperty, BindingBase.Create(static (StoryModel story) => story.Title)))", "PersonViewModel", "StoryModel", "an item of the " + items)]
+	[TestCase("new CollectionView().ItemTemplate(new TemplateSelector<object>().{|#1:Case<StoryModel>|}(new DataTemplate(() => new Label().Bind(Label.TextProperty, static ({|#0:CommentModel|} comment) => comment.Title)).Set(VisualElement.HeightRequestProperty, 40d)))", "CommentModel", "StoryModel", "an item that Case<StoryModel> matches")]
 	public async Task Bind_InTemplateWithOtherContext_ReportsError(string view, string getterType, string contextType, string origin)
 	{
 		// Act & Assert
@@ -44,6 +51,7 @@ public class TypedBindingContextTypeTemplateTests
 	}
 
 	[TestCase("new CollectionView().ItemsSource(person.Stories).ItemTemplate(() => new Label().Bind(Label.TextProperty, static (StoryModel story) => story.Title))")]
+	[TestCase("new CollectionView().ItemsSource(person.Stories).ItemTemplateSelector((StoryModel item) => new DataTemplate(() => new Label().Bind(Label.TextProperty, static (StoryModel story) => story.Title)))")]
 	[TestCase("new CollectionView().ItemsSource(person.Groups).IsGrouped(true).ItemTemplate(() => new Label().Bind(Label.TextProperty, static (StoryModel story) => story.Title)).GroupHeaderTemplate(() => new Label().Bind(Label.TextProperty, static (StoryGroup group) => group.Title)).GroupFooterTemplate(() => new Label().Bind(Label.TextProperty, static (StoryGroup group) => group.Count))")]
 	[TestCase("new CollectionView().ItemsSource(person.Stories).Header(person.Header).HeaderTemplate(() => new Label().Bind(Label.TextProperty, static (HeaderInfo header) => header.Text))")]
 	[TestCase("new CollectionView().ItemsSource(person.Stories).Header(person).HeaderTemplate(() => new Label().Bind(Label.TextProperty, static (PersonViewModel vm) => vm.Name))")]
@@ -67,6 +75,10 @@ public class TypedBindingContextTypeTemplateTests
 	[TestCase("new CollectionView().ItemsSource(person.Groups).ItemTemplate(() => new Label().Bind(Label.TextProperty, static (PersonViewModel vm) => vm.Name))")]
 	[TestCase("new CollectionView().ItemsSource(person.Groups).GroupHeaderTemplate(() => new Label().Bind(Label.TextProperty, static (PersonViewModel vm) => vm.Name))")]
 	[TestCase("new CollectionView().ItemTemplate(() => new Label().Bind(Label.TextProperty, static (PersonViewModel vm) => vm.Name)).ItemTemplate(new FuncDataTemplateSelector<StoryModel>(story => new DataTemplate(() => new Label()))).ItemsSource(person.Stories)")]
+	[TestCase("new CollectionView().ItemTemplate(() => new Label().Bind(Label.TextProperty, static (PersonViewModel vm) => vm.Name)).ItemTemplateSelector((StoryModel story) => new DataTemplate(() => new Label())).ItemsSource(person.Stories)")]
+	[TestCase("new CollectionView().ItemTemplateSelector((object item) => new DataTemplate(() => new Label().Bind(Label.TextProperty, static (PersonViewModel vm) => vm.Name)))")]
+	[TestCase("new CollectionView().ItemTemplateSelector((ViewModelBase item) => new DataTemplate(() => new Label().Bind(Label.TextProperty, static (DerivedViewModel derived) => derived.Name)))")]
+	[TestCase("new CollectionView().ItemTemplateSelector((StoryModel story) => { var template = new DataTemplate(() => new Label().Bind(Label.TextProperty, static (PersonViewModel vm) => vm.Name)); return template; })")]
 	[TestCase("new CollectionView().HeaderTemplate(() => new Label().Bind(Label.TextProperty, static (StoryModel story) => story.Title))")]
 	[TestCase("new CollectionView().Header(new Label()).HeaderTemplate(() => new Label().Bind(Label.TextProperty, static (StoryModel story) => story.Title))")]
 	[TestCase("new CollectionView().Header(person).Header(person.Header).HeaderTemplate(() => new Label().Bind(Label.TextProperty, static (StoryModel story) => story.Title))")]
@@ -76,6 +88,7 @@ public class TypedBindingContextTypeTemplateTests
 	[TestCase("new ContentView().BindingContextOf(person.Selected).ControlTemplate(() => new Label().Bind(Label.TextProperty, static (StoryModel story) => story.Title))")]
 	[TestCase("new CollectionView().ItemsSource(person.Stories).ItemTemplate(new DataTemplate<StoryRow>())")]
 	[TestCase("new CollectionView().Header(\"Stories\").HeaderTemplate(() => new Label().Bind(Label.TextProperty, static (HeaderInfo header) => header.Text))")]
+	[TestCase("new VerticalStackLayout().ItemTemplateSelector((StoryModel story) => new DataTemplate(() => new Label().Bind(Label.TextProperty, static (PersonViewModel vm) => vm.Name)))")]
 	public async Task Bind_InTemplateWithUnknownContext_ReportsNothing(string view)
 	{
 		// Act & Assert
@@ -86,6 +99,33 @@ public class TypedBindingContextTypeTemplateTests
 	[TestCase("new ContentView().ControlTemplate(() => new Label().Bind(Label.TextProperty, BindingBase.Create(static (ContentView card) => card.AutomationId, source: RelativeBindingSource.TemplatedParent)))")]
 	[TestCase("new ContentView().ControlTemplate(() => new Border().Bind(BindableObject.BindingContextProperty, new Binding(\".\", source: RelativeBindingSource.TemplatedParent)).Content(new Label().Bind(Label.TextProperty, static (ContentView card) => card.AutomationId)))")]
 	public async Task Bind_ToTheTemplatedParent_ReportsNothing(string view)
+	{
+		// Act & Assert
+		await VerifyAnalyzerAsync(CreatePage(view));
+	}
+
+	// Set and Bind on a template act on the rows, whose BindingContext is the item, not the page's view model
+	[TestCase("new CollectionView().ItemTemplate(new DataTemplate<PersonRow>().Set(VisualElement.HeightRequestProperty, 40d).Bind(PersonRow.NameProperty, BindingBase.Create(static (StoryModel story) => story.Title)))")]
+	[TestCase("new CollectionView().ItemsSource(person.Stories).ItemTemplate(new DataTemplate<PersonRow>().Bind(PersonRow.NameProperty, BindingBase.Create(static (StoryModel story) => story.Title)))")]
+	[TestCase("new CollectionView().ItemsSource(person.Stories).ItemTemplate(sharedTemplate.Set(VisualElement.HeightRequestProperty, 40d).Bind(PersonRow.NameProperty, BindingBase.Create(static (StoryModel story) => story.Title)))")]
+	[TestCase("new CollectionView().ItemsSource(person.Stories).ItemTemplate(new DataTemplate(typeof(PersonRow)).Set(VisualElement.HeightRequestProperty, 40d).Bind(PersonRow.NameProperty, BindingBase.Create(static (StoryModel story) => story.Title)))")]
+	[TestCase("new CollectionView().ItemsSource(person.Stories).ItemTemplate(new DataTemplate(() => new Label().Bind(Label.TextProperty, static (StoryModel story) => story.Title)).Set(VisualElement.HeightRequestProperty, 40d))")]
+	[TestCase("new CollectionView().ItemsSource(person.Stories).ItemTemplate(new TemplateSelector<StoryModel>().Default(new DataTemplate<PersonRow>().Bind(PersonRow.NameProperty, BindingBase.Create(static (StoryModel story) => story.Title))))")]
+	[TestCase("new VerticalStackLayout().ItemsSource(person.Stories).ItemTemplate(new DataTemplate<PersonRow>().Set(VisualElement.HeightRequestProperty, 40d).Bind(PersonRow.NameProperty, BindingBase.Create(static (StoryModel story) => story.Title)))")]
+	[TestCase("new VerticalStackLayout().ItemsSource(person.Stories).EmptyViewTemplate(new DataTemplate<PersonRow>().Bind(PersonRow.NameProperty, BindingBase.Create(static (PersonViewModel vm) => vm.Name)))")]
+	public async Task Bind_OnADataTemplate_ReportsNothing(string view)
+	{
+		// Act & Assert
+		await VerifyAnalyzerAsync(CreatePage(view));
+	}
+
+	// A layout's empty view keeps a BindingContext that its template sets, and an app's own method can return another template
+	[TestCase("new CollectionView().ItemsSource(person.Stories).ItemTemplate(new DataTemplate(() => new Label().Bind(Label.TextProperty, static (PersonViewModel vm) => vm.Name)).Set(BindableObject.BindingContextProperty, person))")]
+	[TestCase("new CollectionView().ItemTemplateSelector((StoryModel story) => new DataTemplate(() => new Label().Bind(Label.TextProperty, static (PersonViewModel vm) => vm.Name)).Set(BindableObject.BindingContextProperty, person))")]
+	[TestCase("new CollectionView().ItemsSource(person.Stories).ItemTemplate(new DataTemplate(() => new Label().Bind(Label.TextProperty, static (PersonViewModel vm) => vm.Name)).Bind(BindableObject.BindingContextProperty, BindingBase.Create(static (StoryModel story) => story, source: new StoryModel())))")]
+	[TestCase("new CollectionView().ItemsSource(person.Stories).ItemTemplate(new DataTemplate(() => new Label().Bind(Label.TextProperty, static (PersonViewModel vm) => vm.Name)).Replaced())")]
+	[TestCase("new CollectionView().ItemsSource(person.Stories).ItemTemplate(new DataTemplate(() => new Label().Bind(Label.TextProperty, static (PersonViewModel vm) => vm.Name)).Set(VisualElement.HeightRequestProperty, 40d).Replaced())")]
+	public async Task Bind_InTemplateThatCanHaveAnotherContext_ReportsNothing(string view)
 	{
 		// Act & Assert
 		await VerifyAnalyzerAsync(CreatePage(view));
@@ -107,11 +147,18 @@ public class TypedBindingContextTypeTemplateTests
 		$$"""
 		class PeoplePage : ContentPage
 		{
+			readonly DataTemplate sharedTemplate = new DataTemplate<PersonRow>();
+
 			public PeoplePage(PersonViewModel person, bool isGrouped)
 			{
 				BindingContext = person;
 				Content = {{view}};
 			}
+		}
+
+		class PersonRow : ContentView
+		{
+			public static readonly BindableProperty NameProperty = BindableProperty.Create("Name", typeof(string), typeof(PersonRow));
 		}
 
 		class StoryRow : ContentView
@@ -121,11 +168,15 @@ public class TypedBindingContextTypeTemplateTests
 
 		static class AppExtensions
 		{
+			public static DataTemplate Replaced(this DataTemplate template) => new(() => new Label());
+
 			public static TView BindingContextOf<TView>(this TView view, object? bindingContext) where TView : View
 			{
 				view.BindingContext = bindingContext;
 				return view;
 			}
+
+			public static VerticalStackLayout ItemTemplateSelector<TItem>(this VerticalStackLayout view, Func<TItem, DataTemplate> select) => view;
 
 			public static CollectionView Header(this CollectionView view, string title)
 			{

@@ -120,6 +120,39 @@ class TemplateMethodTests : BaseMarkupTestFixture
 	}
 
 	[Test]
+	public void ItemTemplateSelector_TypedLambda_ChoosesTheTemplateOfEachItem()
+	{
+		// Arrange
+		var shortTemplate = new DataTemplate(() => new Label());
+		var longTemplate = new DataTemplate(() => new Label());
+		var collectionView = new CollectionView();
+
+		// Act
+		var returned = collectionView.ItemTemplateSelector((string text) => text.Length < 5 ? shortTemplate : longTemplate);
+
+		// Assert
+		var selector = (DataTemplateSelector)collectionView.ItemTemplate;
+		using (Assert.EnterMultipleScope())
+		{
+			Assert.That(returned, Is.SameAs(collectionView));
+			Assert.That(selector.SelectTemplate("Hi", collectionView), Is.SameAs(shortTemplate));
+			Assert.That(selector.SelectTemplate("Hello", collectionView), Is.SameAs(longTemplate));
+		}
+	}
+
+	[Test]
+	public void ItemTemplateSelector_NullLambda_ThrowsArgumentNullException()
+	{
+		// Arrange
+		Func<string, DataTemplate>? selectTemplate = null;
+
+		// Act & Assert
+#pragma warning disable CS8604 // An app without nullable annotations can pass null
+		Assert.That(() => new CollectionView().ItemTemplateSelector(selectTemplate), Throws.ArgumentNullException.With.Property(nameof(ArgumentNullException.ParamName)).EqualTo("selectTemplate"));
+#pragma warning restore CS8604
+	}
+
+	[Test]
 	public void ControlTemplate_WithContentPresenter_ShowsTheContent()
 	{
 		// Arrange
@@ -152,10 +185,15 @@ class TemplateMethodTests : BaseMarkupTestFixture
 	[Test]
 	public void SupportDerivedFromCollectionViewCarouselViewIndicatorViewAndContentView()
 	{
+		// Arrange
+		var template = new DataTemplate(loadLabel);
+
 		// Act & Assert
 		using (Assert.EnterMultipleScope())
 		{
 			Assert.That(new DerivedCollectionView().ItemTemplate(loadLabel).EmptyViewTemplate(loadLabel).HeaderTemplate(loadLabel).FooterTemplate(loadLabel).GroupHeaderTemplate(loadLabel).GroupFooterTemplate(loadLabel).VerticalList(8).HorizontalList().VerticalGrid(2).HorizontalGrid(2, 4, 4), Is.InstanceOf<DerivedCollectionView>());
+			Assert.That(new DerivedCollectionView().ItemTemplateSelector((string _) => template).VerticalList(), Is.InstanceOf<DerivedCollectionView>());
+			Assert.That(new DerivedCarouselView().ItemTemplateSelector((string _) => template).HorizontalList(), Is.InstanceOf<DerivedCarouselView>());
 			Assert.That(new DerivedCarouselView().ItemTemplate(loadLabel).VerticalList(8).HorizontalList().IndicatorView(new IndicatorView()), Is.InstanceOf<DerivedCarouselView>());
 			Assert.That(new DerivedIndicatorView().IndicatorTemplate(loadLabel).LinkTo(new CarouselView()), Is.InstanceOf<DerivedIndicatorView>());
 			Assert.That(new DerivedContentView().ControlTemplate(loadLabel), Is.InstanceOf<DerivedContentView>());
