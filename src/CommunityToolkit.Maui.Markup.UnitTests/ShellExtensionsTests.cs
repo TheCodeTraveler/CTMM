@@ -1,11 +1,14 @@
 using CommunityToolkit.Maui.Markup.UnitTests.Base;
 using CommunityToolkit.Maui.Markup.UnitTests.Mocks;
+using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
 
 namespace CommunityToolkit.Maui.Markup.UnitTests;
 
 class ShellExtensionsTests : BaseMarkupTestFixture
 {
+	const string registeredRoute = "page-with-service";
+
 	// A deferral that never completes must fail its test, not stop the whole run
 	static readonly TimeSpan navigationTimeout = TimeSpan.FromSeconds(10);
 
@@ -250,6 +253,180 @@ class ShellExtensionsTests : BaseMarkupTestFixture
 		}
 	}
 
+	[Test]
+	public void Items_EveryKindOfItem_IsAddedInOrder()
+	{
+		// Arrange
+		var flyoutItem = new FlyoutItem().Title("flyout item").Items(CreateContent("inside"));
+		string[] titles = ["listed", "also listed"];
+
+		// Act
+		var shell = new DerivedShell()
+			.Items(new ContentPage { Title = "page" }, null, CreateContent("content"))
+			.Items(flyoutItem, new TabBar().Title("tab bar"), new Tab().Title("tab").Items(CreateContent("inside tab")), new MenuItem { Text = "menu item" })
+			.Items([.. titles.Select(CreateContent)]);
+
+		// Assert
+		using (Assert.EnterMultipleScope())
+		{
+			Assert.That(shell, Is.InstanceOf<DerivedShell>());
+			Assert.That(shell.Items.Select(static item => item.Title), Is.EqualTo(new[] { "page", "content", "flyout item", "tab bar", "tab", "menu item", "listed", "also listed" }));
+		}
+	}
+
+	[Test]
+	public void Items_NullFlyoutItemOrTabBar_IsIgnored()
+	{
+		// Act
+		var shell = new Shell().Items((FlyoutItem?)null, (TabBar?)null, (ShellItem?)null, CreateContent("a"));
+
+		// Assert
+		Assert.That(shell.Items, Has.Count.EqualTo(1));
+	}
+
+	static IEnumerable<TestCaseData<Action>> NullsThatMauiConverts =>
+	[
+		new TestCaseData<Action>(static () => new Shell().Items((Tab?)null!)).SetArgDisplayNames("Tab"),
+		new TestCaseData<Action>(static () => new Shell().Items((ShellContent?)null!)).SetArgDisplayNames("ShellContent"),
+		new TestCaseData<Action>(static () => new Shell().Items((ContentPage?)null!)).SetArgDisplayNames("ContentPage"),
+		new TestCaseData<Action>(static () => new Shell().Items((MenuItem?)null!)).SetArgDisplayNames("MenuItem")
+	];
+
+	[TestCaseSource(nameof(NullsThatMauiConverts))]
+	public void Items_NullThatMauiConverts_ThrowsNullReferenceException(Action addNull)
+	{
+		// Act & Assert
+		Assert.Throws<NullReferenceException>(() => addNull());
+	}
+
+	[Test]
+	public void CurrentItem_AfterItems_ShowsTheItem()
+	{
+		// Arrange
+		var second = CreateContent("second");
+		var shell = new Shell().Items(CreateContent("first"), second);
+
+		// Act
+		shell.CurrentItem(second);
+
+		// Assert
+		Assert.That(shell.CurrentPage.Title, Is.EqualTo("second page"));
+	}
+
+	[Test]
+	public void CurrentItem_TabInsideATabBar_ShowsThatTab()
+	{
+		// Arrange
+		var second = new Tab().Items(CreateContent("second"));
+		var shell = new Shell().Items(CreateContent("start"), new TabBar().Items(CreateContent("first"), second));
+
+		// Act
+		shell.CurrentItem(second);
+
+		// Assert
+		Assert.That(shell.CurrentPage.Title, Is.EqualTo("second page"));
+	}
+
+	[Test]
+	public void CurrentItem_Null_ThrowsArgumentNullException()
+	{
+		// Act & Assert
+		var exception = Assert.Throws<ArgumentNullException>(static () => new Shell().CurrentItem(null!));
+		Assert.That(exception.ParamName, Is.EqualTo("currentItem"));
+	}
+
+	[Test]
+	public async Task RegisterRoute_SamePageTwice_OpensThePageWithItsService()
+	{
+		// Arrange
+		var builder = MauiApp.CreateBuilder();
+		builder.Services.AddSingleton<PageService>();
+		var handler = new ShellHandlerStub();
+		handler.SetMauiContext(new HandlersContextStub(builder.Build().Services));
+		var shell = new Shell { Handler = handler }.Items(CreateContent("start"));
+
+		// Act
+		shell.RegisterRoute<PageWithService>(registeredRoute).RegisterRoute<PageWithService>(registeredRoute);
+		await shell.GoToAsync(registeredRoute);
+
+		// Assert
+		Assert.That(shell.CurrentPage, Is.InstanceOf<PageWithService>().With.Property(nameof(PageWithService.Service)).Not.Null);
+	}
+
+	[Test]
+	public void RegisterRoute_RouteOfAnotherPage_ThrowsArgumentException()
+	{
+		// Arrange
+		var shell = new Shell().RegisterRoute<PageWithService>(registeredRoute);
+
+		// Act & Assert
+		Assert.Throws<ArgumentException>(() => shell.RegisterRoute<ContentPage>(registeredRoute));
+	}
+
+	[TearDown]
+	public void UnregisterRoute() => Routing.UnRegisterRoute(registeredRoute);
+
+	[Test]
+	public void ShellBackgroundColor_NullOnAPage_ShowsTheColorOfTheShell()
+	{
+		// Arrange
+		var page = new ContentPage().ShellBackgroundColor(Colors.Black);
+		var shell = new Shell().ShellBackgroundColor(Colors.Navy).Items(new TabBar().Items(page));
+
+		// Act
+		page.ShellBackgroundColor(null);
+
+		// Assert
+		Assert.That(GetAppearance(shell).BackgroundColor, Is.EqualTo(Colors.Navy));
+	}
+
+	[Test]
+	public void ShellTabBarIsVisible_OnTheShellBeforeItems_WinsOverThePage([Values] bool isSetBeforeItems)
+	{
+		// Arrange
+		var page = new ContentPage().ShellTabBarIsVisible(false);
+		var shell = new Shell();
+		var tabBar = new TabBar();
+
+		// Act
+		if (isSetBeforeItems)
+		{
+			shell.ShellTabBarIsVisible(true).Items(tabBar.Items(page));
+		}
+		else
+		{
+			shell.Items(tabBar.Items(page)).ShellTabBarIsVisible(true);
+		}
+
+		// Assert
+		Assert.That(((IShellItemController)tabBar).ShowTabs, Is.EqualTo(isSetBeforeItems));
+	}
+
+	[Test]
+	public void ShellMenuItemTemplate_OnAShellContent_WinsOverTheMenuItemsOwn()
+	{
+		// Arrange
+		var (contentTemplate, menuItemTemplate) = (new DataTemplate(), new DataTemplate());
+		var menuItem = new MenuItem().ShellMenuItemTemplate(menuItemTemplate);
+		var shell = new Shell().Items(new ShellContent().Content(new ContentPage()).MenuItems(menuItem).ShellMenuItemTemplate(contentTemplate));
+
+		// Act
+		var template = ((IShellController)shell).GetFlyoutItemDataTemplate(menuItem);
+
+		// Assert
+		Assert.That(template, Is.SameAs(contentTemplate));
+	}
+
+	static ShellContent CreateContent(string title) => new ShellContent().Title(title).Content(new ContentPage { Title = $"{title} page" });
+
+	static ShellAppearance GetAppearance(Shell shell)
+	{
+		var observer = new AppearanceObserver();
+		((IShellController)shell).AddAppearanceObserver(observer, shell.CurrentItem.CurrentItem);
+
+		return observer.Appearance ?? throw new InvalidOperationException("The Shell has no appearance");
+	}
+
 	static Shell CreateShell()
 	{
 		var shell = new Shell { Items = { CreateContent("edit"), CreateContent("list") } };
@@ -261,4 +438,20 @@ class ShellExtensionsTests : BaseMarkupTestFixture
 	}
 
 	static string GetLocation(Shell shell) => shell.CurrentState.Location.OriginalString;
+
+	sealed class DerivedShell : Shell;
+
+	sealed class PageService;
+
+	sealed class PageWithService(PageService service) : ContentPage
+	{
+		public PageService Service { get; } = service;
+	}
+
+	sealed class AppearanceObserver : IAppearanceObserver
+	{
+		public ShellAppearance? Appearance { get; private set; }
+
+		public void OnAppearanceChanged(ShellAppearance appearance) => Appearance = appearance;
+	}
 }
