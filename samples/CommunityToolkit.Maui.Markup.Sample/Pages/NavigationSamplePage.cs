@@ -6,6 +6,7 @@ sealed partial class NavigationSamplePage : PagesSampleContentPage
 	{
 		// iOS and Mac Catalyst show this on the back button of the page that is pushed on top of this one
 		this.NavigationPageBackButtonTitle("Overview")
+			.NavigationPageBackButtonAccessibilityLabel("Label of the page below")
 			.Content(new VerticalStackLayout()
 				.Spacing(12)
 				.Padding(16)

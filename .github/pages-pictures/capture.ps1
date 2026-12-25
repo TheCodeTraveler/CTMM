@@ -1,0 +1,272 @@
+param([string]$Output)
+
+$ErrorActionPreference = 'Stop'
+New-Item -ItemType Directory -Force $Output | Out-Null
+$Output = (Resolve-Path $Output).Path
+
+Add-Type -AssemblyName System.Drawing, System.Windows.Forms, UIAutomationClient, UIAutomationTypes, WindowsBase
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public static class Native {
+    [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int command);
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
+    [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
+    [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, int data, IntPtr extra);
+    [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out Rect rect, int size);
+}
+'@
+[Native]::SetProcessDPIAware() | Out-Null
+
+try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { Write-Host "Set-DisplayResolution failed: $_" }
+Start-Sleep 3
+"screen: $([System.Windows.Forms.Screen]::PrimaryScreen.Bounds)" | Tee-Object "$Output/info.txt"
+
+$exe = Get-ChildItem samples/CommunityToolkit.Maui.Markup.Sample/bin/Release -Recurse -Filter CommunityToolkit.Maui.Markup.Sample.exe | Select-Object -First 1
+if (-not $exe) { throw 'no exe' }
+
+function Save-Picture($path, $x, $y, $width, $height) {
+    $bitmap = [System.Drawing.Bitmap]::new($width, $height)
+    $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+    $graphics.CopyFromScreen($x, $y, 0, 0, $bitmap.Size)
+    $bitmap.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
+    $graphics.Dispose()
+    $bitmap.Dispose()
+}
+
+function Get-WindowBounds($window) {
+    $rect = New-Object Native+Rect
+    [Native]::DwmGetWindowAttribute($window, 9, [ref]$rect, 16) | Out-Null
+    $rect
+}
+
+function Get-Texts($window) {
+    $root = [System.Windows.Automation.AutomationElement]::FromHandle($window)
+    $condition = [System.Windows.Automation.PropertyCondition]::new(
+        [System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Text)
+    foreach ($element in $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $condition)) {
+        $bounds = $element.Current.BoundingRectangle
+        if (-not $element.Current.IsOffscreen -and -not $bounds.IsEmpty) {
+            [pscustomobject]@{ name = $element.Current.Name; x = $bounds.X; y = $bounds.Y; width = $bounds.Width; height = $bounds.Height }
+        }
+    }
+}
+
+function Save-Window($window, $name) {
+    $rect = Get-WindowBounds $window
+    Save-Picture "$Output/$name.png" $rect.Left $rect.Top ($rect.Right - $rect.Left) ($rect.Bottom - $rect.Top)
+    $texts = @(Get-Texts $window)
+    @{ window = @{ x = $rect.Left; y = $rect.Top }; texts = $texts } | ConvertTo-Json -Depth 4 | Set-Content "$Output/$name.json"
+}
+
+function Set-WindowSize($window, $width, $height) {
+    [Native]::ShowWindow($window, 9) | Out-Null
+    [Native]::SetWindowPos($window, [IntPtr](-1), 0, 0, $width, $height, 0x0040) | Out-Null
+    [Native]::SetForegroundWindow($window) | Out-Null
+    Start-Sleep 4
+}
+
+function Move-CursorAway { [Native]::SetCursorPos(1900, 500) | Out-Null }
+
+function Get-Elements($app) {
+    $condition = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $app.Id)
+    foreach ($top in [System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $condition)) {
+        $top
+        $top.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+    }
+}
+
+function Save-Elements($app, $name) {
+    Get-Elements $app | ForEach-Object {
+        $current = $_.Current
+        "$($current.ControlType.ProgrammaticName)`t$($current.AutomationId)`t$($current.Name)`t$($current.IsEnabled)`t$($current.IsOffscreen)`t$($current.BoundingRectangle)"
+    } | Set-Content "$Output/$name.elements.txt"
+}
+
+function Invoke-Click($element) {
+    $bounds = $element.Current.BoundingRectangle
+    [Native]::SetCursorPos([int]($bounds.X + $bounds.Width / 2), [int]($bounds.Y + $bounds.Height / 2)) | Out-Null
+    Start-Sleep -Milliseconds 300
+    [Native]::mouse_event(0x0002, 0, 0, 0, [IntPtr]::Zero)
+    Start-Sleep -Milliseconds 80
+    [Native]::mouse_event(0x0004, 0, 0, 0, [IntPtr]::Zero)
+    Start-Sleep 1
+}
+
+$script:failures = @()
+$script:number = 0
+
+function Write-Info($text) { "$theme $text" | Tee-Object -Append "$Output/info.txt" }
+
+function Save-State($name) {
+    Move-CursorAway
+    Start-Sleep 1
+    try { Save-Window $window "$theme-$name" } catch { Write-Info "no picture for ${name}: $_" }
+    try { Save-Elements $app "$theme-$name" } catch { Write-Info "no elements for ${name}: $_" }
+}
+
+function Invoke-Step($name, [scriptblock]$action) {
+    try {
+        if ($app.HasExited) { throw "the app has exited with code $($app.ExitCode)" }
+        & $action
+        Start-Sleep 2
+        if ($app.HasExited) { throw "the app has exited with code $($app.ExitCode)" }
+        Write-Info "OK: $name"
+    }
+    catch {
+        $script:failures += "$theme ${name}: $_"
+        Write-Info "FAILED: ${name}: $_"
+    }
+    if (-not $app.HasExited) { Save-State $name }
+}
+
+function Find-Elements([scriptblock]$isMatch) {
+    Get-Elements $app |
+        Where-Object { -not $_.Current.IsOffscreen -and -not $_.Current.BoundingRectangle.IsEmpty } |
+        Where-Object $isMatch |
+        Sort-Object { $_.Current.BoundingRectangle.Y }, { $_.Current.BoundingRectangle.X }
+}
+
+function Wait-Element([scriptblock]$isMatch, $description, $seconds = 20) {
+    $deadline = (Get-Date).AddSeconds($seconds)
+    while ((Get-Date) -lt $deadline) {
+        # UI Automation throws for an element that goes away while the page changes
+        try { $found = Find-Elements $isMatch | Select-Object -First 1 } catch { $found = $null }
+        if ($found) { return $found }
+        Start-Sleep 1
+    }
+    throw "not found: $description"
+}
+
+function Invoke-ClickOn([scriptblock]$isMatch, $description) {
+    $element = Wait-Element $isMatch $description
+    $script:number++
+    try { Save-Elements $app ("{0}-before-click-{1:d2}" -f $theme, $script:number) } catch { Write-Info "no elements before the click: $_" }
+    Write-Info "click $($script:number): $description ($($element.Current.ControlType.ProgrammaticName), $($element.Current.AutomationId), $($element.Current.BoundingRectangle))"
+    Invoke-Click $element
+}
+
+function Invoke-Button($name) {
+    Invoke-ClickOn { $_.Current.Name -eq $name -and $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Button } "the button $name"
+}
+
+# A tab has the same name as the title above its page, so the text elements come last
+function Invoke-Tab($name) {
+    $isItem = { $_.Current.Name -eq $name -and $_.Current.ControlType -in [System.Windows.Automation.ControlType]::ListItem, [System.Windows.Automation.ControlType]::TabItem }
+    if (-not (Find-Elements $isItem | Select-Object -First 1)) { $isItem = { $_.Current.Name -eq $name } }
+    Invoke-ClickOn $isItem "the tab $name"
+}
+
+function Test-Menu { [bool](Find-Elements { $_.Current.Name -eq "Back to samples" } | Select-Object -First 1) }
+
+function Open-Menu {
+    Invoke-ClickOn { $_.Current.AutomationId -eq "TogglePaneButton" } "the button that opens the menu"
+    Start-Sleep 2
+    if (-not (Test-Menu)) { throw "the menu did not open" }
+}
+
+# The open pane can cover its button, and a popover pane closes on a click beside it
+function Close-Menu {
+    $rect = Get-WindowBounds $window
+    [Native]::SetCursorPos($rect.Right - 40, [int](($rect.Top + $rect.Bottom) / 2)) | Out-Null
+    Start-Sleep -Milliseconds 300
+    [Native]::mouse_event(0x0002, 0, 0, 0, [IntPtr]::Zero)
+    Start-Sleep -Milliseconds 80
+    [Native]::mouse_event(0x0004, 0, 0, 0, [IntPtr]::Zero)
+    Start-Sleep 2
+    Write-Info "menu items still reported on screen after closing: $(Test-Menu)"
+}
+
+function Open-Pages {
+    Invoke-ClickOn { $_.Current.AutomationId -eq "MoreButton" } "the toolbar menu button"
+    Invoke-ClickOn { $_.Current.Name -eq "Pages" -and $_.Current.ControlType -ne [System.Windows.Automation.ControlType]::Window } "the menu item Pages"
+    Start-Sleep 4
+    Wait-Element { $_.Current.Name -eq "Mark all as read" } "the inbox" | Out-Null
+}
+
+function Save-BackButton {
+    $back = Wait-Element { $_.Current.AutomationId -eq "NavigationViewBackButton" } "the back button"
+    Write-Info "back button name on the pushed page: '$($back.Current.Name)' help text: '$($back.Current.HelpText)'"
+}
+
+function Start-Sample {
+    $script:app = Start-Process $exe.FullName -PassThru
+    $deadline = (Get-Date).AddSeconds(120)
+    while ($script:app.MainWindowHandle -eq 0) {
+        if ($script:app.HasExited -or (Get-Date) -gt $deadline) { throw "no window (exited: $($script:app.HasExited))" }
+        Start-Sleep 1
+        $script:app.Refresh()
+    }
+    $script:window = $script:app.MainWindowHandle
+    Set-WindowSize $script:window 900 1040
+    Start-Sleep 10
+}
+
+function Stop-Sample {
+    if ($script:app -and -not $script:app.HasExited) { Stop-Process -Id $script:app.Id -Force }
+    $script:app = $null
+    Start-Sleep 3
+}
+
+function Set-Theme($name) {
+    Set-ItemProperty -Path HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize -Name AppsUseLightTheme -Value ([int]($name -eq "light")) -Type DWord
+}
+
+function Invoke-Flow {
+    Save-State "00-news"
+    Invoke-Step "01-inbox-badge" { Open-Pages }
+    Invoke-Step "02-badge-gone" { Invoke-Button "Mark all as read" }
+    Invoke-Step "03-search" { Invoke-Button "Search messages" }
+    Invoke-Step "04-search-query" {
+        Invoke-ClickOn { $_.Current.Name -eq "Search messages" -and $_.Current.ControlType -notin [System.Windows.Automation.ControlType]::Text, [System.Windows.Automation.ControlType]::Button } "the search bar"
+        [System.Windows.Forms.SendKeys]::SendWait("review")
+    }
+    Invoke-Step "05-navigation-tab" { Invoke-Tab "Navigation" }
+    Invoke-Step "06-pushed" { Invoke-Button "Open a page"; Start-Sleep 2; Save-BackButton }
+    Invoke-Step "07-back-again" { Invoke-ClickOn { $_.Current.AutomationId -eq "NavigationViewBackButton" } "the back button" }
+    Invoke-Step "08-no-navigation-bar" { Invoke-Button "Open without a navigation bar" }
+    Invoke-Step "09-closed" { Invoke-Button "Close" }
+    Invoke-Step "10-menu" { Open-Menu }
+    Invoke-Step "11-menu-closed" { Close-Menu }
+    Invoke-Step "12-topics-first" { Open-Menu; Invoke-Button "Tabs from a list" }
+    Invoke-Step "13-topic-2" { Invoke-Tab "Bindings" }
+    Invoke-Step "13-topic-3" { Invoke-Tab "Styles" }
+    Invoke-Step "14-show-last-topic" { Invoke-Tab "Layouts"; Start-Sleep 2; Invoke-Button "Show the last topic" }
+    Invoke-Step "15-menu-over-topics" { Open-Menu }
+    Invoke-Step "16-tabs-again" { Invoke-Button "Tabs" }
+    foreach ($round in 1..3) {
+        Invoke-Step "17-samples-$round" { Open-Menu; Invoke-Button "Back to samples"; Start-Sleep 4; Wait-Element { $_.Current.AutomationId -eq "MoreButton" } "the news page" | Out-Null }
+        Invoke-Step "18-pages-again-$round" { Open-Pages }
+    }
+}
+
+try {
+    foreach ($theme in "light", "dark") {
+        Set-Theme $theme
+        try { Start-Sample; Invoke-Flow }
+        catch { $script:failures += "$theme run: $_"; Write-Info "FAILED: run: $_" }
+        Stop-Sample
+    }
+
+    $theme = "badge-text"
+    Set-Theme "light"
+    $env:PAGES_BADGE = "New"
+    try {
+        Start-Sample
+        Invoke-Step "01-badge-New" { Open-Pages }
+    }
+    catch { $script:failures += "$theme run: $_"; Write-Info "FAILED: run: $_" }
+    Stop-Sample
+}
+finally {
+    if ($script:failures) {
+        Get-WinEvent -FilterHashtable @{ LogName = "Application"; Level = 1, 2; StartTime = (Get-Date).AddMinutes(-30) } -ErrorAction SilentlyContinue |
+            Format-List TimeCreated, ProviderName, Id, Message | Out-String -Width 300 | Set-Content "$Output/eventlog.txt"
+        Save-Picture "$Output/desktop.png" 0 0 ([System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Width) ([System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Height)
+    }
+}
+
+if ($script:failures) { throw "$($script:failures.Count) steps failed:`n$($script:failures -join [Environment]::NewLine)" }

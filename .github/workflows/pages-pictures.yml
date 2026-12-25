@@ -1,0 +1,50 @@
+name: Pages Pictures
+
+on:
+  push:
+    branches:
+      - pages-pictures
+
+permissions:
+  contents: read
+
+env:
+  NET_VERSION: '11.0.x'
+  MauiWorkloadSetVersion: '11.0.101.1'
+  Sample: 'samples/CommunityToolkit.Maui.Markup.Sample/CommunityToolkit.Maui.Markup.Sample.csproj'
+
+jobs:
+  pictures:
+    name: Pictures
+    runs-on: windows-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: ${{ env.NET_VERSION }}
+          dotnet-quality: 'ga'
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: 'microsoft'
+          java-version: '21'
+
+      - name: Install .NET MAUI Workload
+        run: dotnet workload install maui --version ${{ env.MauiWorkloadSetVersion }}
+
+      - name: Build the Sample for Windows, unpackaged
+        run: dotnet build ${{ env.Sample }} -c Release -f net11.0-windows10.0.19041.0 -p:WindowsPackageType=None -p:WindowsAppSDKSelfContained=true -p:RuntimeIdentifierOverride=win-x64
+
+      - name: Take the pictures
+        shell: pwsh
+        timeout-minutes: 25
+        run: ./.github/pages-pictures/capture.ps1 -Output pictures
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: pictures
+          path: pictures/
+          if-no-files-found: warn

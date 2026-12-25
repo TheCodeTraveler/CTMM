@@ -6,7 +6,7 @@ sealed partial class InboxViewModel : BaseViewModel
 
 	// null removes the badge, and "" would show a dot
 	[ObservableProperty]
-	public partial string? BadgeText { get; private set; } = "3";
+	public partial string? BadgeText { get; private set; } = Environment.GetEnvironmentVariable("PAGES_BADGE") ?? "3";
 
 	[RelayCommand]
 	void MarkAllAsRead() => BadgeText = null;
