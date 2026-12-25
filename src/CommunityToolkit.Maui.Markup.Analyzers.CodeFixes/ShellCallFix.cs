@@ -12,7 +12,11 @@ sealed record ShellCallFix(string Title, string EquivalenceKey, ImmutableArray<(
 	public static async Task<Solution?> ApplyAsync(Solution solution, IEnumerable<(DocumentId DocumentId, TextChange Change)> changes, CancellationToken cancellationToken)
 	{
 		var changedSolution = solution;
-		var changedDocuments = changes.ToLookup(static change => change.DocumentId, static change => change.Change);
+		// In an app for several platforms, each file is in one project per platform, and the changed file has to compile in all of them
+		var changedDocuments = changes
+			.SelectMany(change => solution.GetDocument(change.DocumentId)!.GetLinkedDocumentIds().Add(change.DocumentId).Select(documentId => (DocumentId: documentId, change.Change)))
+			.Distinct()
+			.ToLookup(static change => change.DocumentId, static change => change.Change);
 		foreach (var documentChanges in changedDocuments)
 		{
 			var text = await solution.GetDocument(documentChanges.Key)!.GetTextAsync(cancellationToken).ConfigureAwait(false);

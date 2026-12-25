@@ -108,6 +108,9 @@
   <data name="ShellCallIgnoredMessageFormat" xml:space="preserve">
     <value>'{0}' on '{1}' is ignored on {2}. Set it on {3}{4}.</value>
   </data>
+  <data name="ShellCallOwnRouteMessageFormat" xml:space="preserve">
+    <value>Markup's Route() doesn't set '{0}.Route'. Set the property directly.</value>
+  </data>
   <data name="ShellCallIgnoredLimitAdvice" xml:space="preserve">
     <value>, or limit the call with {0}</value>
   </data>

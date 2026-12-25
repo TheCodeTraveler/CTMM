@@ -349,6 +349,15 @@ namespace CommunityToolkit.Maui.Markup.Analyzers {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Markup&apos;s Route() doesn&apos;t set &apos;{0}.Route&apos;. Set the property directly..
+        /// </summary>
+        internal static string ShellCallOwnRouteMessageFormat {
+            get {
+                return ResourceManager.GetString("ShellCallOwnRouteMessageFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to , or limit the call with {0}.
         /// </summary>
         internal static string ShellCallIgnoredLimitAdvice {

@@ -131,6 +131,42 @@ public class ShellSettingTests
 		Assert.That(contents.Select(static content => (content.Title, content.Route)), Is.EqualTo(new[] { ("Home", "home"), ("Other", "IMPL_other") }));
 	}
 
+	[Test]
+	public async Task Route_OnThePageOrOnItsShellContent_OnlyTheShellContentOpens()
+	{
+		// Arrange
+		var before = new Shell().Items(new ContentPage(), new ContentPage { Title = "Home" }.Route("home"));
+		var after = new Shell().Items(new ContentPage(), ((ShellContent)new ContentPage { Title = "Home" }).Route("home"));
+
+		// Act
+		await after.GoToAsync("//home");
+
+		// Assert
+		using (Assert.EnterMultipleScope())
+		{
+			Assert.That(async () => await before.GoToAsync("//home"), Throws.Exception);
+			Assert.That(after.CurrentPage.Title, Is.EqualTo("Home"));
+		}
+	}
+
+	static readonly TestCaseData<Func<Page>>[] pagesThatShellCantShow =
+	[
+		new TestCaseData<Func<Page>>(static () => new NavigationPage(new ContentPage())).SetArgDisplayNames("NavigationPage"),
+		new TestCaseData<Func<Page>>(static () => new TabbedPage()).SetArgDisplayNames("TabbedPage"),
+		new TestCaseData<Func<Page>>(static () => new FlyoutPage { Flyout = new ContentPage { Title = "Menu" }, Detail = new ContentPage() }).SetArgDisplayNames("FlyoutPage")
+	];
+
+	// MCTM019 is a build error, so a .NET MAUI that can show one of them has to fail a test
+	[TestCaseSource(nameof(pagesThatShellCantShow))]
+	public void GetOrCreateContent_PageThatShellCantShow_ThrowsNotSupportedException(Func<Page> createPage)
+	{
+		// Arrange
+		IShellContentController content = new ShellContent().Content(createPage());
+
+		// Act & Assert
+		Assert.Throws<NotSupportedException>(() => content.GetOrCreateContent());
+	}
+
 	static bool ThrowsInvalidCast(Action call)
 	{
 		try

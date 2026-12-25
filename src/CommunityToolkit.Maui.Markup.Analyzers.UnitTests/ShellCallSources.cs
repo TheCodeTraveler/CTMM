@@ -25,6 +25,9 @@ static class ShellCallSources
 			static readonly bool isAdmin = DateTime.Now.Ticks > 0;
 			static readonly bool isApple = OperatingSystem.IsIOS();
 			readonly SearchHandler search = new();
+			readonly FlyoutItem startItem = new();
+
+			static System.Threading.Tasks.Task<double> GetWidth() => System.Threading.Tasks.Task.FromResult(300d);
 
 			public AppShell(Page unknownPage, Element unknownElement, BaseShellItem unknownItem)
 			{
@@ -61,7 +64,7 @@ static class ShellCallSources
 			TestCode = source,
 			FixedCode = fixedSource,
 			CodeActionEquivalenceKey = equivalenceKey,
-			// MCTM019 has two messages
+			// MCTM019 and MCTM020 have two messages each
 			MarkupOptions = MarkupOptions.UseFirstDescriptor,
 			PlatformSymbol = platformSymbol
 		};

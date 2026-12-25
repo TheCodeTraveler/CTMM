@@ -1,3 +1,5 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Testing;
 using NUnit.Framework;
 using static CommunityToolkit.Maui.Markup.Analyzers.UnitTests.ShellCallSources;
 
@@ -21,8 +23,8 @@ public class ShellCallAnalyzerTests
 	const string pageOrShell = "the page or the Shell";
 	const string openedPage = "the page that Shell opens";
 	const string flyoutRow = "the ShellContent, Tab, FlyoutItem or MenuItem";
-	const string rowOrShell = "the ShellContent, Tab, FlyoutItem or Shell";
-	const string menuItemOrAbove = "the MenuItem, its ShellContent or the Shell";
+	const string rowOrShell = "the ShellContent, Tab, FlyoutItem or Shell (for a MenuItem, call ShellMenuItemTemplate)";
+	const string menuItemOrAbove = "the MenuItem, its ShellContent or the Shell (for a FlyoutItem or Tab, call ShellItemTemplate)";
 	const string shellItem = "the ShellContent, Tab, FlyoutItem or TabBar";
 
 	static readonly string[] allPlatforms = [android, iOS, macCatalyst, windows];
@@ -68,6 +70,7 @@ public class ShellCallAnalyzerTests
 		new("new ShellContent().{|#0:ShellFlyoutBackdrop|}(Brush.Red);", "ShellFlyoutBackdrop", "ShellContent", "the Shell"),
 		new("new TabBar().{|#0:ShellItemTemplate|}(new DataTemplate());", "ShellItemTemplate", "TabBar", rowOrShell),
 		new("new FlyoutItem().{|#0:ShellMenuItemTemplate|}(new DataTemplate());", "ShellMenuItemTemplate", "FlyoutItem", menuItemOrAbove),
+		new("new MenuItem().{|#0:ShellItemTemplate|}(new DataTemplate());", "ShellItemTemplate", "MenuItem", rowOrShell),
 		// Another object
 		new("new Grid().{|#0:ShellNavBarIsVisible|}(false);", "ShellNavBarIsVisible", "Grid", pageOrAbove),
 		new("new Label().{|#0:ShellBackgroundColor|}(Colors.Red);", "ShellBackgroundColor", "Label", pageOrAbove),
@@ -199,6 +202,40 @@ public class ShellCallAnalyzerTests
 		// Act & Assert
 		await VerifyAsync(source, null, Ignored("ShellFlyoutWidth", "FlyoutItem", "Android", "the Shell"));
 		await VerifyAsync(source, "ANDROID", Ignored("ShellFlyoutWidth", "FlyoutItem", "Android", "the Shell"));
+	}
+
+	[Test]
+	public async Task Analyze_InsideTheDirectiveForOnePlatform_NamesNoCheck()
+	{
+		// Arrange
+		var source = CreateShell("#if ANDROID\nnew FlyoutItem().{|#0:ShellFlyoutWidth|}(300);\n#endif");
+
+		// Act & Assert
+		await VerifyAsync(source, "ANDROID", Ignored("ShellFlyoutWidth", "FlyoutItem", "Android", "the Shell"));
+	}
+
+	[Test]
+	public async Task Analyze_InsideACombinedDirective_KeepsTheCheck()
+	{
+		// Arrange
+		var source = CreateShell("#if !WINDOWS\nnew FlyoutItem().{|#0:ShellFlyoutWidth|}(300);\n#endif");
+
+		// Act & Assert
+		await VerifyAsync(source, "ANDROID", Ignored("ShellFlyoutWidth", "FlyoutItem", "Android", $"the Shell{onIOS}"));
+	}
+
+	[TestCase("new NavigationTile().{|#0:Route|}(\"details\");", "NavigationTile")]
+	[TestCase("new DerivedTile().{|#0:Route|}(\"details\");", "DerivedTile")]
+	public async Task Analyze_ControlWithARouteOfItsOwn_NamesItsProperty(string code, string type)
+	{
+		// Arrange
+		var source = CreateShell(code, "class NavigationTile : ContentView { public string? Route { get; set; } } class DerivedTile : NavigationTile;");
+
+		foreach (var symbol in PlatformSymbols)
+		{
+			// Act & Assert
+			await VerifyAsync(source, symbol, new DiagnosticResult(ShellCallAnalyzer.IgnoredDiagnosticId, DiagnosticSeverity.Warning).WithLocation(0).WithMessage($"Markup's Route() doesn't set '{type}.Route'. Set the property directly."));
+		}
 	}
 
 	[TestCase("new ShellContent().Content({|#0:new NavigationPage(new HomePage())|});", "NavigationPage")]

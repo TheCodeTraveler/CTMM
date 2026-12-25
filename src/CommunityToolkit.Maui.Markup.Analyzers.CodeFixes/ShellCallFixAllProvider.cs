@@ -22,7 +22,7 @@ sealed class ShellCallFixAllProvider : FixAllProvider
 		};
 
 		// In an app for several platforms, each file is in one project per platform, and each project reports only its own platform's calls.
-		// Roslyn writes conflict markers when their texts differ, so every project gets the changes of all of them.
+		// Roslyn writes conflict markers when their texts differ, so ApplyAsync gives every project the changes of all of them.
 		var reports = new List<(Document Document, Diagnostic Diagnostic)>();
 		foreach (var document in documents.SelectMany(document => FindLinkedDocuments(document.Id)).Distinct().Select(documentId => solution.GetDocument(documentId)!))
 		{
@@ -36,11 +36,11 @@ sealed class ShellCallFixAllProvider : FixAllProvider
 			if (fixes.FirstOrDefault(fix => string.Equals(fix.EquivalenceKey, context.CodeActionEquivalenceKey, StringComparison.Ordinal)) is ShellCallFix fix
 				&& await ShellCallFix.ApplyAsync(solution, fix.Changes, cancellationToken).ConfigureAwait(false) is not null)
 			{
-				changes.AddRange(fix.Changes.SelectMany(change => FindLinkedDocuments(change.DocumentId).Select(documentId => (documentId, change.Change))));
+				changes.AddRange(fix.Changes);
 			}
 		}
 
-		return await ShellCallFix.ApplyAsync(solution, changes.Distinct(), cancellationToken).ConfigureAwait(false) ?? solution;
+		return await ShellCallFix.ApplyAsync(solution, changes, cancellationToken).ConfigureAwait(false) ?? solution;
 
 		IEnumerable<DocumentId> FindLinkedDocuments(DocumentId documentId) => solution.GetDocument(documentId)!.GetLinkedDocumentIds().Add(documentId);
 	}

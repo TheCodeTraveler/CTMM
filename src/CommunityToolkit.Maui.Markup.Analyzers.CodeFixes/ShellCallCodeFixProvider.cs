@@ -56,13 +56,15 @@ public sealed class ShellCallCodeFixProvider : CodeFixProvider
 		if (reportedCode is ObjectCreationExpressionSyntax { Initializer: null, ArgumentList.Arguments: [ArgumentSyntax page], Parent: ArgumentSyntax } creation)
 		{
 			return symbols.FindControlsType("NavigationPage") is INamedTypeSymbol navigationPage && SymbolEqualityComparer.Default.Equals(semanticModel.GetTypeInfo(creation, cancellationToken).Type, navigationPage)
+				&& creation.DescendantTrivia().All(trivia => IsSpace(trivia) || page.Span.Contains(trivia.Span))
 				? [new(CodeFixResources.RemoveNavigationPageTitle, RemoveNavigationPageEquivalenceKey, [(document.Id, new TextChange(creation.Span, page.ToString()))])]
 				: [];
 		}
 
 		if (reportedCode is not SimpleNameSyntax { Parent.Parent: InvocationExpressionSyntax call } name
 			|| semanticModel.GetSymbolInfo(call, cancellationToken).Symbol is not IMethodSymbol { ReducedFrom: not null, ReturnType: ITypeSymbol receiverType }
-			|| !ShellSetting.TryFind(name.Identifier.ValueText, out var setting))
+			|| !ShellSetting.TryFind(name.Identifier.ValueText, out var setting)
+			|| (name.Identifier.ValueText is "Route" && receiverType is INamedTypeSymbol control && ShellCallAnalyzer.HasOwnRoute(control, symbols)))
 		{
 			return [];
 		}
@@ -107,7 +109,7 @@ public sealed class ShellCallCodeFixProvider : CodeFixProvider
 			}
 
 			// Two items can have different values, and the Shell only one
-			return placingCall is null || IsSetTwice(call.FirstAncestorOrSelf<MemberDeclarationSyntax>()!)
+			return placingCall is null || IsSetTwice(call.FirstAncestorOrSelf<MemberDeclarationSyntax>()!) || !HasSameDirectives(call, placingCall)
 				? null
 				: new(Format(CodeFixResources.MoveToShellTitle, FindNameOn(shell)), MoveCallEquivalenceKey, [(document.Id, removal), (document.Id, InsertBefore(placingCall, shell))]);
 		}
@@ -123,13 +125,18 @@ public sealed class ShellCallCodeFixProvider : CodeFixProvider
 		{
 			var contentChain = FluentChain.FromRoot(cast);
 
-			return SymbolEqualityComparer.Default.Equals(semanticModel.GetTypeInfo(cast, cancellationToken).Type, shellContent) && !IsSetTwice(contentChain.Outermost)
+			return SymbolEqualityComparer.Default.Equals(semanticModel.GetTypeInfo(cast, cancellationToken).Type, shellContent) && !IsSetTwice(contentChain.Outermost) && HasSameDirectives(call, contentChain.Outermost)
 				? new(title, MoveCallEquivalenceKey, [(document.Id, removal), (document.Id, new TextChange(new TextSpan((contentChain.Calls.LastOrDefault() ?? (SyntaxNode)convertedPage).Span.End, 0), CallOn(shellContent)))])
 				: null;
 		}
 
 		if (placingCall is not null && !symbols.DerivesFrom(GetReceiverType(placingCall), shellContent))
 		{
+			if (!HasSameDirectives(call, (SyntaxNode)chain))
+			{
+				return null;
+			}
+
 			// .NET MAUI makes the same conversion when it adds the page. Fix All needs the brackets only once for a page with two calls, so they are changes of their own.
 			return new(title, MoveCallEquivalenceKey,
 			[
@@ -140,15 +147,27 @@ public sealed class ShellCallCodeFixProvider : CodeFixProvider
 			]);
 		}
 
+		// The other page of a `?:` would get the value too
+		if (placingCall is not null && chain.Ancestors().TakeWhile(ancestor => ancestor != placingCall).Any(static ancestor => ancestor is ConditionalExpressionSyntax))
+		{
+			return null;
+		}
+
 		var placingDocument = document;
 		if (placingCall is null && FluentChain.FromCall(call).Root is ThisExpressionSyntax
 			&& chain.Parent is ExpressionStatementSyntax { Parent.Parent: ConstructorDeclarationSyntax } or ArrowExpressionClauseSyntax { Parent: ConstructorDeclarationSyntax }
 			&& receiverType is INamedTypeSymbol { InstanceConstructors.Length: 1 })
 		{
+			// The Shell's class can have a member of the same name, such as BackgroundColor
+			if (UsesMemberOf(receiverType))
+			{
+				return null;
+			}
+
 			(placingDocument, placingCall) = await FindContentTemplateAsync(document.Project, receiverType, cancellationToken).ConfigureAwait(false);
 		}
 
-		return placingCall is null || IsSetTwice(FluentChain.FromCall(placingCall).Outermost)
+		return placingCall is null || IsSetTwice(FindCodeOfTarget(placingCall)) || !HasSameDirectives(call, placingCall)
 			? null
 			: new(title, MoveCallEquivalenceKey, [(document.Id, removal), (placingDocument.Id, InsertBefore(placingCall, shellContent))]);
 
@@ -160,9 +179,27 @@ public sealed class ShellCallCodeFixProvider : CodeFixProvider
 
 		string CallOn(INamedTypeSymbol type) => $".{FindNameOn(type)}{call.ArgumentList}";
 
+		bool UsesMemberOf(ITypeSymbol page) => call.ArgumentList.DescendantNodes().OfType<SimpleNameSyntax>()
+			.Where(static usedName => usedName.Parent is not MemberAccessExpressionSyntax access || access.Name != usedName || access.Expression is ThisExpressionSyntax or BaseExpressionSyntax)
+			.Select(usedName => semanticModel.GetSymbolInfo(usedName, cancellationToken).Symbol)
+			.Any(symbol => symbol is ILocalSymbol or IParameterSymbol || (symbol is IFieldSymbol or IPropertySymbol or IMethodSymbol && symbols.DerivesFrom(page, symbol.ContainingType)));
+
+		// A chain that starts with a variable can have the setting in an earlier statement
+		SyntaxNode FindCodeOfTarget(InvocationExpressionSyntax placing)
+			=> FluentChain.FromCall(placing) is { Root: BaseObjectCreationExpressionSyntax or CastExpressionSyntax, Outermost: ExpressionSyntax wholeChain } ? wholeChain : placing.FirstAncestorOrSelf<MemberDeclarationSyntax>()!;
+
 		TextChange InsertBefore(InvocationExpressionSyntax placing, INamedTypeSymbol type)
 		{
 			var access = (MemberAccessExpressionSyntax)placing.Expression;
+			if (access.OperatorToken.LeadingTrivia.Any(static trivia => trivia.IsDirective))
+			{
+				var text = access.SyntaxTree.GetText();
+				var lineAbove = text.Lines[text.Lines.GetLineFromPosition(access.OperatorToken.SpanStart).LineNumber - 1];
+
+				// After the previous call, it could stand inside an #if
+				return new(new TextSpan(access.OperatorToken.SpanStart, 0), CallOn(type) + text.ToString(TextSpan.FromBounds(lineAbove.End, access.OperatorToken.SpanStart)));
+			}
+
 			var trivia = access.Expression.GetTrailingTrivia().AddRange(access.OperatorToken.LeadingTrivia).ToString();
 
 			// In a chain with one call per line, the new call gets a line too
@@ -170,9 +207,35 @@ public sealed class ShellCallCodeFixProvider : CodeFixProvider
 		}
 
 		bool IsSetTwice(SyntaxNode code)
-			=> code.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().Any(other => other != call && other.Expression is MemberAccessExpressionSyntax { Name.Identifier.ValueText: string otherName }
-				&& (string.Equals(otherName, name.Identifier.ValueText, StringComparison.Ordinal) || string.Equals(settingPrefix + otherName, name.Identifier.ValueText, StringComparison.Ordinal)));
+			=> code.DescendantNodesAndSelf().Select(other => other switch
+				{
+					InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax access } when other != call => access.Name.Identifier.ValueText,
+					AssignmentExpressionSyntax { Left: IdentifierNameSyntax property } => property.Identifier.ValueText,
+					AssignmentExpressionSyntax { Left: MemberAccessExpressionSyntax access } => access.Name.Identifier.ValueText,
+					_ => null
+				})
+				.Any(otherName => otherName is not null && (string.Equals(otherName, name.Identifier.ValueText, StringComparison.Ordinal) || string.Equals(settingPrefix + otherName, name.Identifier.ValueText, StringComparison.Ordinal)));
 	}
+
+	/// <summary>Whether a value can move from one call to the other without leaving or entering an <c>#if</c>.</summary>
+	static bool HasSameDirectives(InvocationExpressionSyntax call, InvocationExpressionSyntax placingCall)
+	{
+		var branches = PlatformChecks.FindBranches(call.SyntaxTree, GetNamePosition(call));
+		var placingBranches = PlatformChecks.FindBranches(placingCall.SyntaxTree, GetNamePosition(placingCall));
+
+		return call.SyntaxTree == placingCall.SyntaxTree ? branches.SequenceEqual(placingBranches) : branches.Count + placingBranches.Count is 0;
+	}
+
+	static bool HasSameDirectives(InvocationExpressionSyntax call, SyntaxNode wholeChain)
+	{
+		var branches = PlatformChecks.FindBranches(call.SyntaxTree, GetNamePosition(call));
+
+		return branches.SequenceEqual(PlatformChecks.FindBranches(call.SyntaxTree, wholeChain.SpanStart)) && branches.SequenceEqual(PlatformChecks.FindBranches(call.SyntaxTree, wholeChain.Span.End))
+			// On another platform, the chain can go on
+			&& !wholeChain.GetLastToken().GetNextToken().LeadingTrivia.Any(static trivia => trivia.IsDirective);
+	}
+
+	static int GetNamePosition(InvocationExpressionSyntax call) => ((MemberAccessExpressionSyntax)call.Expression).Name.SpanStart;
 
 	static bool HasProperty(INamedTypeSymbol type, string name)
 	{
@@ -218,15 +281,29 @@ public sealed class ShellCallCodeFixProvider : CodeFixProvider
 		{
 			var text = call.SyntaxTree.GetText();
 			var line = text.Lines.GetLineFromPosition(statement.SpanStart);
+			var lastLine = text.Lines.GetLineFromPosition(statement.Span.End);
 			var indentation = text.ToString(TextSpan.FromBounds(line.Start, statement.SpanStart));
-			var isAloneOnItsLine = string.IsNullOrWhiteSpace(indentation) && statement.Span.End <= line.End;
+			var isAloneOnItsLine = string.IsNullOrWhiteSpace(indentation) && statement.GetTrailingTrivia().Any(static trivia => trivia.IsKind(SyntaxKind.EndOfLineTrivia));
 			var lineBreak = isAloneOnItsLine ? text.ToString(TextSpan.FromBounds(line.End, line.EndIncludingLineBreak)) + indentation : " ";
 			var innerIndentation = !isAloneOnItsLine ? string.Empty : indentation.StartsWith("\t", StringComparison.Ordinal) ? "\t" : "    ";
 
 			return
 			[
 				(documentId, new TextChange(new TextSpan(statement.SpanStart, 0), $"if ({condition}){lineBreak}{{{lineBreak}{innerIndentation}")),
+				// A line that starts inside a string would change the string
+				.. text.Lines.Skip(line.LineNumber + 1).Take(isAloneOnItsLine ? lastLine.LineNumber - line.LineNumber : 0)
+					.Where(nextLine => !string.IsNullOrWhiteSpace(nextLine.ToString()) && call.SyntaxTree.GetRoot().FindToken(nextLine.Start).SpanStart >= nextLine.Start)
+					.Select(nextLine => (documentId, new TextChange(new TextSpan(nextLine.Start, 0), innerIndentation))),
 				(documentId, new TextChange(new TextSpan(statement.Span.End, 0), $"{lineBreak}}}"))
+			];
+		}
+
+		if (call is { Expression: MemberAccessExpressionSyntax { Expression: ExpressionSyntax receiver }, Parent: LambdaExpressionSyntax lambda } && IsVariable(receiver) && ReturnsNothing(lambda, semanticModel))
+		{
+			return
+			[
+				(documentId, new TextChange(new TextSpan(call.SpanStart, 0), $"{{ if ({condition}) {{ ")),
+				(documentId, new TextChange(new TextSpan(call.Span.End, 0), "; } }"))
 			];
 		}
 
@@ -240,7 +317,11 @@ public sealed class ShellCallCodeFixProvider : CodeFixProvider
 		];
 	}
 
-	/// <returns><see langword="null"/> when an <c>#if</c>, or the comment of a whole statement, would go with the call.</returns>
+	static bool ReturnsNothing(LambdaExpressionSyntax lambda, SemanticModel semanticModel)
+		=> semanticModel.GetTypeInfo(lambda).ConvertedType is INamedTypeSymbol { DelegateInvokeMethod: IMethodSymbol handler }
+			&& (handler.ReturnsVoid || (lambda.AsyncKeyword.IsKind(SyntaxKind.AsyncKeyword) && handler.ReturnType is INamedTypeSymbol { IsGenericType: false }));
+
+	/// <returns><see langword="null"/> when an <c>#if</c> would go with the call, or a comment about it would stay behind or go too.</returns>
 	static TextChange? Remove(InvocationExpressionSyntax call)
 	{
 		if (FindStatement(call) is ExpressionStatementSyntax statement)
@@ -261,15 +342,42 @@ public sealed class ShellCallCodeFixProvider : CodeFixProvider
 			return null;
 		}
 
-		// A comment that stands before the call is about the call before it
-		var start = trivia.All(IsSpace) ? memberAccess.Expression.Span.End : trivia.Last(static trivia => !IsSpace(trivia)).Span.End;
+		// A comment on the line above the call, or after it, is about the call
+		if (memberAccess.OperatorToken.LeadingTrivia.Reverse().TakeWhile(static trivia => !trivia.IsDirective).Concat(FindTriviaAfter(call, trivia)).Any(static trivia => !IsSpace(trivia)))
+		{
+			return null;
+		}
+
+		// Behind a comment that ends the line of the call before it, the rest of this line would be part of that comment
+		var next = call.GetLastToken().GetNextToken();
+		// A semicolon stays where it is: alone on a line, it would look wrong, and inside the comment it doesn't compile
+		var isFollowedOnItsLine = !next.IsKind(SyntaxKind.SemicolonToken) && !call.GetTrailingTrivia().AddRange(next.LeadingTrivia).Any(static trivia => trivia.IsKind(SyntaxKind.EndOfLineTrivia));
+		var start = trivia.All(IsSpace) ? memberAccess.Expression.Span.End
+			: isFollowedOnItsLine ? memberAccess.OperatorToken.SpanStart
+			: trivia.Last(static trivia => !IsSpace(trivia)).Span.End;
 
 		return new TextChange(TextSpan.FromBounds(start, call.Span.End), string.Empty);
+	}
+
+	/// <summary>Gets the trivia behind a call. When the call has a line of its own, a comment there is about it, also behind a <c>);</c>.</summary>
+	static IEnumerable<SyntaxTrivia> FindTriviaAfter(InvocationExpressionSyntax call, IEnumerable<SyntaxTrivia> triviaBeforeCall)
+	{
+		var last = call.GetLastToken();
+		while (triviaBeforeCall.Any(static trivia => trivia.IsKind(SyntaxKind.EndOfLineTrivia))
+			&& !last.TrailingTrivia.Any(static trivia => trivia.IsKind(SyntaxKind.EndOfLineTrivia))
+			&& last.GetNextToken() is SyntaxToken next && next.Kind() is SyntaxKind.CloseParenToken or SyntaxKind.CloseBracketToken or SyntaxKind.CommaToken or SyntaxKind.SemicolonToken)
+		{
+			last = next;
+		}
+
+		return call.GetTrailingTrivia().Concat(last.TrailingTrivia);
 	}
 
 	static bool IsSpace(SyntaxTrivia trivia) => trivia.IsKind(SyntaxKind.WhitespaceTrivia) || trivia.IsKind(SyntaxKind.EndOfLineTrivia);
 
 	/// <summary>Finds the whole statement of a call such as <c>item.ShellFlyoutWidth(300);</c>. Without the call, nothing would be left of it.</summary>
 	static ExpressionStatementSyntax? FindStatement(InvocationExpressionSyntax call)
-		=> call is { Expression: MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax or ThisExpressionSyntax }, Parent: ExpressionStatementSyntax { Parent: BlockSyntax } statement } ? statement : null;
+		=> call is { Expression: MemberAccessExpressionSyntax { Expression: ExpressionSyntax receiver }, Parent: ExpressionStatementSyntax { Parent: BlockSyntax } statement } && IsVariable(receiver) ? statement : null;
+
+	static bool IsVariable(ExpressionSyntax receiver) => receiver is IdentifierNameSyntax or ThisExpressionSyntax || (receiver is MemberAccessExpressionSyntax { Expression: ExpressionSyntax owner } && IsVariable(owner));
 }

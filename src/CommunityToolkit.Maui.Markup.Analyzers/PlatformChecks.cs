@@ -1,4 +1,6 @@
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.FlowAnalysis;
 using Microsoft.CodeAnalysis.Operations;
 
@@ -19,6 +21,30 @@ static class PlatformChecks
 		var platform = platforms.FirstOrDefault(platform => symbols.Contains(platform.ToString().ToUpperInvariant(), StringComparer.Ordinal));
 
 		return platform is MauiPlatforms.None ? MauiPlatforms.All : platform;
+	}
+
+	/// <summary>Whether the code stands in an <c>#if</c> or <c>#elif</c> for the one platform that is compiled, such as <c>#if ANDROID</c>.</summary>
+	public static bool IsInsideDirectiveForOnePlatform(SyntaxNode code)
+		=> FindBranches(code.SyntaxTree, code.SpanStart).Any(static branch => branch is ConditionalDirectiveTriviaSyntax { BranchTaken: true, Condition: IdentifierNameSyntax { Identifier.ValueText: "ANDROID" or "IOS" or "MACCATALYST" or "WINDOWS" } });
+
+	/// <summary>Finds each <c>#if</c>, <c>#elif</c> or <c>#else</c> that a position stands in.</summary>
+	public static Stack<DirectiveTriviaSyntax> FindBranches(SyntaxTree tree, int position)
+	{
+		var branches = new Stack<DirectiveTriviaSyntax>();
+		for (var directive = ((CSharpSyntaxNode)tree.GetRoot()).GetFirstDirective(); directive is not null && directive.SpanStart < position; directive = directive.GetNextDirective())
+		{
+			if (directive is ElifDirectiveTriviaSyntax or ElseDirectiveTriviaSyntax or EndIfDirectiveTriviaSyntax && branches.Count > 0)
+			{
+				branches.Pop();
+			}
+
+			if (directive is IfDirectiveTriviaSyntax or ElifDirectiveTriviaSyntax or ElseDirectiveTriviaSyntax)
+			{
+				branches.Push(directive);
+			}
+		}
+
+		return branches;
 	}
 
 	public static MauiPlatforms FindPlatformsThatRun(SyntaxNode code, ControlFlowGraph graph)

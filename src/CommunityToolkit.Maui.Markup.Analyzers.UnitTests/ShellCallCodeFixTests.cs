@@ -42,6 +42,8 @@ public class ShellCallCodeFixTests
 						.Title("Home") // the start page
 						.Items(new HomePage()));
 			""", move),
+		// The next call must not become part of the comment
+		new("this.Items(new FlyoutItem()\n\t.Title(\"Home\") // the start page\n\t.{|MCTM020:ShellFlyoutWidth|}(300).Icon(\"home.png\"));", "this.FlyoutWidth(300).Items(new FlyoutItem()\n\t.Title(\"Home\") // the start page\n\t.Icon(\"home.png\"));", move),
 		// From a page to its own ShellContent
 		new("new ShellContent().Title(\"Home\").Content(new HomePage().{|MCTM020:ShellTabBarTitleColor|}(Colors.Red));", "new ShellContent().Title(\"Home\").ShellTabBarTitleColor(Colors.Red).Content(new HomePage());", move),
 		new("new ShellContent().Content(new HomePage().{|MCTM020:ShellFlyoutItemIsVisible|}(false));", "new ShellContent().FlyoutItemIsVisible(false).Content(new HomePage());", move),
@@ -59,10 +61,17 @@ public class ShellCallCodeFixTests
 		new("var item = new FlyoutItem();\nitem.{|MCTM020:ShellFlyoutWidth|}(300);", "var item = new FlyoutItem();\nif (OperatingSystem.IsIOS())\n{\n\titem.ShellFlyoutWidth(300);\n}", limit),
 		new("var item = new FlyoutItem(); item.{|MCTM020:ShellFlyoutWidth|}(300);", "var item = new FlyoutItem(); if (OperatingSystem.IsIOS()) { item.ShellFlyoutWidth(300); }", limit),
 		new("var item = new FlyoutItem();\nif (isAdmin)\n\titem.{|MCTM020:ShellFlyoutWidth|}(300);\nelse\n\titem.Title(\"Home\");", "var item = new FlyoutItem();\nif (isAdmin)\n\titem.Invoke(flyoutItem => { if (OperatingSystem.IsIOS()) { flyoutItem.ShellFlyoutWidth(300); } });\nelse\n\titem.Title(\"Home\");", limit),
+		new("var item = new FlyoutItem();\nitem.{|MCTM020:ShellFlyoutBackdrop|}(\n\tBrush.Red);", "var item = new FlyoutItem();\nif (!OperatingSystem.IsWindows())\n{\n\titem.ShellFlyoutBackdrop(\n\t\tBrush.Red);\n}", limit),
+		new("this.startItem.{|MCTM020:ShellFlyoutWidth|}(300);", "if (OperatingSystem.IsIOS())\n{\n\tthis.startItem.ShellFlyoutWidth(300);\n}", limit),
+		// An event handler needs no Invoke, and one with an await can't have it
+		new("new Button().OnClicked((_, _) => startItem.{|MCTM020:ShellFlyoutWidth|}(300));", "new Button().OnClicked((_, _) => { if (OperatingSystem.IsIOS()) { startItem.ShellFlyoutWidth(300); } });", limit),
+		new("new Button().OnClicked(async (_, _) => startItem.{|MCTM020:ShellFlyoutWidth|}(await GetWidth()));", "new Button().OnClicked(async (_, _) => { if (OperatingSystem.IsIOS()) { startItem.ShellFlyoutWidth(await GetWidth()); } });", limit),
+		new("Func<FlyoutItem> create = () => startItem.{|MCTM020:ShellFlyoutWidth|}(300);", "Func<FlyoutItem> create = () => startItem.Invoke(flyoutItem => { if (OperatingSystem.IsIOS()) { flyoutItem.ShellFlyoutWidth(300); } });", limit),
 		// No object above it, and no platform where it works
 		new("new Grid().{|MCTM020:ShellNavBarIsVisible|}(false).Padding(12);", "new Grid().Padding(12);", remove),
 		new("this.{|MCTM020:ShellPresentationMode|}(PresentationMode.Modal);\nthis.Padding(12);", "this.Padding(12);", remove),
-		new("new Label()\n\t.Text(\"Home\") // the title\n\t.{|MCTM020:ShellBackgroundColor|}(Colors.Red);", "new Label()\n\t.Text(\"Home\") // the title;", remove + " would not compile"),
+		// The next call must not become part of the comment
+		new("new Grid()\n\t.Spacing(12) // as on every page\n\t.{|MCTM020:ShellNavBarIsVisible|}(false).Padding(24);", "new Grid()\n\t.Spacing(12) // as on every page\n\t.Padding(24);", remove),
 		new("new SearchHandler().{|MCTM019:ShellBackgroundColor|}(Colors.Red).Placeholder(\"Search\");", "new SearchHandler().Placeholder(\"Search\");", remove),
 		new("new ShellContent().Content({|MCTM019:new NavigationPage(new HomePage().Padding(12))|});", "new ShellContent().Content(new HomePage().Padding(12));", removeNavigationPage)
 	];
@@ -70,18 +79,11 @@ public class ShellCallCodeFixTests
 	[TestCaseSource(nameof(fixes))]
 	public async Task Fix_InALibrary_WritesCodeThatNoBuildReports(string code, string fixedCode, string equivalenceKey)
 	{
-		// Arrange
-		var isRefused = equivalenceKey.Contains(' ', StringComparison.Ordinal);
-
 		// Act & Assert
-		await VerifyFixAsync(CreateShell(code), CreateShell(isRefused ? code : fixedCode), equivalenceKey.Split(' ')[0], null);
-
-		if (!isRefused)
+		await VerifyFixAsync(CreateShell(code), CreateShell(fixedCode), equivalenceKey, null);
+		foreach (var symbol in PlatformSymbols)
 		{
-			foreach (var symbol in PlatformSymbols)
-			{
-				await VerifyAsync(CreateShell(fixedCode), symbol);
-			}
+			await VerifyAsync(CreateShell(fixedCode), symbol);
 		}
 	}
 
@@ -90,6 +92,7 @@ public class ShellCallCodeFixTests
 	[TestCase("WINDOWS", "new FlyoutItem().{|MCTM020:ShellFlyoutBackdrop|}(Brush.Red);", "new FlyoutItem().Invoke(flyoutItem => { if (!OperatingSystem.IsWindows()) { flyoutItem.ShellFlyoutBackdrop(Brush.Red); } });", limit)]
 	[TestCase("IOS", "new ShellContent().{|MCTM020:ShellSearchHandler|}(search);", "new ShellContent().Invoke(shellContent => { if (OperatingSystem.IsWindows()) { shellContent.ShellSearchHandler(search); } });", limit)]
 	[TestCase("MACCATALYST", "new ShellContent().Content(new HomePage().{|MCTM020:ShellTabBarTitleColor|}(Colors.Red));", "new ShellContent().ShellTabBarTitleColor(Colors.Red).Content(new HomePage());", move)]
+	[TestCase("ANDROID", "this\n#if ANDROID\n\t.FlyoutBackgroundColor(Colors.White)\n#endif\n\t.Items(new FlyoutItem().{|MCTM020:ShellFlyoutWidth|}(300));", "this\n#if ANDROID\n\t.FlyoutBackgroundColor(Colors.White)\n#endif\n\t.FlyoutWidth(300)\n\t.Items(new FlyoutItem());", move)]
 	public async Task Fix_InAnAppsBuildForOnePlatform_WritesTheSameCodeAsInALibrary(string symbol, string code, string fixedCode, string equivalenceKey)
 	{
 		// Act & Assert
@@ -114,8 +117,21 @@ public class ShellCallCodeFixTests
 	[TestCase("new FlyoutItem().{|MCTM020:ShellFlyoutWidth|}(300);", remove)]
 	[TestCase("new HomePage().{|MCTM020:ShellTabBarTitleColor|}(Colors.Red);", remove)]
 	[TestCase("new Tab().{|MCTM020:ShellFlyoutWidth|}(300);", remove)]
+	// The comment would swallow the semicolon
+	[TestCase("new Label()\n\t.Text(\"Home\") // the title\n\t.{|MCTM020:ShellBackgroundColor|}(Colors.Red);", remove)]
+	// The comment is about the call, and would describe another one
+	[TestCase("this.Items(new FlyoutItem()\n\t.Title(\"Home\")\n\t.{|MCTM020:ShellFlyoutWidth|}(300)); // wide enough for the names", move)]
 	// The comment would go too
 	[TestCase("// Opens from below\nthis.{|MCTM020:ShellPresentationMode|}(PresentationMode.Modal);", remove)]
+	[TestCase("new Grid()\n\t// Its own bar\n\t.{|MCTM020:ShellNavBarIsVisible|}(false)\n\t.Padding(12);", remove)]
+	[TestCase("this.Items(new FlyoutItem()\n\t.{|MCTM020:ShellFlyoutWidth|}(300) // wide enough for the names\n\t.Title(\"Home\"));", move)]
+	[TestCase("new ShellContent().Content({|MCTM019:new NavigationPage(\n\t// The start page\n\tnew HomePage())|});", removeNavigationPage)]
+	// Set in another way
+	[TestCase("FlyoutWidth = 200; this.Items(new FlyoutItem().{|MCTM020:ShellFlyoutWidth|}(300));", move)]
+	[TestCase("new ShellContent { Route = \"start\" }.Content(new HomePage().{|MCTM020:Route|}(\"home\"));", move)]
+	[TestCase("var home = new ShellContent().Route(\"start\"); home.Content(new HomePage().{|MCTM020:Route|}(\"home\"));", move)]
+	// The other page would get it too
+	[TestCase("new ShellContent().Content(isAdmin ? new HomePage().{|MCTM020:ShellTabBarTitleColor|}(Colors.Red) : new DetailPage());", move)]
 	[TestCase("new ShellContent().Content({|MCTM019:new NavigationPage()|});", removeNavigationPage)]
 	[TestCase("new ShellContent().Content({|MCTM019:new NavigationPage(new HomePage()) { BarTextColor = Colors.Red }|});", removeNavigationPage)]
 	[TestCase("new ShellContent().Content({|MCTM019:new AppNavigationPage()|});", removeNavigationPage)]
@@ -123,6 +139,36 @@ public class ShellCallCodeFixTests
 	{
 		// Act & Assert
 		await VerifyFixAsync(CreateShell(code), CreateShell(code), equivalenceKey, null);
+	}
+
+	// The value would count on other platforms too, or the code wouldn't compile there
+	[TestCase("this.Items(new FlyoutItem()\n#if ANDROID\n, new FlyoutItem().Title(\"Print\").{|MCTM020:ShellFlyoutWidth|}(300)\n#endif\n);")]
+	[TestCase("new ShellContent().Content(new HomePage()\n#if ANDROID\n\t.Padding(12)\n\t.{|MCTM020:ShellTabBarTitleColor|}(Colors.Red)\n#endif\n);")]
+	[TestCase("this.Items(new HomePage()\n\t.{|MCTM020:Route|}(\"home\")\n#if ANDROID\n\t.Padding(12)\n#endif\n);")]
+	public async Task Fix_ThatWouldLeaveOrEnterAnIfDirective_IsNotOffered(string code)
+	{
+		// Act & Assert
+		await VerifyFixAsync(CreateShell(code), CreateShell(code), move, "ANDROID");
+	}
+
+	[Test]
+	public async Task Fix_ControlWithARouteOfItsOwn_OffersNoRemoval()
+	{
+		// Arrange
+		var source = CreateShell("new NavigationTile().{|MCTM020:Route|}(\"details\");", "class NavigationTile : ContentView { public string? Route { get; set; } }");
+
+		// Act & Assert
+		await VerifyFixAsync(source, source, remove, null);
+	}
+
+	[Test]
+	public async Task Fix_InsideTheDirectiveForOnePlatform_OffersNoCheck()
+	{
+		// Arrange
+		var source = CreateShell("#if ANDROID\nnew FlyoutItem().{|MCTM020:ShellFlyoutWidth|}(300);\n#endif");
+
+		// Act & Assert
+		await VerifyFixAsync(source, source, limit, "ANDROID");
 	}
 
 	[Test]
@@ -150,7 +196,7 @@ public class ShellCallCodeFixTests
 		await VerifyFixAsync(before, after, limit, null, Ignored("ShellFlyoutWidth", "InboxItem", "Android and Windows", "the Shell, or limit the call with OperatingSystem.IsIOS()"));
 	}
 
-	const string loginPage = """
+	static readonly string loginPage = """
 		using CommunityToolkit.Maui.Markup;
 		using Microsoft.Maui.Controls;
 		using Microsoft.Maui.Graphics;
@@ -165,9 +211,9 @@ public class ShellCallCodeFixTests
 				this.{|MCTM020:ShellTabBarBackgroundColor|}(Colors.Red);
 			}
 		}
-		""";
+		""".ReplaceLineEndings("\n");
 
-	const string appShell = """
+	static readonly string appShell = """
 		using CommunityToolkit.Maui.Markup;
 		using Microsoft.Maui.Controls;
 		using Microsoft.Maui.Graphics;
@@ -179,7 +225,7 @@ public class ShellCallCodeFixTests
 					.Title("Log in")
 					.ContentTemplate<LoginPage>());
 		}
-		""";
+		""".ReplaceLineEndings("\n");
 
 	[Test]
 	public async Task Fix_InAPageConstructor_MovesTheCallToTheShellContentInTheOtherFile()
@@ -188,6 +234,8 @@ public class ShellCallCodeFixTests
 		var test = new Test
 		{
 			CodeActionEquivalenceKey = move,
+			// MCTM020 has two messages
+			MarkupOptions = MarkupOptions.UseFirstDescriptor,
 			TestState = { Sources = { loginPage, appShell } },
 			FixedState =
 			{
@@ -205,9 +253,13 @@ public class ShellCallCodeFixTests
 
 	// The value exists only in the page, or it isn't clear which ShellContent is meant
 	[TestCase("(Colors.Red)", "(accentColor)", "", "")]
+	// The Shell has a BackgroundColor of its own
+	[TestCase("(Colors.Red)", "(BackgroundColor)", "", "")]
 	[TestCase("", "", ".ContentTemplate<LoginPage>()", ".ContentTemplate<LoginPage>(), new ShellContent().ContentTemplate<LoginPage>()")]
 	[TestCase("", "", ".ContentTemplate<LoginPage>()", ".ShellTabBarBackgroundColor(Colors.Blue).ContentTemplate<LoginPage>()")]
 	[TestCase("", "", ".ContentTemplate<LoginPage>()", ".ContentTemplate(new DataTemplate(static () => new LoginPage()))")]
+	// Another platform can show the page from the other branch
+	[TestCase("", "", ".ContentTemplate<LoginPage>()", "\n#if !ANDROID\n\t\t\t.ContentTemplate<LoginPage>()\n#else\n\t\t\t.ContentTemplate<LoginPage>()\n#endif\n\t\t\t")]
 	[TestCase("public LoginPage()", "public LoginPage(string name) => Title = name; public LoginPage()", "", "")]
 	public async Task Fix_InAPageConstructorWithoutACertainTarget_IsNotOffered(string pageCode, string changedPageCode, string shellCode, string changedShellCode)
 	{
@@ -217,6 +269,8 @@ public class ShellCallCodeFixTests
 		var test = new Test
 		{
 			CodeActionEquivalenceKey = move,
+			// MCTM020 has two messages
+			MarkupOptions = MarkupOptions.UseFirstDescriptor,
 			TestState = { Sources = { page, shell } },
 			FixedState = { Sources = { page, shell } }
 		};
@@ -231,7 +285,7 @@ public class ShellCallCodeFixTests
 	public async Task FixAll_AppForFourPlatforms_ChangesEveryProjectTheSameWay(string equivalenceKey)
 	{
 		// Arrange
-		const string page = """
+		var page = """
 			using CommunityToolkit.Maui.Markup;
 			using Microsoft.Maui.Controls;
 			using Microsoft.Maui.Graphics;
@@ -245,8 +299,8 @@ public class ShellCallCodeFixTests
 					this.Content(new Grid().ShellNavBarIsVisible(false));
 				}
 			}
-			""";
-		const string shell = """
+			""".ReplaceLineEndings("\n");
+		var shell = """
 			using System;
 			using CommunityToolkit.Maui.Markup;
 			using Microsoft.Maui.Controls;
@@ -268,7 +322,7 @@ public class ShellCallCodeFixTests
 							.Items(new HomePage().ShellTabBarTitleColor(Colors.Red).Route("home")),
 						new ShellContent().ShellSearchHandler(new SearchHandler()).ContentTemplate<LoginPage>());
 			}
-			""";
+			""".ReplaceLineEndings("\n");
 		using var workspace = new AdhocWorkspace();
 		var solution = workspace.CurrentSolution;
 		foreach (var symbol in PlatformSymbols.OfType<string>())
@@ -301,13 +355,9 @@ public class ShellCallCodeFixTests
 		};
 
 		// Act
-		var fixer = new ShellCallCodeFixProvider();
-		var context = new FixAllContext(workspace.CurrentSolution.Projects.First().Documents.First(), fixer, FixAllScope.Solution, equivalenceKey, fixer.FixableDiagnosticIds, new ShellCallDiagnosticProvider(), TestContext.CurrentContext.CancellationToken);
-		var fixAll = await fixer.GetFixAllProvider().GetFixAsync(context) ?? throw new InvalidOperationException("Nothing to fix");
-		var operations = await fixAll.GetOperationsAsync(workspace.CurrentSolution, new Progress<CodeAnalysisProgress>(), TestContext.CurrentContext.CancellationToken);
+		await FixAllAsync(workspace, equivalenceKey);
 
 		// Assert
-		Assert.That(workspace.TryApplyChanges(operations.OfType<ApplyChangesOperation>().Single().ChangedSolution), Is.True);
 		using (Assert.EnterMultipleScope())
 		{
 			foreach (var project in workspace.CurrentSolution.Projects)
@@ -316,6 +366,58 @@ public class ShellCallCodeFixTests
 				Assert.That(texts, Is.EqualTo(new[] { fixedPage, fixedShell }), project.Name);
 			}
 		}
+	}
+
+	[Test]
+	public async Task FixAll_FixThatBreaksOnePlatformsBuild_ChangesTheFileForEveryPlatformOrNotAtAll()
+	{
+		// Arrange
+		// Only Android's build could write OperatingSystem without its namespace
+		var code = """
+			#if ANDROID
+			using System;
+			#endif
+			using CommunityToolkit.Maui.Markup;
+			using Microsoft.Maui.Controls;
+
+			class Tabs
+			{
+				object Create() => new FlyoutItem().ShellFlyoutWidth(300);
+			}
+			""".ReplaceLineEndings("\n");
+		var fixedCode = code.Replace(".ShellFlyoutWidth(300)", ".Invoke(flyoutItem => { if (System.OperatingSystem.IsIOS()) { flyoutItem.ShellFlyoutWidth(300); } })", StringComparison.Ordinal);
+		using var workspace = new AdhocWorkspace();
+		var solution = workspace.CurrentSolution;
+		foreach (var symbol in PlatformSymbols.OfType<string>())
+		{
+			var project = await ObjectInitializerWorkspace.CreateProjectInfo($"App {symbol}", symbol);
+			solution = solution.AddProject(project).AddDocument(DocumentId.CreateNewId(project.Id), "Tabs.cs", SourceText.From(code), filePath: "Tabs.cs");
+		}
+
+		Assert.That(workspace.TryApplyChanges(solution), Is.True);
+
+		// Act
+		await FixAllAsync(workspace, limit);
+
+		// Assert
+		using (Assert.EnterMultipleScope())
+		{
+			foreach (var project in workspace.CurrentSolution.Projects)
+			{
+				var text = await project.Documents.Single().GetTextAsync(TestContext.CurrentContext.CancellationToken);
+				Assert.That(text.ToString(), Is.EqualTo(fixedCode), project.Name);
+			}
+		}
+	}
+
+	static async Task FixAllAsync(AdhocWorkspace workspace, string equivalenceKey)
+	{
+		var fixer = new ShellCallCodeFixProvider();
+		var context = new FixAllContext(workspace.CurrentSolution.Projects.First().Documents.First(), fixer, FixAllScope.Solution, equivalenceKey, fixer.FixableDiagnosticIds, new ShellCallDiagnosticProvider(), TestContext.CurrentContext.CancellationToken);
+		var fixAll = await fixer.GetFixAllProvider().GetFixAsync(context) ?? throw new InvalidOperationException("Nothing to fix");
+		var operations = await fixAll.GetOperationsAsync(workspace.CurrentSolution, new Progress<CodeAnalysisProgress>(), TestContext.CurrentContext.CancellationToken);
+
+		Assert.That(workspace.TryApplyChanges(operations.OfType<ApplyChangesOperation>().Single().ChangedSolution), Is.True);
 	}
 
 	sealed class ShellCallDiagnosticProvider : FixAllContext.DiagnosticProvider
