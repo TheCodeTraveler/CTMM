@@ -381,25 +381,28 @@ class ShellExtensionsTests : BaseMarkupTestFixture
 	}
 
 	[Test]
-	public void ShellTabBarIsVisible_OnTheShellBeforeItems_WinsOverThePage([Values] bool isSetBeforeItems)
+	public void ShellTabBarIsVisible_OnTheShellBeforeItIsShown_WinsOverThePage([Values] bool isSetBeforeItems, [Values] bool isVisible)
 	{
 		// Arrange
-		var page = new ContentPage().ShellTabBarIsVisible(false);
-		var shell = new Shell();
 		var tabBar = new TabBar();
+		var page = new ContentPage().ShellTabBarIsVisible(!isVisible);
+		var shell = new Shell();
 
 		// Act
 		if (isSetBeforeItems)
 		{
-			shell.ShellTabBarIsVisible(true).Items(tabBar.Items(page));
+			shell.ShellTabBarIsVisible(isVisible).Items(tabBar.Items(page));
 		}
 		else
 		{
-			shell.Items(tabBar.Items(page)).ShellTabBarIsVisible(true);
+			shell.Items(tabBar.Items(page)).ShellTabBarIsVisible(isVisible);
 		}
 
+		// .NET MAUI copies the Shell's value to the items when the Shell gets its Window
+		_ = new Window(shell);
+
 		// Assert
-		Assert.That(((IShellItemController)tabBar).ShowTabs, Is.EqualTo(isSetBeforeItems));
+		Assert.That(((IShellItemController)tabBar).ShowTabs, Is.EqualTo(isVisible));
 	}
 
 	[Test]

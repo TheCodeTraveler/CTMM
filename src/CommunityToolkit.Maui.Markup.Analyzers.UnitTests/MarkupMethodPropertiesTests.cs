@@ -30,7 +30,12 @@ public class MarkupMethodPropertiesTests
 	public void SetDispatcherProvider() => DispatcherProvider.SetCurrent(new MockDispatcherProvider());
 
 	[OneTimeTearDown]
-	public void ResetDispatcherProvider() => DispatcherProvider.SetCurrent(null);
+	public void ResetGlobalState()
+	{
+		DispatcherProvider.SetCurrent(null);
+		// The test calls RegisterRoute too, with the string from CreateValue
+		Routing.UnRegisterRoute("7");
+	}
 
 	// Runs each method, so that a new Markup method can't be missing from the names in MarkupMethodProperties, or wrong there
 	[Test]

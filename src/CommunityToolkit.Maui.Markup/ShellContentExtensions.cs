@@ -9,7 +9,7 @@ public static partial class ShellContentExtensions
 	/// <remarks>Set either <c>Content</c> or <c>ContentTemplate</c>, not both. <see cref="Shell"/> can't show a <see cref="TabbedPage"/>, a <see cref="FlyoutPage"/> or a <see cref="NavigationPage"/>: it throws <see cref="NotSupportedException"/> when the content is shown.</remarks>
 	/// <typeparam name="TShellContent">The type of the <paramref name="shellContent"/>.</typeparam>
 	/// <param name="shellContent">The <see cref="ShellContent"/> to change.</param>
-	/// <param name="content">The page to show. <see langword="null"/> removes it.</param>
+	/// <param name="content">The page to show. Without a page and without a <c>ContentTemplate</c>, <see cref="Shell"/> throws <see cref="InvalidOperationException"/> when it shows this content.</param>
 	/// <returns>The same <paramref name="shellContent"/>.</returns>
 	public static TShellContent Content<TShellContent>(this TShellContent shellContent, Page? content) where TShellContent : ShellContent
 	{

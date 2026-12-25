@@ -9,6 +9,23 @@ namespace CommunityToolkit.Maui.Markup.UnitTests;
 
 class SearchHandlerExtensionsTests : BaseMarkupTestFixture
 {
+	static IEnumerable<TestCaseData<Action<SearchHandler>>> NullHandlers =>
+	[
+		new TestCaseData<Action<SearchHandler>>(static handler => handler.OnQueryChanged((Action)null!)).SetArgDisplayNames("no parameters"),
+		new TestCaseData<Action<SearchHandler>>(static handler => handler.OnQueryChanged((Func<Task>)null!)).SetArgDisplayNames("async, no parameters"),
+		new TestCaseData<Action<SearchHandler>>(static handler => handler.OnQueryChanged((Action<string?>)null!)).SetArgDisplayNames("query"),
+		new TestCaseData<Action<SearchHandler>>(static handler => handler.OnQueryChanged((Func<string?, Task>)null!)).SetArgDisplayNames("async, query"),
+		new TestCaseData<Action<SearchHandler>>(static handler => handler.OnQueryChanged((Action<SearchHandler, string?>)null!)).SetArgDisplayNames("sender and query"),
+		new TestCaseData<Action<SearchHandler>>(static handler => handler.OnQueryChanged((Func<SearchHandler, string?, Task>)null!)).SetArgDisplayNames("async, sender and query")
+	];
+
+	[TestCaseSource(nameof(NullHandlers))]
+	public void OnQueryChanged_NullHandler_ThrowsArgumentNullException(Action<SearchHandler> addNullHandler)
+	{
+		// Act & Assert
+		Assert.Throws<ArgumentNullException>(() => addNullHandler(new SearchHandler()));
+	}
+
 	[Test]
 	public void IsSearchEnabled_CommandThatCannotRunAnEmptyQuery_DisablesTheSearchBoxInEitherOrder([Values] bool isCommandSetFirst)
 	{

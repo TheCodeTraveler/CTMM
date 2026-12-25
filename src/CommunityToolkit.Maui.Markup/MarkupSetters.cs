@@ -226,14 +226,14 @@ using CommunityToolkit.Maui.Markup.SourceGenerators;
 	// MAUI's summary doesn't say what the values choose between, or whose value wins
 	Description = "Gets or sets whether the flyout opens over the page, always shows beside it or is disabled. The page's value wins, then its tab's, its flyout item's and the Shell's. Without any, the flyout works in a <see cref=\"global::Microsoft.Maui.Controls.FlyoutItem\"/> and is disabled in a <see cref=\"global::Microsoft.Maui.Controls.TabBar\"/>.")]
 [assembly: MarkupAttached(typeof(Shell), nameof(Shell.NavBarIsVisibleProperty), typeof(Element),
-	// iOS reads only the page's value, which .NET MAUI copies from the Shell when the page is added
-	Description = "Gets or sets whether the navigation bar shows while this page is current. Set it on the page, or on the Shell before you add the items. Without a value, Android and Windows hide a bar that has nothing to show.")]
+	// iOS reads only the page's value, which .NET MAUI copies from the Shell until the Shell is shown
+	Description = "Gets or sets whether the navigation bar shows while this page is current. Set it on the page, or on the Shell before it is shown. Without a value, Android and Windows hide a bar that has nothing to show.")]
 [assembly: MarkupAttached(typeof(Shell), nameof(Shell.NavBarVisibilityAnimationEnabledProperty), typeof(Element),
 	// Only .NET MAUI's iOS code reads it
-	Description = "Gets or sets whether the navigation bar slides in and out when it shows or hides, on iOS and Mac Catalyst. Android and Windows ignore it. Set it on the page, or on the Shell before you add the items. The default value is <see langword=\"true\"/>.")]
+	Description = "Gets or sets whether the navigation bar slides in and out when it shows or hides, on iOS and Mac Catalyst. Android and Windows ignore it. Set it on the page, or on the Shell before it is shown. The default value is <see langword=\"true\"/>.")]
 [assembly: MarkupAttached(typeof(Shell), nameof(Shell.NavBarHasShadowProperty), typeof(Element),
 	// Windows has no code that reads it, and Android's code gives a Material 3 bar no shadow
-	Description = "Gets or sets whether the navigation bar has a shadow while this page is current. Set it on the page, or on the Shell before you add the items. Android has the shadow by default, and none with Material 3. Windows ignores it.")]
+	Description = "Gets or sets whether the navigation bar has a shadow while this page is current. Set it on the page, or on the Shell before it is shown. Android has the shadow by default, and none with Material 3. Windows ignores it.")]
 [assembly: MarkupAttached(typeof(Shell), nameof(Shell.SearchHandlerProperty), typeof(Page),
 	// iOS and Android read only the current page's value, so a value on a Shell does nothing there
 	Description = "Gets or sets the search box in the navigation bar while this page is current. Set it on the page: iOS and Android ignore a Shell's. <see langword=\"null\"/> removes the search box.")]
@@ -314,7 +314,7 @@ using CommunityToolkit.Maui.Markup.SourceGenerators;
 	Description = "Gets or sets the background color of the badge on this item's tab. <see langword=\"null\"/> keeps the platform's color. iOS 26 ignores it.")]
 [assembly: MarkupSetter(typeof(BaseShellItem), nameof(BaseShellItem.BadgeTextColor),
 	// MAUI's summary doesn't say what null does
-	Description = "Gets or sets the text color of the badge on this item's tab. <see langword=\"null\"/> keeps the platform's color. iOS 26 ignores it.")]
+	Description = "Gets or sets the text color of the badge on this item's tab. Without it, the badge has the platform's color. iOS 26 ignores it.")]
 
 [assembly: MarkupSetter(typeof(ShellGroupItem), nameof(ShellGroupItem.FlyoutDisplayOptions),
 	// MAUI's summary doesn't say what the values choose between
@@ -327,6 +327,9 @@ using CommunityToolkit.Maui.Markup.SourceGenerators;
 	// MAUI's summary doesn't say who gets the query or that values need encoding
 	Description = "Gets or sets the query, for example <c>\"id=5&amp;name=Ann%20Lee\"</c>, that the page or its view model gets each time the content is selected. Encode the values with <see cref=\"global::System.Uri.EscapeDataString(string)\"/>.")]
 
+[assembly: MarkupSetter(typeof(BackButtonBehavior), nameof(BackButtonBehavior.IsVisible),
+	// MAUI's summary says "a value indicating whether"
+	Description = "Gets or sets whether the back button in the navigation bar shows. The default value is <see langword=\"true\"/>.")]
 [assembly: MarkupSetter(typeof(BackButtonBehavior), nameof(BackButtonBehavior.Command),
 	// MAUI's summary doesn't say that the page stays open, and Android's system back button isn't the button in the bar
 	Description = "Gets or sets the command that runs when the user taps the back button in the navigation bar. .NET MAUI then doesn't go back itself. Android's system back button and back gesture don't run it.")]
@@ -406,7 +409,7 @@ using CommunityToolkit.Maui.Markup.SourceGenerators;
 	Description = "Gets or sets the name that Android's screen reader reads out for <see cref=\"global::Microsoft.Maui.Controls.SearchHandler.QueryIcon\"/>. No effect on other platforms.")]
 [assembly: MarkupSetter(typeof(SearchHandler), nameof(SearchHandler.SearchBoxVisibility),
 	// MAUI's summary doesn't say what the values do
-	Description = "Gets or sets whether the search box always shows (the default), collapses or is hidden. A collapsed one hides on iOS while the page scrolls, and is a search button on Android. Windows never collapses it.")]
+	Description = "Gets or sets whether the search box always shows (the default), collapses or is hidden. On iOS, a collapsed one stays hidden until the user pulls the page down. On Android, it is a search button. Windows never collapses it.")]
 [assembly: MarkupSetter(typeof(SearchHandler), nameof(SearchHandler.ShowsResults),
 	// MAUI's summary doesn't say where the results come from, or that they're off by default
 	Description = "Gets or sets whether <see cref=\"global::Microsoft.Maui.Controls.SearchHandler.ItemsSource\"/> shows as a list of results under the search box. The default value is <see langword=\"false\"/>.")]

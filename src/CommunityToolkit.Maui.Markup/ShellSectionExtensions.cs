@@ -26,7 +26,7 @@ public static partial class ShellSectionExtensions
 	/// <summary>Sets <see cref="ShellSection.CurrentItem"/>: the content that is shown.</summary>
 	/// <typeparam name="TShellSection">The type of the <paramref name="shellSection"/>.</typeparam>
 	/// <param name="shellSection">The <see cref="ShellSection"/> to change.</param>
-	/// <param name="currentItem">The content to show. Add it with <c>Items</c> too: a content that isn't in <see cref="ShellSection.Items"/> shows nothing.</param>
+	/// <param name="currentItem">The content to show. Add it with <c>Items</c> too: <see cref="Shell"/> can't show a content that isn't in <see cref="ShellSection.Items"/>.</param>
 	/// <returns>The same <paramref name="shellSection"/>.</returns>
 	/// <exception cref="ArgumentNullException"><paramref name="currentItem"/> is <see langword="null"/>.</exception>
 	public static TShellSection CurrentItem<TShellSection>(this TShellSection shellSection, ShellContent currentItem) where TShellSection : ShellSection
