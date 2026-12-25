@@ -56,7 +56,11 @@ class ShellContentExtensionsTests : BaseMarkupTestFixture
 		shell.BindingContext = new QuerySource("from the view model");
 
 		// Assert
-		Assert.That(viewModel.Query, Is.EquivalentTo(new Dictionary<string, object> { ["id"] = 2, ["name"] = "A B", ["bound"] = "from the view model" }));
+		using (Assert.EnterMultipleScope())
+		{
+			Assert.That(content.QueryParameters, Has.Count.EqualTo(2));
+			Assert.That(viewModel.Query, Is.EquivalentTo(new Dictionary<string, object> { ["id"] = 2, ["name"] = "A B", ["bound"] = "from the view model" }));
+		}
 	}
 
 	[Test]
