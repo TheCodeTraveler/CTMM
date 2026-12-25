@@ -7,14 +7,12 @@ using Microsoft.CodeAnalysis.CodeActions;
 using Microsoft.CodeAnalysis.CodeFixes;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using Microsoft.CodeAnalysis.Editing;
-using Microsoft.CodeAnalysis.Simplification;
 
 namespace CommunityToolkit.Maui.Markup.Analyzers;
 
 /// <summary>
 /// Offers one fix for MCTM014, when what the template creates tells what was meant: leave out a page or cell around a view, put a view in the page that is needed,
-/// use a template that was created inside another one, give a layout its DataTemplateSelector as its ItemTemplateSelector, or give a Header the view instead of a function that creates it.
+/// use a template that was created inside another one, give a layout its DataTemplateSelector as its ItemTemplateSelector, give a Header the view instead of a function that creates it, or give a template to HeaderTemplate instead of Header.
 /// It offers none for a type with content of its own, such as <c>() => new PersonPage()</c> in a CollectionView.
 /// </summary>
 [ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(TemplateContentCodeFixProvider)), Shared]
@@ -25,9 +23,11 @@ public sealed class TemplateContentCodeFixProvider : CodeFixProvider
 	public const string LeaveOutParentEquivalenceKey = "LeaveOutParent";
 	public const string AddPageEquivalenceKey = "AddPage";
 	public const string PassCreatedContentEquivalenceKey = "PassCreatedContent";
+	public const string UseTemplatePropertyEquivalenceKey = "UseTemplateProperty";
 
 	const string itemTemplate = "ItemTemplate";
 	const string itemTemplateSelector = "ItemTemplateSelector";
+	const string templateSuffix = "Template";
 
 	public override ImmutableArray<string> FixableDiagnosticIds { get; } = [TemplateContentAnalyzer.DiagnosticId];
 
@@ -60,7 +60,7 @@ public sealed class TemplateContentCodeFixProvider : CodeFixProvider
 		{
 			if (value.IsSelectorForItemTemplateOfLayout(semanticModel, symbols, cancellationToken))
 			{
-				if (TryRenameToItemTemplateSelector(place, out var oldName, out var newName))
+				if (TryRename(place, static name => name.Replace(itemTemplate, itemTemplateSelector), out var oldName, out var newName))
 				{
 					Register(CodeFixResources.UseItemTemplateSelectorTitle, UseItemTemplateSelectorEquivalenceKey, oldName, newName);
 				}
@@ -73,6 +73,19 @@ public sealed class TemplateContentCodeFixProvider : CodeFixProvider
 				if (TryGetCreatedContent(value.Expression, semanticModel, cancellationToken, out var createdContent))
 				{
 					Register(CodeFixResources.PassCreatedContentTitle, PassCreatedContentEquivalenceKey, value.Expression, createdContent);
+				}
+
+				return;
+			}
+
+			if (value.IsTemplateForValueProperty(semanticModel, symbols, cancellationToken))
+			{
+				// .NET MAUI's template properties don't all choose from a selector, so only a template moves
+				if (!symbols.DerivesFrom(semanticModel.GetTypeInfo(value.Expression, cancellationToken).Type, symbols.DataTemplateSelector)
+					&& TryRename(place, static name => name + templateSuffix, out var oldName, out var newName)
+					&& !IsAlreadySet(place, newName.Identifier.ValueText))
+				{
+					Register(string.Format(CultureInfo.InvariantCulture, CodeFixResources.UseTemplatePropertyTitle, value.Property.Name + templateSuffix), UseTemplatePropertyEquivalenceKey, oldName, newName);
 				}
 
 				return;
@@ -93,7 +106,7 @@ public sealed class TemplateContentCodeFixProvider : CodeFixProvider
 			{
 				Register(string.Format(CultureInfo.InvariantCulture, CodeFixResources.LeaveOutParentTitle, MarkupSymbols.GetDisplayName(content.Type)), LeaveOutParentEquivalenceKey, content.Creator, child);
 			}
-			else if (TryPutInPage(content, value, SyntaxGenerator.GetGenerator(context.Document), symbols, out var page))
+			else if (TryPutInPage(content, value, semanticModel, symbols, out var page))
 			{
 				Register(CodeFixResources.AddPageTitle, AddPageEquivalenceKey, content.Creator, page);
 			}
@@ -101,7 +114,8 @@ public sealed class TemplateContentCodeFixProvider : CodeFixProvider
 			void Register(string title, string equivalenceKey, SyntaxNode oldNode, SyntaxNode newNode)
 			{
 				var replacement = newNode.WithTriviaFrom(oldNode);
-				if (CountComments(replacement) >= CountComments(oldNode))
+				// This project sees only its own platform's branch of an #if, so the fix would drop or break the others
+				if (!HasConditionalCode(oldNode) && !FluentChain.IsContinuedByCallOfAnotherPlatform(oldNode) && CountComments(replacement) >= CountComments(oldNode))
 				{
 					context.RegisterCodeFix(CodeAction.Create(title, _ => Task.FromResult(context.Document.WithSyntaxRoot(root.ReplaceNode(oldNode, replacement))), equivalenceKey), diagnostic);
 				}
@@ -109,32 +123,56 @@ public sealed class TemplateContentCodeFixProvider : CodeFixProvider
 		}
 	}
 
+	static bool HasConditionalCode(SyntaxNode node) => node.DescendantTrivia().Any(static trivia => trivia.Kind()
+		is SyntaxKind.IfDirectiveTrivia or SyntaxKind.ElifDirectiveTrivia or SyntaxKind.ElseDirectiveTrivia or SyntaxKind.EndIfDirectiveTrivia or SyntaxKind.DisabledTextTrivia);
+
 	static int CountComments(SyntaxNode node) => node.DescendantTrivia().Count(static trivia => trivia.Kind()
 		is SyntaxKind.SingleLineCommentTrivia or SyntaxKind.MultiLineCommentTrivia
 		or SyntaxKind.SingleLineDocumentationCommentTrivia or SyntaxKind.MultiLineDocumentationCommentTrivia);
 
-	static bool TryRenameToItemTemplateSelector(SyntaxNode place, [NotNullWhen(true)] out SimpleNameSyntax? oldName, [NotNullWhen(true)] out SimpleNameSyntax? newName)
+	static bool TryRename(SyntaxNode place, Func<string, string> getNewName, [NotNullWhen(true)] out SimpleNameSyntax? oldName, [NotNullWhen(true)] out SimpleNameSyntax? newName)
 	{
-		oldName = place is InvocationExpressionSyntax call
+		var member = place switch
+		{
 			// The parameter of the other method has another name
-			&& call.ArgumentList.Arguments.All(static argument => argument.NameColon is null)
-				? call.Expression switch
-				{
-					MemberAccessExpressionSyntax memberAccess => memberAccess.Name,
-					MemberBindingExpressionSyntax memberBinding => memberBinding.Name,
-					ExpressionSyntax name => name as SimpleNameSyntax
-				}
-				: null;
-		newName = oldName?.WithIdentifier(SyntaxFactory.Identifier(oldName.Identifier.ValueText.Replace(itemTemplate, itemTemplateSelector)));
+			InvocationExpressionSyntax call when call.ArgumentList.Arguments.All(static argument => argument.NameColon is null) => call.Expression,
+			AssignmentExpressionSyntax assignment => assignment.Left,
+			_ => null
+		};
+
+		oldName = member switch
+		{
+			MemberAccessExpressionSyntax memberAccess => memberAccess.Name,
+			MemberBindingExpressionSyntax memberBinding => memberBinding.Name,
+			_ => member as SimpleNameSyntax
+		};
+		newName = oldName?.WithIdentifier(SyntaxFactory.Identifier(getNewName(oldName.Identifier.ValueText)));
 
 		return newName is not null;
+	}
+
+	/// <summary>Whether the same object initializer or chain of calls sets this member too, so that a second one would replace it.</summary>
+	static bool IsAlreadySet(SyntaxNode place, string memberName)
+	{
+		var chain = place switch
+		{
+			InvocationExpressionSyntax call => FluentChain.FromCall(call),
+			{ Parent: InitializerExpressionSyntax { Parent: BaseObjectCreationExpressionSyntax creation } } => FluentChain.FromRoot(creation),
+			_ => null
+		};
+
+		return chain is not null
+			&& (chain.Calls.Any(call => call.Expression is MemberAccessExpressionSyntax memberAccess && memberAccess.Name.Identifier.ValueText == memberName)
+				|| (chain.Root is BaseObjectCreationExpressionSyntax { Initializer: InitializerExpressionSyntax initializer }
+					&& initializer.Expressions.OfType<AssignmentExpressionSyntax>().Any(assignment => assignment.Left is IdentifierNameSyntax property && property.Identifier.ValueText == memberName)));
 	}
 
 	static bool TryGetCreatedContent(ExpressionSyntax function, SemanticModel semanticModel, CancellationToken cancellationToken, [NotNullWhen(true)] out ExpressionSyntax? createdContent)
 	{
 		createdContent = FluentChain.StripParentheses(function) switch
 		{
-			LambdaExpressionSyntax { ExpressionBody: ExpressionSyntax body } => Alignment.MoveTo(body, function),
+			ParenthesizedLambdaExpressionSyntax { ParameterList.Parameters.Count: 0, ExpressionBody: ExpressionSyntax body } lambda when lambda.AsyncKeyword.IsKind(SyntaxKind.None)
+				=> Alignment.MoveTo(body, function),
 			AnonymousFunctionExpressionSyntax => null,
 			ExpressionSyntax methodName => semanticModel.GetMemberGroup(methodName, cancellationToken).OfType<IMethodSymbol>()
 				.Any(static method => method.Parameters.All(static parameter => parameter.IsOptional || parameter.IsParams))
@@ -161,7 +199,7 @@ public sealed class TemplateContentCodeFixProvider : CodeFixProvider
 		innerTemplate = content switch
 		{
 			{ Creator: SimpleNameSyntax or MemberAccessExpressionSyntax } when semanticModel.GetSymbolInfo(content.Creator).Symbol is IMethodSymbol => SyntaxFactory.InvocationExpression(content.Creator.WithoutTrivia()),
-			_ when FluentChain.GetContainingNode(content.Creator, out _) is LambdaExpressionSyntax => content.Creator,
+			_ when FluentChain.GetContainingNode(content.Creator, out _) is LambdaExpressionSyntax => Alignment.MoveTo(content.Creator, content.Template),
 			_ => null
 		};
 
@@ -187,7 +225,7 @@ public sealed class TemplateContentCodeFixProvider : CodeFixProvider
 		return true;
 	}
 
-	static bool TryPutInPage(CreatedContent content, TemplateValue value, SyntaxGenerator generator, MarkupSymbols symbols, [NotNullWhen(true)] out ExpressionSyntax? page)
+	static bool TryPutInPage(CreatedContent content, TemplateValue value, SemanticModel semanticModel, MarkupSymbols symbols, [NotNullWhen(true)] out ExpressionSyntax? page)
 	{
 		page = null;
 
@@ -199,19 +237,17 @@ public sealed class TemplateContentCodeFixProvider : CodeFixProvider
 			return false;
 		}
 
-		var pageType = (TypeSyntax)generator.TypeExpression(symbols.ContentPage).WithAdditionalAnnotations(Simplifier.Annotation, Simplifier.AddImportsAnnotation);
-		var newPage = (ObjectCreationExpressionSyntax)SyntaxFactory.ParseExpression(WritePage(content.Creator));
-		page = newPage.WithType(pageType.WithTriviaFrom(newPage.Type));
+		page = SyntaxFactory.ParseExpression(WritePage(content.Creator, symbols.ContentPage.ToMinimalDisplayString(semanticModel, content.Creator.SpanStart)), options: content.Creator.SyntaxTree.Options);
 		return true;
 	}
 
-	static string WritePage(ExpressionSyntax view)
+	static string WritePage(ExpressionSyntax view, string pageType)
 	{
 		var text = view.WithoutTrivia().ToFullString();
 		var lineBreak = text.IndexOf('\n');
 		if (lineBreak < 0)
 		{
-			return $"new ContentPage {{ Content = {text} }}";
+			return $"new {pageType} {{ Content = {text} }}";
 		}
 
 		var newLine = lineBreak > 0 && text[lineBreak - 1] is '\r' ? "\r\n" : "\n";
@@ -219,7 +255,7 @@ public sealed class TemplateContentCodeFixProvider : CodeFixProvider
 		var contentIndentation = indentation + Alignment.GetIndentationStep(indentation);
 		var movedView = new Alignment(indentation, contentIndentation, StartsLine: false).MoveLinesOf(view).WithoutTrivia().ToFullString();
 
-		return $"new ContentPage{newLine}{indentation}{{{newLine}{contentIndentation}Content = {movedView}{newLine}{indentation}}}";
+		return $"new {pageType}{newLine}{indentation}{{{newLine}{contentIndentation}Content = {movedView}{newLine}{indentation}}}";
 	}
 
 	static bool CanCreate(ITypeSymbol? type, TemplateValue value, SemanticModel semanticModel, MarkupSymbols symbols)
