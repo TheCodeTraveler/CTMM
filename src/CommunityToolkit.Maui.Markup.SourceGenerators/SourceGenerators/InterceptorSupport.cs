@@ -1,0 +1,17 @@
+using Microsoft.CodeAnalysis;
+
+namespace CommunityToolkit.Maui.Markup.SourceGenerators;
+
+static class InterceptorSupport
+{
+	public const string InterceptorsNamespace = "CommunityToolkit.Maui.Markup.Generated";
+
+	// Without the namespace, an interceptor is a compile error. The compiler neither trims the entries nor reads another feature, so this doesn't either.
+	public static bool IsEnabled(ParseOptions options) => options.Features
+		.Where(static feature => feature.Key is "InterceptorsNamespaces")
+		.SelectMany(static feature => feature.Value.Split(';'))
+		.Any(static entry => IsOrContainsInterceptorsNamespace(entry));
+
+	static bool IsOrContainsInterceptorsNamespace(string namespaceName) => namespaceName is InterceptorsNamespace
+		|| (namespaceName.Length > 0 && InterceptorsNamespace.StartsWith(namespaceName + ".", StringComparison.Ordinal));
+}

@@ -95,7 +95,7 @@ public static partial class CSharpCodeFixVerifier<TAnalyzer, TCodeFix>
 	}
 
 	/// <summary>Verifies the analyzer on a project that references another one of its solution, as the editor shows it: by its source, not as an assembly.</summary>
-	public static async Task VerifyAnalyzerWithReferencedProjectAsync(string source, string referencedSource)
+	public static async Task VerifyAnalyzerWithReferencedProjectAsync(string source, string referencedSource, params IReadOnlyList<DiagnosticResult> expected)
 	{
 		var test = new Test
 		{
@@ -106,6 +106,7 @@ public static partial class CSharpCodeFixVerifier<TAnalyzer, TCodeFix>
 		referencedProject.Sources.Add(referencedSource);
 		referencedProject.AdditionalReferences.AddRange(test.TestState.AdditionalReferences);
 		test.TestState.AdditionalProjectReferences.Add("SharedPages");
+		test.ExpectedDiagnostics.AddRange(expected);
 		await test.RunAsync(TestContext.CurrentContext.CancellationToken);
 	}
 
@@ -151,6 +152,48 @@ public static partial class CSharpCodeFixVerifier<TAnalyzer, TCodeFix>
 		await test.RunAsync(TestContext.CurrentContext.CancellationToken);
 	}
 
+	public static async Task VerifyCodeFixAsync(string source, DiagnosticResult[] expected, string fixedSource, string codeActionEquivalenceKey)
+	{
+		var test = new Test
+		{
+			TestCode = source,
+			FixedCode = fixedSource,
+			CodeActionEquivalenceKey = codeActionEquivalenceKey
+		};
+
+		test.ExpectedDiagnostics.AddRange(expected);
+		await test.RunAsync(TestContext.CurrentContext.CancellationToken);
+	}
+
+	public static async Task VerifyCodeFixTitleAsync(string source, DiagnosticResult expected, string fixedSource, string codeActionEquivalenceKey, string title)
+	{
+		var test = new Test
+		{
+			TestCode = source,
+			FixedCode = fixedSource,
+			CodeActionEquivalenceKey = codeActionEquivalenceKey,
+			CodeActionVerifier = (codeAction, _) => Assert.That(codeAction.Title, Is.EqualTo(title))
+		};
+
+		test.ExpectedDiagnostics.Add(expected);
+		await test.RunAsync(TestContext.CurrentContext.CancellationToken);
+	}
+
+	/// <summary>Verifies the title and the change of the fix at this place in the editor's menu.</summary>
+	public static async Task VerifyCodeFixAtIndexAsync(string source, DiagnosticResult expected, string fixedSource, int codeActionIndex, string title)
+	{
+		var test = new Test
+		{
+			TestCode = source,
+			FixedCode = fixedSource,
+			CodeActionIndex = codeActionIndex,
+			CodeActionVerifier = (codeAction, _) => Assert.That(codeAction.Title, Is.EqualTo(title))
+		};
+
+		test.ExpectedDiagnostics.Add(expected);
+		await test.RunAsync(TestContext.CurrentContext.CancellationToken);
+	}
+
 	public static async Task VerifyCodeFixAsync(string source, string otherSource, DiagnosticResult expected, string fixedSource)
 	{
 		var test = new Test
@@ -162,6 +205,36 @@ public static partial class CSharpCodeFixVerifier<TAnalyzer, TCodeFix>
 		test.TestState.Sources.Add(otherSource);
 		test.FixedState.Sources.Add(otherSource);
 		test.ExpectedDiagnostics.Add(expected);
+		await test.RunAsync(TestContext.CurrentContext.CancellationToken);
+	}
+
+	/// <summary>Verifies fixes for a warning the compiler itself reports, in one file or in several.</summary>
+	public static async Task VerifyCompilerWarningCodeFixAsync(string[] sources, IReadOnlyList<DiagnosticResult> expected, string[] fixedSources, IReadOnlyList<DiagnosticResult>? remaining = null, bool treatsWarningsAsErrors = false)
+	{
+		var test = new Test
+		{
+			CompilerDiagnostics = CompilerDiagnostics.Warnings
+		};
+
+		foreach (var source in sources)
+		{
+			test.TestState.Sources.Add(source);
+		}
+
+		foreach (var fixedSource in fixedSources)
+		{
+			test.FixedState.Sources.Add(fixedSource);
+		}
+
+		if (treatsWarningsAsErrors)
+		{
+			test.SolutionTransforms.Add(static (solution, projectId) => solution.GetProject(projectId)?.CompilationOptions is CompilationOptions compilationOptions
+				? solution.WithProjectCompilationOptions(projectId, compilationOptions.WithGeneralDiagnosticOption(ReportDiagnostic.Error))
+				: throw new ArgumentException("Invalid ProjectId"));
+		}
+
+		test.ExpectedDiagnostics.AddRange(expected);
+		test.FixedState.ExpectedDiagnostics.AddRange(remaining ?? []);
 		await test.RunAsync(TestContext.CurrentContext.CancellationToken);
 	}
 

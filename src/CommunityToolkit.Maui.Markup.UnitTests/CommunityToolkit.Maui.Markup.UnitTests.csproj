@@ -24,4 +24,7 @@
     <ProjectReference Include="..\CommunityToolkit.Maui.Markup.Analyzers\CommunityToolkit.Maui.Markup.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
+  <!-- A project reference doesn't bring what the NuGet package gives an app -->
+  <Import Project="..\CommunityToolkit.Maui.Markup\buildTransitive\CommunityToolkit.Maui.Markup.targets" />
+
 </Project>

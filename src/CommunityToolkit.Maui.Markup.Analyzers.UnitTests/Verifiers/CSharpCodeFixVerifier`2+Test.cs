@@ -16,6 +16,14 @@ public static partial class CSharpCodeFixVerifier<TAnalyzer, TCodeFix>
 
 		protected override IEnumerable<Type> GetSourceGenerators() => SourceGenerators;
 
+		// The package's targets file adds this namespace to every app, and without it Markup generates no bindings.
+		protected override ParseOptions CreateParseOptions()
+		{
+			var options = base.CreateParseOptions();
+
+			return options.WithFeatures([.. options.Features, new("InterceptorsNamespaces", "CommunityToolkit.Maui.Markup.Generated")]);
+		}
+
 		public Test()
 		{
 			ReferenceAssemblies = TestReferenceAssemblies.Current;

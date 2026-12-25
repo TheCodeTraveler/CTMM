@@ -1,3 +1,4 @@
+using CommunityToolkit.Maui.Markup.SourceGenerators;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -5,7 +6,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace CommunityToolkit.Maui.Markup.Analyzers;
 
 /// <summary>One binding that a typed Bind, BindCommand or gesture call creates, and the type it expects its BindingContext to be.</summary>
-readonly record struct TypedBindingContextUse(string TypeParameterName, ITypeSymbol BindingContextType, Location TypeLocation, string GetterParameterName, string SourceParameterName);
+readonly record struct TypedBindingContextUse(string TypeParameterName, ITypeSymbol BindingContextType, Location TypeLocation, string GetterParameterName, string SourceParameterName, bool CanBeTheBoundObject, bool CanUseAncestorSource, string BindingContextTypeCode);
 
 static class TypedBindingCall
 {
@@ -18,7 +19,7 @@ static class TypedBindingCall
 	const int defaultBindingModeArgumentIndex = 4;
 
 	public static bool IsCandidateName(string name)
-		=> name is "Bind" or "BindCommand" or "BindTapGesture" or "BindSwipeGesture";
+		=> TypedBindSyntax.IsBindMethodName(name);
 
 	public static bool IsTypedBindingMethod(IMethodSymbol method, MarkupSymbols symbols)
 		=> method.ContainingType is INamedTypeSymbol containingType
@@ -30,7 +31,7 @@ static class TypedBindingCall
 	{
 		var uses = new List<TypedBindingContextUse>();
 
-		if (method.Name is "Bind" && IsBindingContextTarget(invocation, method, semanticModel, symbols, cancellationToken))
+		if (method.Name is "Bind" or "BindTwoWay" && IsBindingContextTarget(invocation, method, semanticModel, symbols, cancellationToken))
 		{
 			return uses;
 		}
@@ -41,7 +42,7 @@ static class TypedBindingCall
 			var typeParameterName = definitionTypeParameters[index].Name;
 			var (getterParameterName, sourceParameterName) = typeParameterName switch
 			{
-				BindingContextTypeParameter or CommandBindingContextTypeParameter => ("getter", "source"),
+				BindingContextTypeParameter or CommandBindingContextTypeParameter => (method.Name is "BindTwoWay" ? "sourceProperty" : "getter", "source"),
 				ParameterBindingContextTypeParameter => ("parameterGetter", "parameterSource"),
 				_ => (null, null)
 			};
@@ -64,11 +65,28 @@ static class TypedBindingCall
 			}
 
 			var bindingContextType = method.TypeArguments[index];
-			uses.Add(new(typeParameterName, bindingContextType, GetTypeLocation(invocation, index, getterArgument), getterParameterName, sourceParameterName));
+			uses.Add(new(typeParameterName, bindingContextType, GetTypeLocation(invocation, index, getterArgument), getterParameterName, sourceParameterName, CanBeTheBoundObject(method, bindingContextType, symbols), CanUseAncestorSource(method, symbols), bindingContextType.WithNullableAnnotation(NullableAnnotation.None).ToMinimalDisplayString(semanticModel, getterArgument.SpanStart)));
 		}
 
 		return uses;
 	}
+
+	/// <summary>Whether the method binds the gesture recognizer that it creates, not the view it is called on.</summary>
+	public static bool IsGestureMethod(IMethodSymbol method) => method.Name is "BindTapGesture" or "BindSwipeGesture";
+
+	static bool CanBeTheBoundObject(IMethodSymbol method, ITypeSymbol bindingContextType, MarkupSymbols symbols)
+		=> !IsGestureMethod(method)
+			&& bindingContextType is INamedTypeSymbol boundType
+			&& symbols.DerivesFrom(boundType, symbols.BindableObject)
+			&& IsBuiltInImplicitConversion(symbols.Compilation, method.TypeArguments[0], boundType);
+
+	// Relative.Self hands the getter the object itself, so an operator the type declares never runs
+	static bool IsBuiltInImplicitConversion(Compilation compilation, ITypeSymbol from, ITypeSymbol to)
+		=> compilation.ClassifyCommonConversion(from, to) is { IsImplicit: true, IsUserDefined: false };
+
+	// A relative source other than Relative.Self searches the parents of the bound object, which only an Element has
+	static bool CanUseAncestorSource(IMethodSymbol method, MarkupSymbols symbols)
+		=> method.TypeArguments[0] is not INamedTypeSymbol boundType || symbols.DerivesFrom(boundType, symbols.Element);
 
 	/// <summary>
 	/// Whether Markup creates this binding at run time, and so checks its BindingContext. It creates none when the mode is OneWayToSource and nothing can write back.
@@ -76,6 +94,12 @@ static class TypedBindingCall
 	/// </summary>
 	static bool IsBindingCreated(InvocationExpressionSyntax invocation, IMethodSymbol method, string typeParameterName, SemanticModel semanticModel, MarkupSymbols symbols, CancellationToken cancellationToken)
 	{
+		// BindTwoWay is two-way whatever the target property's default.
+		if (method.Name is "BindTwoWay")
+		{
+			return true;
+		}
+
 		var isParameterBinding = string.Equals(typeParameterName, ParameterBindingContextTypeParameter, StringComparison.Ordinal);
 		var setterName = isParameterBinding ? "parameterSetter" : "setter";
 
@@ -113,7 +137,7 @@ static class TypedBindingCall
 
 	static bool TargetPropertyNeverDefaultsToOneWayToSource(InvocationExpressionSyntax invocation, IMethodSymbol method, SemanticModel semanticModel, MarkupSymbols symbols, CancellationToken cancellationToken)
 	{
-		// BindCommand and the gesture methods bind Command and CommandParameter, which never default to OneWayToSource.
+		// These calls bind a default property, or Command and CommandParameter, and none of the built-in ones defaults to OneWayToSource.
 		if (FindArgument(invocation, method, "targetProperty") is not ArgumentSyntax targetArgument)
 		{
 			return true;

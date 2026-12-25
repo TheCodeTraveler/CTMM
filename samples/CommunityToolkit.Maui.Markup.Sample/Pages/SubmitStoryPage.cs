@@ -4,7 +4,7 @@ namespace CommunityToolkit.Maui.Markup.Sample.Pages;
 
 sealed partial class SubmitStoryPage : BaseContentPage<SubmitStoryViewModel>
 {
-	enum Row { Heading, Description, Title, TitlePrefix, Link, Text, Submit }
+	enum Row { Heading, Description, Title, TitlePrefix, Link, Text, Guidelines, Submit }
 
 	enum Column { Label, Input }
 
@@ -20,6 +20,7 @@ sealed partial class SubmitStoryPage : BaseContentPage<SubmitStoryViewModel>
 					(Row.TitlePrefix, Auto),
 					(Row.Link, Auto),
 					(Row.Text, Star),
+					(Row.Guidelines, Auto),
 					(Row.Submit, Auto))
 				.ColumnDefinitions(
 					(Column.Label, Auto),
@@ -75,12 +76,23 @@ sealed partial class SubmitStoryPage : BaseContentPage<SubmitStoryViewModel>
 						.MinHeight(100)
 						.Bind(Editor.TextProperty, static (SubmitStoryViewModel vm) => vm.Text, static (vm, text) => vm.Text = text),
 
+					new CheckBox()
+						.Row(Row.Guidelines).Column(Column.Label)
+						.SemanticDescription("I have read the guidelines")
+						.BindTwoWay(CheckBox.IsCheckedProperty, static (SubmitStoryPage page) => page.HasReadGuidelines, source: this),
+
+					CreateLabel("I have read the guidelines")
+						.Row(Row.Guidelines).Column(Column.Input)
+						.CenterVertical(),
+
 					new Button()
 						.Row(Row.Submit).Column(Column.Label, Column.Input)
 						.Text("Submit")
 						.Style(AppStyles.ButtonStyle)
 						.OnClicked(ShowNothingWasSent)));
 	}
+
+	public bool HasReadGuidelines { get; private set; }
 
 	static Label CreateLabel(string text) => new Label()
 		.Text(text)
@@ -93,5 +105,8 @@ sealed partial class SubmitStoryPage : BaseContentPage<SubmitStoryViewModel>
 		.BindCommand(static (SubmitStoryViewModel vm) => vm.StartTitleWithCommand, mode: BindingMode.OneTime);
 
 	Task ShowNothingWasSent() =>
-		DisplayAlertAsync("Nothing Was Sent", $"This sample only shows the form. Your title: {BindingContext.Title}", "OK");
+		DisplayAlertAsync(
+			"Nothing Was Sent",
+			HasReadGuidelines ? $"This sample only shows the form. Your title: {BindingContext.Title}" : "Check that you have read the guidelines first",
+			"OK");
 }

@@ -1,0 +1,896 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Globalization;
+using System.Runtime.CompilerServices;
+using CommunityToolkit.Maui.Markup.UnitTests.Base;
+using Microsoft.Maui.Handlers;
+using NUnit.Framework;
+
+namespace CommunityToolkit.Maui.Markup.UnitTests;
+
+// Rows that take a list or limits from the page and a value from the item. With the page's view model as source, .NET MAUI sets the list before the value, so those cases show the expected result.
+[TestFixture]
+class RelativeSourceItemRowTests : BaseMarkupTestFixture
+{
+	[Test]
+	public void EmptyPageListLoadsLater_KeepsTheItemsChoiceAndShowsIt([Values] bool isRelative, [Values] bool isBoundWithASetter, [Values] bool isFilledInPlace)
+	{
+		// Arrange
+		var page = new SurveyViewModel();
+		var answers = new[] { new Answer { Choice = "b" }, new Answer { Choice = "c" } };
+		var rows = CreateRows(page, () => BindChoice(CreatePicker(page, isRelative), isBoundWithASetter));
+
+		// Act
+		rows.ItemsSource(answers);
+		var choicesBeforeLoading = answers.Select(static answer => answer.Choice).ToArray();
+		LoadChoices(page, isFilledInPlace);
+
+		// Assert
+		using (Assert.EnterMultipleScope())
+		{
+			Assert.That(choicesBeforeLoading, Is.EqualTo(new[] { "b", "c" }));
+			Assert.That(answers.Select(static answer => answer.Choice), Is.EqualTo(new[] { "b", "c" }));
+			Assert.That(GetShownChoices(rows), Is.EqualTo(new[] { ("b", 1), ("c", 2) }));
+		}
+	}
+
+	[Test]
+	public void PageListWithoutTheItemsChoice_KeepsAndShowsTheItemsChoice([Values] bool isRelative, [Values] bool isBoundWithASetter)
+	{
+		// Arrange
+		var page = new SurveyViewModel { Choices = ["x", "y"] };
+		var answers = new[] { new Answer { Choice = "b" }, new Answer { Choice = "x" } };
+		var rows = CreateRows(page, () => BindChoice(CreatePicker(page, isRelative), isBoundWithASetter));
+
+		// Act
+		rows.ItemsSource(answers);
+
+		// Assert
+		using (Assert.EnterMultipleScope())
+		{
+			Assert.That(answers.Select(static answer => answer.Choice), Is.EqualTo(new[] { "b", "x" }));
+			Assert.That(GetShownChoices(rows), Is.EqualTo(new[] { ("b", -1), ("x", 0) }));
+		}
+	}
+
+	[Test]
+	public void EmptyPageListLoadsLater_KeepsTheItemsIndexAndShowsIt([Values] bool isRelative, [Values] bool isBoundWithASetter, [Values] bool isFilledInPlace)
+	{
+		// Arrange
+		var page = new SurveyViewModel();
+		var answers = new[] { new Answer { Index = 1 }, new Answer { Index = 2 } };
+		var rows = CreateRows(page, () => isBoundWithASetter
+			? CreatePicker(page, isRelative).Bind(Picker.SelectedIndexProperty, static (Answer answer) => answer.Index, static (answer, index) => answer.Index = index)
+			: CreatePicker(page, isRelative).BindTwoWay(Picker.SelectedIndexProperty, static (Answer answer) => answer.Index));
+
+		// Act
+		rows.ItemsSource(answers);
+		LoadChoices(page, isFilledInPlace);
+
+		// Assert
+		using (Assert.EnterMultipleScope())
+		{
+			Assert.That(answers.Select(static answer => answer.Index), Is.EqualTo(new[] { 1, 2 }));
+			Assert.That(GetShownChoices(rows), Is.EqualTo(new[] { ("b", 1), ("c", 2) }));
+		}
+	}
+
+	[Test]
+	public void FirstEditAfterTheRowIsAdded_IsWritten([Values] bool isRelative, [Values] bool isBoundWithASetter, [Values("b", "y")] string choice, [Values("x", null)] string? editedChoice)
+	{
+		// Arrange
+		var page = new SurveyViewModel { Choices = ["x", "y"] };
+		var answer = new Answer { Choice = choice };
+		var rows = CreateRows(page, () => BindChoice(CreatePicker(page, isRelative), isBoundWithASetter));
+		rows.ItemsSource(new[] { answer });
+		var choiceBeforeTheEdit = answer.Choice;
+
+		// Act
+		((Picker)rows.Children[0]).SelectedItem = editedChoice;
+
+		// Assert
+		Assert.That((choiceBeforeTheEdit, answer.Choice), Is.EqualTo((choice, editedChoice)));
+	}
+
+	[Test]
+	public void LoadedPageListLosesTheItemsChoice_ClearsItAsDotNetMauiDoes([Values] bool isRelative, [Values] bool isBoundWithASetter, [Values] bool isRemovedInPlace)
+	{
+		// Arrange
+		var page = new SurveyViewModel();
+		var answer = new Answer { Choice = "b" };
+		var rows = CreateRows(page, () => BindChoice(CreatePicker(page, isRelative), isBoundWithASetter));
+		rows.ItemsSource(new[] { answer });
+		LoadChoices(page, isFilledInPlace: false);
+		var choiceAfterLoading = answer.Choice;
+
+		// Act
+		if (isRemovedInPlace)
+		{
+			page.Choices.Remove("b");
+		}
+		else
+		{
+			page.Choices = [];
+		}
+
+		// Assert
+		Assert.That((choiceAfterLoading, answer.Choice), Is.EqualTo(("b", (string?)null)));
+	}
+
+	[Test]
+	public void AnotherPageValueArrivesBeforeTheList_KeepsTheItemsChoiceAndShowsIt([Values] bool isRelative, [Values] bool isBoundWithASetter)
+	{
+		// Arrange
+		var page = new SurveyViewModel { Question = "Which one?" };
+		var answer = new Answer { Choice = "b" };
+		BindingSource<SurveyViewModel>? source = isRelative ? Relative.AncestorBindingContext<SurveyViewModel>() : page;
+		var picker = BindChoice(
+			new Picker()
+				.Bind(Picker.TitleProperty, static (SurveyViewModel survey) => survey.Question, source: source)
+				.Bind(Picker.ItemsSourceProperty, static (SurveyViewModel survey) => survey.Choices, source: source),
+			isBoundWithASetter);
+		picker.BindingContext = answer;
+		var rows = new VerticalStackLayout();
+		_ = new SurveyPage { BindingContext = page, Content = rows };
+
+		// Act
+		rows.Add(picker);
+		var choiceBeforeLoading = answer.Choice;
+		LoadChoices(page, isFilledInPlace: true);
+
+		// Assert
+		Assert.That((choiceBeforeLoading, answer.Choice, picker.SelectedItem, picker.SelectedIndex), Is.EqualTo(("b", "b", "b", 1)));
+	}
+
+	[Test]
+	public void ListOfTheSectionArrivesBeforeTheTitleOfThePage_KeepsTheItemsChoiceAndWritesTheNextOne([Values] bool isBoundWithASetter, [Values("x", null)] string? nextChoice)
+	{
+		// Arrange
+		var answer = new Answer { Choice = "b" };
+		var picker = BindChoice(
+			new Picker()
+				.Bind(Picker.ItemsSourceProperty, static (SurveyViewModel survey) => survey.Choices, source: Relative.AncestorBindingContext<SurveyViewModel>())
+				.Bind(Picker.TitleProperty, static (RelativeSourceTests.NewsViewModel news) => news.Filter, source: Relative.AncestorBindingContext<RelativeSourceTests.NewsViewModel>()),
+			isBoundWithASetter);
+		picker.BindingContext = answer;
+		var section = new VerticalStackLayout { BindingContext = new SurveyViewModel { Choices = ["x", "y"] } };
+		section.Add(picker);
+
+		// Act
+		_ = new SurveyPage { BindingContext = new RelativeSourceTests.NewsViewModel { Filter = "Which one?" }, Content = section };
+		var choiceOnThePage = (answer.Choice, picker.SelectedItem);
+		picker.SelectedItem = nextChoice;
+
+		// Assert
+		Assert.That((choiceOnThePage, answer.Choice, picker.SelectedItem), Is.EqualTo((("b", "b"), nextChoice, nextChoice)));
+	}
+
+	[Test]
+	public void AppSelectsADefaultWhenTheListArrives_IsWritten([Values] bool isBoundWithASetter)
+	{
+		// Arrange
+		var page = new SurveyViewModel { Choices = ["x", "y"] };
+		var answer = new Answer { Choice = "b" };
+		var picker = BindChoice(CreatePicker(page, isRelative: true), isBoundWithASetter);
+		picker.BindingContext = answer;
+		picker.PropertyChanged += SelectTheFirstChoice;
+
+		// Act
+		_ = new SurveyPage { BindingContext = page, Content = new VerticalStackLayout { picker } };
+
+		// Assert
+		Assert.That((answer.Choice, picker.SelectedItem), Is.EqualTo(("x", "x")));
+
+		static void SelectTheFirstChoice(object? sender, PropertyChangedEventArgs e)
+		{
+			if (e.PropertyName == Picker.ItemsSourceProperty.PropertyName && sender is Picker { ItemsSource: { Count: > 0 } choices } picker)
+			{
+				picker.SelectedItem = choices[0];
+			}
+		}
+	}
+
+	// A BindableLayout, and a CollectionView on Windows, put the row on the page before it gets its handler. A CollectionView on Android and iOS does it the other way round.
+	[Test]
+	public void EmptyPageListLoadsLater_PickerGetsItsHandler_KeepsTheItemsChoiceAndShowsIt([Values] bool isBoundWithASetter, [Values] bool isFilledInPlace, [Values] bool isOnThePageFirst)
+	{
+		// Arrange
+		var page = new SurveyViewModel();
+		var answer = new Answer { Choice = "b" };
+		var picker = BindChoice(CreatePicker(page, isRelative: true), isBoundWithASetter);
+		picker.BindingContext = answer;
+		var rows = new VerticalStackLayout();
+		_ = new SurveyPage { BindingContext = page, Content = rows };
+
+		// Act
+		AddRowAndHandler(rows, picker, isOnThePageFirst);
+		var choiceBeforeLoading = (answer.Choice, picker.SelectedItem);
+		LoadChoices(page, isFilledInPlace);
+
+		// Assert
+		Assert.That((choiceBeforeLoading, answer.Choice, picker.SelectedItem, picker.SelectedIndex), Is.EqualTo((("b", "b"), "b", "b", 1)));
+	}
+
+	// The page's list has y, but not b
+	[Test]
+	public void PickerGetsItsHandler_KeepsTheItemsChoiceAndWritesTheNextOne([Values] bool isBoundWithASetter, [Values] bool isOnThePageFirst, [Values] LaterHandler laterHandler, [Values("b", "y")] string choice, [Values("x", null)] string? nextChoice)
+	{
+		// Arrange
+		var page = new SurveyViewModel { Choices = ["x", "y"] };
+		var answer = new Answer { Choice = choice };
+		var picker = BindChoice(CreatePicker(page, isRelative: true), isBoundWithASetter);
+		picker.BindingContext = answer;
+		var rows = new VerticalStackLayout();
+		_ = new SurveyPage { BindingContext = page, Content = rows };
+
+		// Act
+		AddRowAndHandler(rows, picker, isOnThePageFirst);
+		if (laterHandler is not LaterHandler.Same)
+		{
+			picker.Handler = null;
+		}
+
+		if (laterHandler is LaterHandler.New)
+		{
+			picker.Handler = CreateViewHandler<PickerHandlerStub>(picker);
+		}
+
+		var choiceOnThePage = (answer.Choice, picker.SelectedItem);
+		picker.SelectedItem = nextChoice;
+
+		// Assert
+		Assert.That((choiceOnThePage, answer.Choice, picker.SelectedItem), Is.EqualTo(((choice, choice), nextChoice, nextChoice)));
+	}
+
+	// The page's list lacks the choice that the app sets in code, so the Picker clears it when it gets its handler
+	[Test]
+	public void PickerClearsAChoiceSetInCode_NextEditOfABoundProperty_IsWritten([Values] bool isIndexBound)
+	{
+		// Arrange
+		var page = new SurveyViewModel { Choices = ["x", "y"] };
+		var answer = new Answer { Choice = "x", Index = -1 };
+		var picker = CreatePicker(page, isRelative: true);
+		picker.BindingContext = answer;
+		if (isIndexBound)
+		{
+			picker.BindTwoWay(Picker.SelectedIndexProperty, static (Answer answer) => answer.Index);
+		}
+
+		_ = new SurveyPage { BindingContext = page, Content = new VerticalStackLayout { picker } };
+		picker.SelectedItem = "b";
+		picker.Handler = CreateViewHandler<PickerHandlerStub>(picker);
+
+		// Act
+		if (isIndexBound)
+		{
+			picker.SelectedIndex = 1;
+		}
+		else
+		{
+			BindChoice(picker, isBoundWithASetter: false);
+			picker.SelectedItem = null;
+		}
+
+		// Assert
+		Assert.That((answer.Choice, answer.Index), Is.EqualTo(isIndexBound ? ("x", 1) : (null, -1)));
+	}
+
+	// The app loads the list after Markup saw that it lacks the choice and before the Picker looks for it
+	[Test]
+	public void AppLoadsThePageListWhenThePickerGetsItsHandler_NullInCode_IsWritten([Values] bool isBoundWithASetter, [Values] bool isFilledInPlace)
+	{
+		// Arrange
+		var page = new SurveyViewModel();
+		var answer = new Answer { Choice = "b" };
+		var picker = BindChoice(CreatePicker(page, isRelative: true), isBoundWithASetter);
+		picker.HandlerChanged += (_, _) => LoadChoices(page, isFilledInPlace);
+		picker.BindingContext = answer;
+		var rows = new VerticalStackLayout();
+		_ = new SurveyPage { BindingContext = page, Content = rows };
+		AddRowAndHandler(rows, picker, isOnThePageFirst: true);
+		var choiceOnThePage = (answer.Choice, picker.SelectedItem);
+
+		// Act
+		picker.SelectedItem = null;
+
+		// Assert
+		Assert.That((choiceOnThePage, answer.Choice, picker.SelectedItem), Is.EqualTo((("b", "b"), (string?)null, (object?)null)));
+	}
+
+	// A Picker's null can't be written to an int, so .NET MAUI doesn't call the setter
+	[Test]
+	public void ChoiceThatCanNotBeNull_ListLoadsLaterAndRowComesBack_ShowsTheItemsChoice([Values] bool isBoundWithASetter, [Values] bool isLoadedLater)
+	{
+		// Arrange
+		var page = new RatingViewModel { Ratings = isLoadedLater ? [] : [1, 2, 3] };
+		var answer = new Answer { Index = 3 };
+		var picker = new Picker().Bind(Picker.ItemsSourceProperty, static (RatingViewModel rating) => rating.Ratings, source: Relative.AncestorBindingContext<RatingViewModel>());
+		_ = isBoundWithASetter
+			? picker.Bind(Picker.SelectedItemProperty, static (Answer answer) => answer.Index, static (answer, index) => answer.Index = index)
+			: picker.BindTwoWay(Picker.SelectedItemProperty, static (Answer answer) => answer.Index);
+		picker.BindingContext = answer;
+		var rows = new VerticalStackLayout();
+		_ = new SurveyPage { BindingContext = page, Content = rows };
+
+		// Act
+		rows.Add(picker);
+		page.Ratings = [1, 2, 3];
+		var choiceAfterLoading = (answer.Index, picker.SelectedItem);
+		rows.Remove(picker);
+		rows.Add(picker);
+
+		// Assert
+		Assert.That((choiceAfterLoading, answer.Index, picker.SelectedItem), Is.EqualTo(((3, (object?)3), 3, (object?)3)));
+	}
+
+	// Without a list the Picker shows the choice again for each change, and this converter makes each of them a change
+	[Test]
+	public void ListAndChoiceOfThePage_ConverterMakesANewObjectForEachRead_StopsReading()
+	{
+		// Arrange
+		const int endlessReads = 100;
+		var reads = 0;
+		var lastChoice = new object();
+		var source = Relative.AncestorBindingContext<SurveyViewModel>();
+		var picker = new Picker()
+			.Bind(Picker.ItemsSourceProperty, static (SurveyViewModel survey) => survey.Choices, source: source)
+			.Bind(Picker.SelectedItemProperty,
+				static (SurveyViewModel survey) => survey.Question,
+				static (SurveyViewModel survey, string? question) => survey.Question = question,
+				convert: (string? _) => ++reads < endlessReads ? lastChoice = new object() : lastChoice,
+				convertBack: static (object? choice) => choice?.ToString(),
+				source: source);
+
+		// Act
+		_ = new SurveyPage { BindingContext = new SurveyViewModel { Choices = null!, Question = "b" }, Content = new VerticalStackLayout { picker } };
+
+		// Assert
+		using (Assert.EnterMultipleScope())
+		{
+			Assert.That(reads, Is.LessThan(10));
+			Assert.That(picker.SelectedItem, Is.SameAs(lastChoice));
+		}
+	}
+
+	// The list is null until the view model has loaded it
+	[Test]
+	public void FirstPageListArrivesWithoutTheItemsChoice_KeepsTheItemsChoice([Values] bool isBoundWithASetter, [Values] bool isViewModelLate)
+	{
+		// Arrange
+		var survey = new SurveyViewModel { Choices = null! };
+		var answer = new Answer { Choice = "b" };
+		var picker = BindChoice(CreatePicker(survey, isRelative: true), isBoundWithASetter);
+		picker.BindingContext = answer;
+		var page = new SurveyPage { BindingContext = isViewModelLate ? null : survey, Content = new VerticalStackLayout { picker } };
+
+		// Act
+		survey.Choices = ["x", "y"];
+		page.BindingContext = survey;
+		var shownChoice = picker.SelectedItem;
+		survey.Choices.Add("b");
+
+		// Assert
+		Assert.That((answer.Choice, shownChoice, picker.SelectedIndex), Is.EqualTo(("b", "b", 2)));
+	}
+
+	[Test]
+	public void PageListReplacedWhileTheRowIsOffThePage_ShowsTheItemsChoiceAgain([Values] bool isRelative, [Values] bool isBoundWithASetter)
+	{
+		// Arrange
+		var page = new SurveyViewModel { Choices = ["a", "b", "c"] };
+		var answer = new Answer { Choice = "b" };
+		var picker = BindChoice(CreatePicker(page, isRelative), isBoundWithASetter);
+		picker.BindingContext = answer;
+		var rows = new VerticalStackLayout { picker };
+		_ = new SurveyPage { BindingContext = page, Content = rows };
+
+		// Act
+		rows.Remove(picker);
+		page.Choices = ["a", "b", "c", "d"];
+		rows.Add(picker);
+
+		// Assert
+		Assert.That((answer.Choice, picker.SelectedItem, picker.SelectedIndex), Is.EqualTo(("b", "b", 1)));
+	}
+
+	// Its ConvertBack gives null while nothing is selected, which the item's int can't take
+	[Test]
+	public void ConverterThatCannotConvertNullBack_RowLeavesAndReturns_ShowsTheItemsChoiceAgain([Values] bool isRelative)
+	{
+		// Arrange
+		var page = new SurveyViewModel { Choices = ["a", "b", "c"] };
+		var answer = new Answer { Index = 1 };
+		var picker = CreatePicker(page, isRelative)
+			.Bind<Picker, Answer, int, string>(Picker.SelectedItemProperty, static answer => answer.Index, static (answer, index) => answer.Index = index, converter: new LetterConverter());
+		picker.BindingContext = answer;
+		var rows = new VerticalStackLayout { picker };
+		_ = new SurveyPage { BindingContext = page, Content = rows };
+
+		// Act
+		rows.Remove(picker);
+		rows.Add(picker);
+
+		// Assert
+		Assert.That((answer.Index, picker.SelectedItem), Is.EqualTo((1, "b")));
+	}
+
+	[Test]
+	public void PageListEmptiedWhileTheRowIsOffThePage_KeepsTheItemsChoiceAndShowsItOnceTheListHasIt([Values] bool isBoundWithASetter, [Values] bool isFilledInPlace)
+	{
+		// Arrange
+		var page = new SurveyViewModel { Choices = ["a", "b", "c"] };
+		var answer = new Answer { Choice = "b" };
+		var picker = BindChoice(CreatePicker(page, isRelative: true), isBoundWithASetter);
+		picker.BindingContext = answer;
+		var rows = new VerticalStackLayout { picker };
+		_ = new SurveyPage { BindingContext = page, Content = rows };
+
+		// Act
+		rows.Remove(picker);
+		page.Choices = [];
+		rows.Add(picker);
+		var choiceBeforeLoading = answer.Choice;
+		LoadChoices(page, isFilledInPlace);
+
+		// Assert
+		Assert.That((choiceBeforeLoading, answer.Choice, picker.SelectedItem, picker.SelectedIndex), Is.EqualTo(("b", "b", "b", 1)));
+	}
+
+	// iOS can give a row its next item without taking it off the page
+	[Test]
+	public void EmptyPageList_RowRecycledForAnotherItem_KeepsBothChoicesAndShowsTheNewOne([Values] bool isRelative, [Values] bool isBoundWithASetter, [Values("b", null)] string? firstChoice, [Values] bool isTakenOffThePage)
+	{
+		// Arrange
+		var page = new SurveyViewModel();
+		var (first, second) = (new Answer { Choice = firstChoice }, new Answer { Choice = "c" });
+		var picker = BindChoice(CreatePicker(page, isRelative), isBoundWithASetter);
+		picker.BindingContext = first;
+		var rows = new VerticalStackLayout { picker };
+		_ = new SurveyPage { BindingContext = page, Content = rows };
+
+		// Act
+		if (isTakenOffThePage)
+		{
+			rows.Remove(picker);
+		}
+
+		picker.BindingContext = null;
+		picker.BindingContext = second;
+		if (isTakenOffThePage)
+		{
+			rows.Add(picker);
+		}
+
+		LoadChoices(page, isFilledInPlace: false);
+
+		// Assert
+		Assert.That((first.Choice, second.Choice, picker.SelectedItem, picker.SelectedIndex), Is.EqualTo((firstChoice, "c", "c", 2)));
+	}
+
+	[Test]
+	public void BindingRemovedBeforeTheRowIsAdded_DoesNotComeBackWithTheList()
+	{
+		// Arrange
+		var page = new SurveyViewModel { Choices = ["x", "y"] };
+		var answer = new Answer { Choice = "b" };
+		var picker = BindChoice(CreatePicker(page, isRelative: true), isBoundWithASetter: false);
+		picker.BindingContext = answer;
+		picker.RemoveTypedBinding(Picker.SelectedItemProperty);
+		_ = new SurveyPage { BindingContext = page, Content = new VerticalStackLayout { picker } };
+
+		// Act
+		picker.SelectedItem = "x";
+
+		// Assert
+		Assert.That(answer.Choice, Is.EqualTo("b"));
+	}
+
+	[Test]
+	public void RowRemovedFromThePage_CanBeCollected()
+	{
+		// Arrange
+		var page = new SurveyViewModel();
+		var answer = new Answer { Choice = "b" };
+		var rows = new VerticalStackLayout();
+		_ = new SurveyPage { BindingContext = page, Content = rows };
+
+		// Act
+		var removedRow = AddAndRemoveRow(page, answer, rows);
+		for (var attempt = 0; attempt < 5 && removedRow.IsAlive; attempt++)
+		{
+			GC.Collect();
+			GC.WaitForPendingFinalizers();
+		}
+
+		// Assert
+		Assert.That((removedRow.IsAlive, answer.Choice), Is.EqualTo((false, "b")));
+
+		// In its own method, so that no local of the test keeps the row alive
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		static WeakReference AddAndRemoveRow(SurveyViewModel page, Answer answer, VerticalStackLayout rows)
+		{
+			var picker = BindChoice(CreatePicker(page, isRelative: true), isBoundWithASetter: false);
+			picker.BindingContext = answer;
+			rows.Add(picker);
+			rows.Remove(picker);
+
+			return new WeakReference(picker);
+		}
+	}
+
+	[Test]
+	public void ValueInsideTheLimitsOfThePage_RowAddedRemovedAndAddedAgain_DoesNotWarn([Values] FirstPageValue firstPageValue, [Values] bool isBoundWithASetter)
+	{
+		// Arrange
+		using var warnings = new TraceWarningRecorder();
+		var page = new SurveyViewModel { Minimum = 10, Maximum = 100, Accent = Colors.Red, CanAnswer = false };
+		var answer = new Answer { Stars = 80 };
+		var slider = CreateLimitedSlider(firstPageValue, isBoundWithASetter);
+		slider.BindingContext = answer;
+		var rows = new VerticalStackLayout();
+		_ = new SurveyPage { BindingContext = page, Content = rows };
+
+		// Act
+		rows.Add(slider);
+		rows.Remove(slider);
+		rows.Add(slider);
+
+		// Assert
+		using (Assert.EnterMultipleScope())
+		{
+			Assert.That((answer.Stars, slider.Value), Is.EqualTo((80d, 80d)));
+			Assert.That(warnings.Messages, Is.Empty);
+		}
+	}
+
+	[Test]
+	public void NegativeValueInsideTheLimitsOfThePage_RowComesBackAndMaximumArrivesFirst_DoesNotWarn([Values] bool isBoundWithASetter)
+	{
+		// Arrange
+		using var warnings = new TraceWarningRecorder();
+		var answer = new Answer { Stars = -5 };
+		var source = Relative.AncestorBindingContext<SurveyViewModel>();
+		var slider = BindStars(
+			new Slider()
+				.Bind(Slider.MaximumProperty, static (SurveyViewModel survey) => survey.Maximum, source: source)
+				.Bind(Slider.MinimumProperty, static (SurveyViewModel survey) => survey.Minimum, source: source),
+			isBoundWithASetter);
+		slider.BindingContext = answer;
+		var rows = new VerticalStackLayout();
+		_ = new SurveyPage { BindingContext = new SurveyViewModel { Minimum = -20, Maximum = 20 }, Content = rows };
+
+		// Act
+		rows.Add(slider);
+		rows.Remove(slider);
+		rows.Add(slider);
+
+		// Assert
+		using (Assert.EnterMultipleScope())
+		{
+			Assert.That((answer.Stars, slider.Value), Is.EqualTo((-5d, -5d)));
+			Assert.That(warnings.Messages, Is.Empty);
+		}
+	}
+
+	// A DatePicker allows 1900 to 2100 by default and, unlike a Slider, doesn't go back to the date when its limit arrives
+	[Test]
+	public void DateOutsideTheDefaultLimits_KeepsTheItemsDateAndWarnsWhenThePickerShowsAnotherOne([Values] bool isBoundWithASetter, [Values(1890, 9999)] int year, [Values] bool isMinimumBoundFirst)
+	{
+		// Arrange
+		using var warnings = new TraceWarningRecorder();
+		var answer = new Answer { Day = new DateTime(year, 1, 1) };
+		var datePicker = CreateLimitedDatePicker(isMinimumBoundFirst, isBoundWithASetter);
+		datePicker.BindingContext = answer;
+		var rows = new VerticalStackLayout();
+		_ = new SurveyPage { BindingContext = new SurveyViewModel { FirstDay = new DateTime(1850, 1, 1), LastDay = DateTime.MaxValue }, Content = rows };
+		var shownYear = (year, isMinimumBoundFirst) switch
+		{
+			(1890, false) => 1900,
+			(9999, true) => 2100,
+			_ => year
+		};
+
+		// Act
+		rows.Add(datePicker);
+
+		// Assert
+		using (Assert.EnterMultipleScope())
+		{
+			Assert.That((answer.Day?.Year, datePicker.Date?.Year), Is.EqualTo((year, shownYear)));
+			Assert.That(warnings.Messages.Any(), Is.EqualTo(shownYear != year));
+		}
+	}
+
+	// Minimum 0 and IsEnabled true are the control's defaults, so the page's Maximum is all that changes
+	[Test]
+	public void ValueOutsideTheMaximumOfThePage_Warns([Values] FirstPageValue firstPageValue, [Values] bool isBoundWithASetter)
+	{
+		// Arrange
+		using var warnings = new TraceWarningRecorder();
+		var slider = CreateLimitedSlider(firstPageValue, isBoundWithASetter);
+		slider.BindingContext = new Answer { Stars = 150 };
+		var rows = new VerticalStackLayout();
+		_ = new SurveyPage { BindingContext = new SurveyViewModel { Maximum = 100 }, Content = rows };
+
+		// Act
+		rows.Add(slider);
+
+		// Assert
+		Assert.That(warnings.Messages, Has.One.Contains("outside the control's minimum and maximum"));
+	}
+
+	[Test]
+	public void ValueOutsideALimitThatNoAncestorSupplies_Warns([Values] bool isBoundWithASetter)
+	{
+		// Arrange
+		using var warnings = new TraceWarningRecorder();
+		var answer = new Answer();
+		var slider = CreateLimitedSlider(FirstPageValue.Minimum, isBoundWithASetter);
+		slider.BindingContext = answer;
+		_ = new SurveyPage { Content = new VerticalStackLayout { slider } };
+
+		// Act
+		answer.Stars = 80;
+
+		// Assert
+		Assert.That(warnings.Messages, Has.One.Contains("outside the control's minimum and maximum"));
+	}
+
+	[Test]
+	public void LimitsAndListOfThePageInOneRow_RowComesBackToAnEmptyList_KeepsTheItemAndDoesNotWarn([Values] bool isBoundWithASetter, [Values] bool isRecycled)
+	{
+		// Arrange
+		using var warnings = new TraceWarningRecorder();
+		var page = new SurveyViewModel { Minimum = 10, Maximum = 100, Choices = ["a", "b", "c"] };
+		var (first, second) = (new Answer { Choice = "b", Stars = 80 }, new Answer { Choice = "c", Stars = 60 });
+		var picker = BindChoice(CreatePicker(page, isRelative: true), isBoundWithASetter);
+		var slider = CreateLimitedSlider(FirstPageValue.Minimum, isBoundWithASetter);
+		var row = new HorizontalStackLayout { slider, picker };
+		row.BindingContext = first;
+		var rows = new VerticalStackLayout { row };
+		_ = new SurveyPage { BindingContext = page, Content = rows };
+		var shownItem = isRecycled ? second : first;
+
+		// Act
+		rows.Remove(row);
+		page.Choices = [];
+		row.BindingContext = shownItem;
+		rows.Add(row);
+		LoadChoices(page, isFilledInPlace: true);
+
+		// Assert
+		using (Assert.EnterMultipleScope())
+		{
+			Assert.That((first.Choice, first.Stars, second.Choice, second.Stars), Is.EqualTo(("b", 80d, "c", 60d)));
+			Assert.That((picker.SelectedItem, slider.Value), Is.EqualTo((shownItem.Choice, shownItem.Stars)));
+			Assert.That(warnings.Messages, Is.Empty);
+		}
+	}
+
+	// A BindableLayout reuses its rows, so they read the next items while they still have the previous survey's limit and list
+	[Test]
+	public void NextSurveyInTheSameRows_ChangesItsAnswersAsDotNetMauiDoes([Values] bool isBoundWithASetter)
+	{
+		// Arrange
+		var createMarkupRow = () => CreateSurveyRow(isBoundWithASetter);
+
+		// Act
+		var answerInMarkupRow = GetAnswerAfterTheNextSurveyIsShown(createMarkupRow, areRowsRemovedFirst: false);
+		var answerInDotNetMauiRow = GetAnswerAfterTheNextSurveyIsShown(CreateDotNetMauiSurveyRow, areRowsRemovedFirst: false);
+
+		// Assert
+		Assert.That((answerInMarkupRow.Stars, answerInMarkupRow.Choice), Is.EqualTo((answerInDotNetMauiRow.Stars, answerInDotNetMauiRow.Choice)));
+	}
+
+	[Test]
+	public void NextSurveyAfterTheRowsWereRemoved_KeepsItsAnswers([Values] bool isBoundWithASetter)
+	{
+		// Arrange
+		var createRow = () => CreateSurveyRow(isBoundWithASetter);
+
+		// Act
+		var answer = GetAnswerAfterTheNextSurveyIsShown(createRow, areRowsRemovedFirst: true);
+
+		// Assert
+		Assert.That((answer.Stars, answer.Choice), Is.EqualTo((50d, "z")));
+	}
+
+	internal enum LaterHandler
+	{
+		Same,
+		None,
+		New
+	}
+
+	internal enum FirstPageValue
+	{
+		Minimum,
+		MinimumTrackColor,
+		IsEnabled
+	}
+
+	static VerticalStackLayout CreateRows(SurveyViewModel page, Func<View> createRow)
+	{
+		var rows = new VerticalStackLayout().ItemTemplate(new DataTemplate(createRow));
+		_ = new SurveyPage { BindingContext = page, Content = rows };
+
+		return rows;
+	}
+
+	static Picker CreatePicker(SurveyViewModel page, bool isRelative)
+	{
+		BindingSource<SurveyViewModel>? source = isRelative ? Relative.AncestorBindingContext<SurveyViewModel>() : page;
+		return new Picker().Bind(Picker.ItemsSourceProperty, static (SurveyViewModel survey) => survey.Choices, source: source);
+	}
+
+	static Picker BindChoice(Picker picker, bool isBoundWithASetter) => isBoundWithASetter
+		? picker.Bind(Picker.SelectedItemProperty, static (Answer answer) => answer.Choice, static (answer, choice) => answer.Choice = choice)
+		: picker.BindTwoWay(Picker.SelectedItemProperty, static (Answer answer) => answer.Choice);
+
+	static Slider CreateLimitedSlider(FirstPageValue firstPageValue, bool isBoundWithASetter)
+	{
+		var slider = new Slider();
+		_ = firstPageValue switch
+		{
+			FirstPageValue.Minimum => slider.Bind(Slider.MinimumProperty, static (SurveyViewModel survey) => survey.Minimum, source: Relative.AncestorBindingContext<SurveyViewModel>()),
+			FirstPageValue.MinimumTrackColor => slider.Bind(Slider.MinimumTrackColorProperty, static (SurveyViewModel survey) => survey.Accent, source: Relative.AncestorBindingContext<SurveyViewModel>()),
+			_ => slider.Bind(VisualElement.IsEnabledProperty, static (SurveyViewModel survey) => survey.CanAnswer, source: Relative.AncestorBindingContext<SurveyViewModel>())
+		};
+
+		return BindStars(
+			slider.Bind(Slider.MaximumProperty, static (SurveyViewModel survey) => survey.Maximum, source: Relative.AncestorBindingContext<SurveyViewModel>()),
+			isBoundWithASetter);
+	}
+
+	static Slider BindStars(Slider slider, bool isBoundWithASetter) => isBoundWithASetter
+		? slider.Bind(Slider.ValueProperty, static (Answer answer) => answer.Stars, static (answer, stars) => answer.Stars = stars)
+		: slider.BindTwoWay(Slider.ValueProperty, static (Answer answer) => answer.Stars);
+
+	static DatePicker CreateLimitedDatePicker(bool isMinimumBoundFirst, bool isBoundWithASetter)
+	{
+		var source = Relative.AncestorBindingContext<SurveyViewModel>();
+		var datePicker = new DatePicker();
+		if (isMinimumBoundFirst)
+		{
+			datePicker.Bind(DatePicker.MinimumDateProperty, static (SurveyViewModel survey) => survey.FirstDay, source: source);
+		}
+
+		datePicker.Bind(DatePicker.MaximumDateProperty, static (SurveyViewModel survey) => survey.LastDay, source: source);
+		if (!isMinimumBoundFirst)
+		{
+			datePicker.Bind(DatePicker.MinimumDateProperty, static (SurveyViewModel survey) => survey.FirstDay, source: source);
+		}
+
+		return isBoundWithASetter
+			? datePicker.Bind(DatePicker.DateProperty, static (Answer answer) => answer.Day, static (answer, day) => answer.Day = day)
+			: datePicker.BindTwoWay(DatePicker.DateProperty, static (Answer answer) => answer.Day);
+	}
+
+	static HorizontalStackLayout CreateSurveyRow(bool isBoundWithASetter) =>
+	[
+		CreateLimitedSlider(FirstPageValue.Minimum, isBoundWithASetter),
+		BindChoice(CreatePicker(new SurveyViewModel(), isRelative: true), isBoundWithASetter)
+	];
+
+	static HorizontalStackLayout CreateDotNetMauiSurveyRow()
+	{
+		var source = new RelativeBindingSource(RelativeBindingSourceMode.FindAncestorBindingContext, typeof(SurveyViewModel));
+		var slider = new Slider();
+		slider.SetBinding(Slider.MinimumProperty, BindingBase.Create(static (SurveyViewModel survey) => survey.Minimum, source: source));
+		slider.SetBinding(Slider.MaximumProperty, BindingBase.Create(static (SurveyViewModel survey) => survey.Maximum, source: source));
+		slider.SetBinding(Slider.ValueProperty, BindingBase.Create(static (Answer answer) => answer.Stars, BindingMode.TwoWay));
+		var picker = new Picker();
+		picker.SetBinding(Picker.ItemsSourceProperty, BindingBase.Create(static (SurveyViewModel survey) => survey.Choices, source: source));
+		picker.SetBinding(Picker.SelectedItemProperty, BindingBase.Create(static (Answer answer) => answer.Choice, BindingMode.TwoWay));
+
+		return [slider, picker];
+	}
+
+	static Answer GetAnswerAfterTheNextSurveyIsShown(Func<View> createRow, bool areRowsRemovedFirst)
+	{
+		var nextAnswer = new Answer { Stars = 50, Choice = "z" };
+		var rows = new VerticalStackLayout()
+			.ItemTemplate(new DataTemplate(createRow))
+			.Bind(BindableLayout.ItemsSourceProperty, static (SurveyViewModel survey) => survey.Answers);
+		var page = new SurveyPage
+		{
+			BindingContext = new SurveyViewModel { Maximum = 10, Choices = ["a", "b"], Answers = [new Answer { Stars = 5, Choice = "a" }] },
+			Content = rows
+		};
+
+		if (areRowsRemovedFirst)
+		{
+			page.BindingContext = null;
+		}
+
+		page.BindingContext = new SurveyViewModel { Maximum = 100, Choices = ["w", "x", "y", "z"], Answers = [nextAnswer] };
+
+		return nextAnswer;
+	}
+
+	static void AddRowAndHandler(VerticalStackLayout rows, Picker picker, bool isOnThePageFirst)
+	{
+		if (isOnThePageFirst)
+		{
+			rows.Add(picker);
+		}
+
+		picker.Handler = CreateViewHandler<PickerHandlerStub>(picker);
+		if (!isOnThePageFirst)
+		{
+			rows.Add(picker);
+		}
+	}
+
+	static void LoadChoices(SurveyViewModel page, bool isFilledInPlace)
+	{
+		if (!isFilledInPlace)
+		{
+			page.Choices = ["a", "b", "c"];
+			return;
+		}
+
+		foreach (var choice in new[] { "a", "b", "c" })
+		{
+			page.Choices.Add(choice);
+		}
+	}
+
+	static IEnumerable<(string? Choice, int Index)> GetShownChoices(VerticalStackLayout rows)
+		=> rows.Children.Cast<Picker>().Select(static picker => ((string?)picker.SelectedItem, picker.SelectedIndex));
+
+	// An element holds its parent weakly, so without this a garbage collection could take the page away in the middle of a test
+	sealed class SurveyPage : ContentPage
+	{
+		static SurveyPage? shownPage;
+
+		public SurveyPage() => shownPage = this;
+	}
+
+	sealed class PickerHandlerStub() : ViewHandler<IPicker, object>(new PropertyMapper<IPicker, PickerHandlerStub>(ElementMapper))
+	{
+		protected override object CreatePlatformView() => new();
+	}
+
+	sealed class LetterConverter : IValueConverter
+	{
+		public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture) => value is int index ? "abc"[index].ToString() : null;
+
+		public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => value is string letter ? "abc".IndexOf(letter, StringComparison.Ordinal) : null;
+	}
+
+	internal sealed class SurveyViewModel : INotifyPropertyChanged
+	{
+		public event PropertyChangedEventHandler? PropertyChanged;
+
+		public string? Question { get; set { field = value; PropertyChanged?.Invoke(this, new(nameof(Question))); } }
+		public double Minimum { get; init; }
+		public double Maximum { get; init; } = 1;
+		public Color? Accent { get; init; }
+		public bool CanAnswer { get; init; } = true;
+		public DateTime? FirstDay { get; init; }
+		public DateTime? LastDay { get; init; }
+		public IReadOnlyList<Answer> Answers { get; init; } = [];
+
+		public ObservableCollection<string> Choices { get; set { field = value; PropertyChanged?.Invoke(this, new(nameof(Choices))); } } = [];
+	}
+
+	internal sealed class RatingViewModel : INotifyPropertyChanged
+	{
+		public event PropertyChangedEventHandler? PropertyChanged;
+
+		public ObservableCollection<int> Ratings { get; set { field = value; PropertyChanged?.Invoke(this, new(nameof(Ratings))); } } = [];
+	}
+
+	internal sealed class Answer : INotifyPropertyChanged
+	{
+		public event PropertyChangedEventHandler? PropertyChanged;
+
+		public string? Choice { get; set { field = value; OnPropertyChanged(); } }
+		public int Index { get; set { field = value; OnPropertyChanged(); } }
+		public double Stars { get; set { field = value; OnPropertyChanged(); } }
+		public DateTime? Day { get; set { field = value; OnPropertyChanged(); } }
+
+		void OnPropertyChanged([CallerMemberName] string? propertyName = null) => PropertyChanged?.Invoke(this, new(propertyName));
+	}
+}

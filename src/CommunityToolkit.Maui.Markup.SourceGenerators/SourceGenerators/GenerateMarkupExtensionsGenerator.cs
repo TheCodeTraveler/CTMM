@@ -131,7 +131,7 @@ class GenerateMarkupExtensionsGenerator : IIncrementalGenerator
 	];
 
 	// File names that differ only by case would stop the generator
-	static string GetUniqueName(string className, HashSet<string> classNames)
+	internal static string GetUniqueName(string className, HashSet<string> classNames)
 	{
 		var uniqueName = className;
 		for (var suffix = 2; !classNames.Add(uniqueName); suffix++)
@@ -143,7 +143,7 @@ class GenerateMarkupExtensionsGenerator : IIncrementalGenerator
 	}
 
 	// The class name of a generic type with long type arguments can be longer than a file name may be
-	static string GetHintName(string className)
+	internal static string GetHintName(string className)
 	{
 		if (className.Length <= maximumFileNameLength)
 		{
