@@ -178,9 +178,9 @@ using CommunityToolkit.Maui.Markup.SourceGenerators;
 
 // The generator has no summary for an attached property
 [assembly: MarkupAttached(typeof(NavigationPage), nameof(NavigationPage.BackButtonTitleProperty), typeof(Page),
-	Description = "Gets or sets the text of the back button that leads back to this page, on iOS and Mac Catalyst. Set it on the page that the button goes back to, not on the page that shows the button. <see langword=\"null\"/> keeps the default text. Android's screen reader reads it instead of showing it, and Windows ignores it.")]
+	Description = "Gets or sets the text of the back button. On iOS and Mac Catalyst, set it on the page that the button goes back to, and the button shows it. On Android, set it on the page that shows the button: a screen reader reads it, unless the back button accessibility label is set, but it isn't shown. Windows ignores it. <see langword=\"null\"/> keeps the default text.")]
 [assembly: MarkupAttached(typeof(NavigationPage), nameof(NavigationPage.BackButtonAccessibilityLabelProperty), typeof(Page),
-	Description = "Gets or sets the text that a screen reader reads for the back button. On iOS and Mac Catalyst, set it on the page that the button goes back to. <see langword=\"null\"/> keeps the default text.")]
+	Description = "Gets or sets the text that a screen reader reads for the back button. On iOS and Mac Catalyst, set it on the page that the button goes back to. On Android and Windows, set it on the page that shows the button. <see langword=\"null\"/> keeps the default text.")]
 [assembly: MarkupAttached(typeof(NavigationPage), nameof(NavigationPage.HasNavigationBarProperty), typeof(Page),
 	Description = "Gets or sets whether the navigation bar shows while this page is the current page of a <c>NavigationPage</c>. The default value is <see langword=\"true\"/>.")]
 [assembly: MarkupAttached(typeof(NavigationPage), nameof(NavigationPage.HasBackButtonProperty), typeof(Page),
