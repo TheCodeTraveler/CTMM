@@ -27,7 +27,7 @@ public static partial class FlyoutPageExtensions
 	/// <exception cref="InvalidOperationException"><paramref name="detail"/> already has a parent.</exception>
 	public static TFlyoutPage Detail<TFlyoutPage>(this TFlyoutPage flyoutPage, Page detail) where TFlyoutPage : FlyoutPage
 	{
-		// .NET MAUI throws NullReferenceException when the first value is null
+		// .NET MAUI silently ignores a first value that is null
 		ArgumentNullException.ThrowIfNull(detail);
 		flyoutPage.Detail = detail;
 		return flyoutPage;

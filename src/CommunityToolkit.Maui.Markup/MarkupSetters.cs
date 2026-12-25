@@ -199,10 +199,10 @@ using CommunityToolkit.Maui.Markup.SourceGenerators;
 [assembly: MarkupAttached(typeof(TabbedPage), nameof(TabbedPage.BadgeTextColorProperty), typeof(Page),
 	Description = "Gets or sets the text color of the badge on this page's tab. <see langword=\"null\"/> keeps the platform's color. iOS 18 and Mac Catalyst 18 or later can ignore it.")]
 
-// MultiPage<Page>, because a method can't take MultiPage<T>, and TabbedPage derives from MultiPage<Page>
 [assembly: GenerateMarkupExtensions(typeof(Page))]
 [assembly: GenerateMarkupExtensions(typeof(ContentPage))]
 [assembly: GenerateMarkupExtensions(typeof(NavigationPage))]
+// MultiPage<Page>, because a method can't take MultiPage<T>, and TabbedPage derives from MultiPage<Page>
 [assembly: GenerateMarkupExtensions(typeof(MultiPage<Page>))]
 [assembly: GenerateMarkupExtensions(typeof(TabbedPage))]
 [assembly: GenerateMarkupExtensions(typeof(FlyoutPage))]
