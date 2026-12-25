@@ -12,9 +12,8 @@ sealed partial class TopicsTabbedPage : TabbedPage
 	public TopicsTabbedPage()
 	{
 		this.ThemedTabColors()
-			.Title("Topics")
-			.ItemsSource(topics)
-			.ItemTemplate(new DataTemplate(CreateTopicTab));
+			.ItemTemplate(new DataTemplate(CreateTopicTab))
+			.ItemsSource(topics);
 	}
 
 	NavigationPage CreateTopicTab() => new NavigationPage(new TopicPage(showLastTopic: () => this.SelectedItem(topics[^1])))

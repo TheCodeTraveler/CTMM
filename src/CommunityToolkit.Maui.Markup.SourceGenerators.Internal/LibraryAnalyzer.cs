@@ -357,6 +357,11 @@ sealed partial class LibraryAnalyzer
 	{
 		var value = MarkupPropertyRules.CreateValue(member.Property, compilation);
 
+		if (member.Attribute.NamedArguments.Any(static argument => argument is { Key: "RejectsNull", Value.Value: true }))
+		{
+			value = value with { ParameterTypeName = value.ParameterTypeName.TrimEnd('?') };
+		}
+
 		return value with { ParameterName = member.ParameterName ?? value.ParameterName };
 	}
 

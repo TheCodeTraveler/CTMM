@@ -10,6 +10,7 @@ public static partial class FlyoutPageExtensions
 	/// <returns>The same <paramref name="flyoutPage"/>.</returns>
 	/// <exception cref="ArgumentNullException"><paramref name="flyout"/> is <see langword="null"/>.</exception>
 	/// <exception cref="InvalidOperationException"><paramref name="flyout"/> has no <see cref="Page.Title"/>, or already has a parent.</exception>
+	/// <remarks>Set both <see cref="FlyoutPage.Flyout"/> and <see cref="FlyoutPage.Detail"/> before the page is shown. Otherwise .NET MAUI throws <see cref="InvalidOperationException"/>.</remarks>
 	public static TFlyoutPage Flyout<TFlyoutPage>(this TFlyoutPage flyoutPage, Page flyout) where TFlyoutPage : FlyoutPage
 	{
 		// .NET MAUI throws NullReferenceException when the first value is null
@@ -25,6 +26,7 @@ public static partial class FlyoutPageExtensions
 	/// <returns>The same <paramref name="flyoutPage"/>.</returns>
 	/// <exception cref="ArgumentNullException"><paramref name="detail"/> is <see langword="null"/>.</exception>
 	/// <exception cref="InvalidOperationException"><paramref name="detail"/> already has a parent.</exception>
+	/// <remarks>Set both <see cref="FlyoutPage.Flyout"/> and <see cref="FlyoutPage.Detail"/> before the page is shown. Otherwise .NET MAUI throws <see cref="InvalidOperationException"/>.</remarks>
 	public static TFlyoutPage Detail<TFlyoutPage>(this TFlyoutPage flyoutPage, Page detail) where TFlyoutPage : FlyoutPage
 	{
 		// .NET MAUI silently ignores a first value that is null

@@ -18,6 +18,9 @@ sealed class MarkupSetterAttribute(Type declaringType, string propertyName) : At
 
 	public string? ParameterName { get; init; }
 
+	// For a property that MAUI declares without nullable annotations, but whose null breaks the control
+	public bool RejectsNull { get; init; }
+
 	// Replaces MAUI's summary of the property, for a row where that summary misleads
 	public string? Description { get; init; }
 }

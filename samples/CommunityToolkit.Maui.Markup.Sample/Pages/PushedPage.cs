@@ -5,7 +5,7 @@ sealed partial class PushedPage : PagesSampleContentPage
 	public PushedPage() : base("Pushed")
 	{
 		this.Content(new Label()
-			.Text("The back button leads to the Navigation page")
+			.Text("On iOS and Mac Catalyst, the page below chose the text of the back button")
 			.Padding(16));
 	}
 }

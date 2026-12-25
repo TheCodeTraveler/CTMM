@@ -4,7 +4,7 @@ sealed partial class PagesSampleMenuPage : ContentPage
 {
 	public PagesSampleMenuPage(Action showTabs, Action showTopicTabs, Action showSamples)
 	{
-		// .NET MAUI throws when a flyout page has no title, and shows its icon on the button that opens it
+		// .NET MAUI throws when a flyout page has no title. iOS and Mac Catalyst show its icon on the button that opens it
 		this.Title("Menu")
 			.IconImageSource(new FontImageSource { FontFamily = "FontAwesome", Glyph = "\uf0c9", Size = 20 }
 				.AppThemeColorBinding(FontImageSource.ColorProperty, Colors.Black, Colors.White))

@@ -65,6 +65,27 @@ class FlyoutPageExtensionsTests : BaseTestFixture
 		Assert.That(() => flyoutPage.IsPresented(false), Throws.InvalidOperationException.With.Message.Contains(nameof(FlyoutPage.IsPresented)));
 	}
 
+	[Test]
+	public void IsPresented_TwoWayBinding_UpdatesTheViewModelWhenTheUserClosesTheFlyout()
+	{
+		// Arrange
+		var viewModel = new MenuViewModel { IsMenuOpen = true };
+		var flyoutPage = new FlyoutPage()
+			.FlyoutLayoutBehavior(FlyoutLayoutBehavior.Popover)
+			.BindingContext(viewModel)
+			.Bind(
+				FlyoutPage.IsPresentedProperty,
+				static (MenuViewModel vm) => vm.IsMenuOpen,
+				static (vm, isMenuOpen) => vm.IsMenuOpen = isMenuOpen,
+				BindingMode.TwoWay);
+
+		// Act
+		((IFlyoutView)flyoutPage).IsPresented = false;
+
+		// Assert
+		Assert.That(viewModel.IsMenuOpen, Is.False);
+	}
+
 	// The "After" example of Proposal #569
 	[Test]
 	public void PageMethods_ProposalExample_BuildsTheSamePageTree()
@@ -121,4 +142,9 @@ class FlyoutPageExtensionsTests : BaseTestFixture
 	}
 
 	sealed class DerivedFlyoutPage : FlyoutPage;
+
+	sealed class MenuViewModel
+	{
+		public bool IsMenuOpen { get; set; }
+	}
 }

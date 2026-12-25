@@ -146,13 +146,13 @@ using CommunityToolkit.Maui.Markup.SourceGenerators;
 	Description = "Gets or sets the brush that paints the navigation bar's background. When it is set, it wins over <see cref=\"global::Microsoft.Maui.Controls.NavigationPage.BarBackgroundColor\"/>.")]
 [assembly: MarkupSetter(typeof(NavigationPage), nameof(NavigationPage.BarTextColor),
 	// MAUI's summary says that it is the text, not its color
-	Description = "Gets or sets the color of the title in the navigation bar.")]
+	Description = "Gets or sets the color of the title in the navigation bar. On iOS, Mac Catalyst and Android, the back button and other icons use it too when no icon color is set.")]
 [assembly: MarkupSetter(typeof(TabbedPage), nameof(TabbedPage.BarBackground),
 	// MAUI's summary doesn't say which of the two bar backgrounds wins
 	Description = "Gets or sets the brush that paints the tab bar's background. When it is set, it wins over <see cref=\"global::Microsoft.Maui.Controls.TabbedPage.BarBackgroundColor\"/>.")]
 [assembly: MarkupSetter(typeof(FlyoutPage), nameof(FlyoutPage.IsPresented),
 	// MAUI's summary doesn't say when it throws
-	Description = "Gets or sets whether the flyout is open. <see langword=\"false\"/> throws <see cref=\"global::System.InvalidOperationException\"/> while the flyout and the detail page stand side by side, which <see cref=\"global::Microsoft.Maui.Controls.FlyoutPage.FlyoutLayoutBehavior\"/> can cause on any device but a phone.")]
+	Description = "Gets or sets whether the flyout is open. <see langword=\"false\"/> throws <see cref=\"global::System.InvalidOperationException\"/> while the flyout and the detail page stand side by side, which <see cref=\"global::Microsoft.Maui.Controls.FlyoutPage.FlyoutLayoutBehavior\"/> can cause on any device but a phone. To keep a view model in sync when the user opens or closes the flyout, bind it with <see cref=\"global::Microsoft.Maui.Controls.BindingMode.TwoWay\"/>: the default is one-way.")]
 [assembly: MarkupSetter(typeof(FlyoutPage), nameof(FlyoutPage.IsGestureEnabled),
 	// MAUI's summary doesn't say that Windows ignores it
 	Description = "Gets or sets whether a swipe opens the flyout. It has no effect on Windows.")]
@@ -161,16 +161,16 @@ using CommunityToolkit.Maui.Markup.SourceGenerators;
 	Description = "Gets or sets whether the flyout stands side by side with the detail page or opens over it. A phone always opens it over the detail page. The default value is <see cref=\"global::Microsoft.Maui.Controls.FlyoutLayoutBehavior.Default\"/>, which shows them side by side in landscape.")]
 [assembly: MarkupSetter(typeof(MultiPage<Page>), nameof(MultiPage<Page>.ItemsSource),
 	// MAUI has no summary for it
-	Description = "Gets or sets the items to create one page each for. It replaces the pages added with <c>Children</c>. <see langword=\"null\"/> removes the pages and lets <c>Children</c> add pages again.")]
-[assembly: MarkupSetter(typeof(MultiPage<Page>), nameof(MultiPage<Page>.ItemTemplate), ParameterName = "template",
+	Description = "Gets or sets the items to create one page each for. It replaces the pages added with <c>Children</c>. <see langword=\"null\"/> removes the pages and lets <c>Children</c> add pages again. Set <see cref=\"global::Microsoft.Maui.Controls.MultiPage{T}.ItemTemplate\"/> too, before the page is shown: .NET MAUI can't show the pages that it creates without a template, and throws <see cref=\"global::System.InvalidCastException\"/>.")]
+[assembly: MarkupSetter(typeof(MultiPage<Page>), nameof(MultiPage<Page>.ItemTemplate), ParameterName = "template", RejectsNull = true,
 	// MAUI has no summary for it
-	Description = "Gets or sets the template that creates the page for each item of <see cref=\"global::Microsoft.Maui.Controls.MultiPage{T}.ItemsSource\"/>. With <see langword=\"null\"/>, each item gets an empty page titled with the item's <c>ToString()</c>.")]
+	Description = "Gets or sets the template that creates the page for each item of <see cref=\"global::Microsoft.Maui.Controls.MultiPage{T}.ItemsSource\"/>. The template must create a <see cref=\"global::Microsoft.Maui.Controls.ContentPage\"/> or another page that .NET MAUI can show.")]
 [assembly: MarkupSetter(typeof(MultiPage<Page>), nameof(MultiPage<Page>.SelectedItem),
 	// MAUI has no summary for it
-	Description = "Gets or sets the item whose page is shown. Without <see cref=\"global::Microsoft.Maui.Controls.MultiPage{T}.ItemsSource\"/>, it is a page.")]
+	Description = "Gets or sets the item of <see cref=\"global::Microsoft.Maui.Controls.MultiPage{T}.ItemsSource\"/> whose page is shown. Without <c>ItemsSource</c>, use <see cref=\"global::Microsoft.Maui.Controls.MultiPage{T}.CurrentPage\"/> instead.")]
 [assembly: MarkupSetter(typeof(MultiPage<Page>), nameof(MultiPage<Page>.CurrentPage),
 	// MAUI has no summary for it
-	Description = "Gets or sets the page that is shown. Set it after adding the pages: .NET MAUI goes back to the first page when the current one isn't a child.")]
+	Description = "Gets or sets the page that is shown. It has to be one of the pages in <c>Children</c>, not a page inside a tab's <c>NavigationPage</c>. Set it after adding the pages: adding a page makes .NET MAUI go back to the first one when the current page isn't a child yet.")]
 
 // Obsolete in .NET MAUI. Strings, because nameof() of an obsolete property fails the build
 [assembly: MarkupSkip(typeof(Page), "IsBusy")]
@@ -186,10 +186,10 @@ using CommunityToolkit.Maui.Markup.SourceGenerators;
 [assembly: MarkupAttached(typeof(NavigationPage), nameof(NavigationPage.HasBackButtonProperty), typeof(Page),
 	Description = "Gets or sets whether the back button shows while this page is the current page of a <c>NavigationPage</c>. The default value is <see langword=\"true\"/>.")]
 [assembly: MarkupAttached(typeof(NavigationPage), nameof(NavigationPage.TitleIconImageSourceProperty), typeof(Page),
-	Description = "Gets or sets the icon beside the title while this page is the current page of a <c>NavigationPage</c>. <see langword=\"null\"/> removes it.")]
+	Description = "Gets or sets the icon in the navigation bar while this page is the current page of a <c>NavigationPage</c>. On Android and Windows, it shows beside the title. On iOS and Mac Catalyst, it replaces the title. <see langword=\"null\"/> removes it.")]
 [assembly: MarkupAttached(typeof(NavigationPage), nameof(NavigationPage.IconColorProperty), typeof(Page),
 	// iOS and Mac Catalyst read only the page's value (NavigationViewHandlerToolbarHelper in .NET MAUI)
-	Description = "Gets or sets the color of the back button and other icons in the navigation bar while this page is current. <see langword=\"null\"/> keeps the default color. On Android and Windows, you can also set it on the <c>NavigationPage</c>, and the page's value wins.")]
+	Description = "Gets or sets the color of the back button and other icons in the navigation bar while this page is current. With <see langword=\"null\"/>, iOS, Mac Catalyst and Android use the <c>NavigationPage</c>'s <c>BarTextColor</c> when it is set, and otherwise the default color. Windows uses the default color. On Android and Windows, you can also set it on the <c>NavigationPage</c>, and the page's value wins.")]
 [assembly: MarkupAttached(typeof(NavigationPage), nameof(NavigationPage.TitleViewProperty), typeof(Page),
 	Description = "Gets or sets the view that replaces the title while this page is the current page of a <c>NavigationPage</c>. <see langword=\"null\"/> brings the title back.")]
 [assembly: MarkupAttached(typeof(TabbedPage), nameof(TabbedPage.BadgeTextProperty), typeof(Page),

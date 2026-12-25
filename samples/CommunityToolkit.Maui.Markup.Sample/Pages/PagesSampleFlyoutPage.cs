@@ -11,9 +11,8 @@ sealed partial class PagesSampleFlyoutPage : FlyoutPage
 	{
 		this.services = services;
 
-		this.Title("Pages")
-			// Popover lets the menu close itself on every device: a side by side flyout throws when IsPresented is set to false
-			.FlyoutLayoutBehavior(FlyoutLayoutBehavior.Popover)
+		// Popover lets the menu close itself on every device: a side by side flyout throws when IsPresented is set to false
+		this.FlyoutLayoutBehavior(FlyoutLayoutBehavior.Popover)
 			.Flyout(new PagesSampleMenuPage(ShowTabs, ShowTopicTabs, ShowSamples))
 			.Detail(new PagesSampleTabbedPage());
 	}

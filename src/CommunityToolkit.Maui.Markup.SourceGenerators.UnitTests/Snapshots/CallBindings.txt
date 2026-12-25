@@ -315,7 +315,6 @@ tabbedPage.Children([.. childPages]); => CommunityToolkit.Maui.Markup.MultiPageE
 tabbedPage.CurrentPage(page); => CommunityToolkit.Maui.Markup.MultiPageExtensions.CurrentPage<TMultiPage>(this TMultiPage multiPage, Microsoft.Maui.Controls.Page currentPage)
 tabbedPage.CurrentPage(currentPage: page); => CommunityToolkit.Maui.Markup.MultiPageExtensions.CurrentPage<TMultiPage>(this TMultiPage multiPage, Microsoft.Maui.Controls.Page currentPage)
 tabbedPage.ItemTemplate(dataTemplate); => CommunityToolkit.Maui.Markup.MultiPageExtensions.ItemTemplate<TMultiPage>(this TMultiPage multiPage, Microsoft.Maui.Controls.DataTemplate template)
-tabbedPage.ItemTemplate(null); => CommunityToolkit.Maui.Markup.MultiPageExtensions.ItemTemplate<TMultiPage>(this TMultiPage multiPage, Microsoft.Maui.Controls.DataTemplate template)
 tabbedPage.ItemTemplate(template: dataTemplate); => CommunityToolkit.Maui.Markup.MultiPageExtensions.ItemTemplate<TMultiPage>(this TMultiPage multiPage, Microsoft.Maui.Controls.DataTemplate template)
 tabbedPage.ItemsSource(list); => CommunityToolkit.Maui.Markup.MultiPageExtensions.ItemsSource<TMultiPage>(this TMultiPage multiPage, System.Collections.IEnumerable itemsSource)
 tabbedPage.ItemsSource(itemsSource: null); => CommunityToolkit.Maui.Markup.MultiPageExtensions.ItemsSource<TMultiPage>(this TMultiPage multiPage, System.Collections.IEnumerable itemsSource)

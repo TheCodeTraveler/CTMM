@@ -344,7 +344,6 @@ tabbedPage.Children([.. childPages]);
 tabbedPage.CurrentPage(page);
 tabbedPage.CurrentPage(currentPage: page);
 tabbedPage.ItemTemplate(dataTemplate);
-tabbedPage.ItemTemplate(null);
 tabbedPage.ItemTemplate(template: dataTemplate);
 tabbedPage.ItemsSource(list);
 tabbedPage.ItemsSource(itemsSource: null);
