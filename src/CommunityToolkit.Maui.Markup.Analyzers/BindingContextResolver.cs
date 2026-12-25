@@ -920,9 +920,13 @@ sealed partial class BindingContextResolver(SemanticModel semanticModel, MarkupS
 
 	/// <summary>Whether the call places its arguments in the object, as <c>Content = ...</c> and <c>Children = { ... }</c> do.</summary>
 	bool IsPlacingCall(InvocationExpressionSyntax call)
-		=> semanticModel.GetSymbolInfo(call, cancellationToken).Symbol is IMethodSymbol { Name: "Content" or "Children" } method
+		=> semanticModel.GetSymbolInfo(call, cancellationToken).Symbol is IMethodSymbol { Name: "Content" or "Children" or "ShellTitleView" } method
 			&& symbols.IsMarkupFluentMethod(method)
-			&& MarkupMethodProperties.FindSetProperties(method, symbols.BindableObject, symbols) is [IPropertySymbol property]
+			// Shell.TitleView is an attached property, so no property of the object has its value. The title view is a logical child of the object, as its Content is.
+			&& (method.Name is "ShellTitleView" || PlacesContent(method));
+
+	bool PlacesContent(IMethodSymbol method)
+		=> MarkupMethodProperties.FindSetProperties(method, symbols.BindableObject, symbols) is [IPropertySymbol property]
 			// ContentPresenter has a Content method too, but an assignment to its Content isn't followed either.
 			&& (symbols.IsChildContentProperty(property) || symbols.IsLayoutChildrenProperty(property));
 

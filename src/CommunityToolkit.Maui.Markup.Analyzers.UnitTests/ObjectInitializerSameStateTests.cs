@@ -34,6 +34,7 @@ public class ObjectInitializerSameStateTests
 		"CommunityToolkit.Maui.Markup.GridExtensions.ColumnDefinitions<TGrid>(TGrid, string)",
 		"CommunityToolkit.Maui.Markup.GridExtensions.RowDefinitions<TGrid, TRow>(TGrid, params System.ReadOnlySpan<(TRow Name, Microsoft.Maui.GridLength Height)>)",
 		"CommunityToolkit.Maui.Markup.GridExtensions.RowDefinitions<TGrid>(TGrid, string)",
+		"CommunityToolkit.Maui.Markup.ShellContentExtensions.ContentTemplate<TPage>(Microsoft.Maui.Controls.ShellContent)",
 		"CommunityToolkit.Maui.Markup.SafeAreaElementMarkupExtensions.SafeAreaEdges<TSafeAreaElement>(TSafeAreaElement, Microsoft.Maui.SafeAreaRegions)",
 		"CommunityToolkit.Maui.Markup.VisualElementExtensions.Style<TVisualElement>(TVisualElement, CommunityToolkit.Maui.Markup.Style<TVisualElement>)"
 	];
@@ -132,7 +133,12 @@ public class ObjectInitializerSameStateTests
 			("Children", "IView", "new Label()"),
 			("Behaviors", "Behavior", "new SampleBehavior()"),
 			("GestureRecognizers", "IGestureRecognizer", "new TapGestureRecognizer()"),
-			("Effects", "Effect", "new SampleEffect()")
+			("Effects", "Effect", "new SampleEffect()"),
+			("Items", "ShellItem", "new TabBar()"),
+			("Items", "ShellSection", "new Tab()"),
+			("Items", "ShellContent", "new ShellContent()"),
+			("QueryParameters", "ShellContentQueryParameter", "new ShellContentQueryParameter()"),
+			("MenuItems", "MenuItem", "new MenuItem()")
 		];
 
 		var rows = new List<Row>();
@@ -170,6 +176,12 @@ public class ObjectInitializerSameStateTests
 				AddRow($"{property}{{}}", $"{property} = {{ {element}, {element} }}");
 			}
 
+			// ShellContent's Content is an object, and Markup's method takes a page
+			if (control.Name is "ShellContent")
+			{
+				AddRow("Content=ContentPage", "Content = new ContentPage()");
+			}
+
 			if (control.Name is "Grid")
 			{
 				AddRow("RowDefinitions{}", "RowDefinitions = { new RowDefinition(5), new RowDefinition() }");
@@ -182,8 +194,9 @@ public class ObjectInitializerSameStateTests
 
 	static bool IsList(IPropertySymbol property, string name, string elementTypeName)
 		=> string.Equals(property.Name, name, StringComparison.Ordinal)
-			&& property is { SetMethod: null, Type: INamedTypeSymbol { Name: "IList", TypeArguments: [ITypeSymbol elementType] } }
-			&& string.Equals(elementType.Name, elementTypeName, StringComparison.Ordinal);
+			&& property is { SetMethod: null, Type: INamedTypeSymbol listType }
+			// ShellContent's MenuItems is a MenuItemCollection
+			&& listType.AllInterfaces.Add(listType).Any(type => type is { Name: "IList", TypeArguments: [ITypeSymbol elementType] } && string.Equals(elementType.Name, elementTypeName, StringComparison.Ordinal));
 
 	static IEnumerable<INamedTypeSymbol> GetTypes(INamespaceSymbol namespaceSymbol)
 		=> namespaceSymbol.GetTypeMembers().Concat(namespaceSymbol.GetNamespaceMembers().SelectMany(GetTypes));

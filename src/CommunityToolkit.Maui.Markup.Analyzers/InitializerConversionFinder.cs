@@ -49,8 +49,8 @@ sealed class InitializerConversionFinder(SemanticModel semanticModel, MarkupSymb
 			return false;
 		}
 
-		// Half an initializer is worth it only when the views inside move out of it.
-		if (keptMemberCount > 0 && !calls.Any(static call => call.MethodName is childrenPropertyName or "Content"))
+		// Half an initializer is worth it only when the views, or the items of a Shell, inside move out of it.
+		if (keptMemberCount > 0 && !calls.Any(static call => call.MethodName is childrenPropertyName or "Content" || call is { MethodName: "Items", Argument: MarkupCallArgument.Elements }))
 		{
 			return false;
 		}
@@ -252,8 +252,13 @@ sealed class InitializerConversionFinder(SemanticModel semanticModel, MarkupSymb
 	}
 
 	bool AcceptsValue(IParameterSymbol parameter, IPropertySymbol property, ExpressionSyntax value)
-		=> (IsSameType(parameter.Type, property.Type) || IsWiderNumber(parameter.Type, property.Type) || symbols.IsMarkupStyle(parameter.Type))
+		=> (IsSameType(parameter.Type, property.Type) || IsWiderNumber(parameter.Type, property.Type) || symbols.IsMarkupStyle(parameter.Type) || IsAlready(parameter.Type, value))
 			&& AcceptsNullability(parameter.Type, value);
+
+	// ShellContent's Content is an object, and its method takes a Page. A conversion that makes a new object isn't enough: the property would get another value.
+	bool IsAlready(ITypeSymbol parameterType, ExpressionSyntax value)
+		=> semanticModel.GetTypeInfo(value, cancellationToken).Type is ITypeSymbol valueType
+			&& semanticModel.Compilation.ClassifyConversion(valueType, parameterType) is { IsImplicit: true, IsReference: true } or { IsIdentity: true };
 
 	// The generated methods take a double for a float property, so that `0.5` compiles.
 	static bool IsWiderNumber(ITypeSymbol parameterType, ITypeSymbol propertyType)

@@ -115,6 +115,8 @@ public class MarkupMethodPropertiesTests
 		.Where(static method => method.IsDefined(typeof(ExtensionAttribute))
 			&& method.Name is not (nameof(AppBuilderExtensions.UseMauiCommunityToolkitMarkup) or nameof(ObjectExtensions.Assign))
 			&& !method.Name.StartsWith("Bind", StringComparison.Ordinal)
+			// ShellFlyoutBehavior and the others set an attached property, which can be the one that a property of a Shell or its items reads
+			&& !(method.DeclaringType == typeof(ShellExtensions) && method.Name.StartsWith("Shell", StringComparison.Ordinal))
 			&& !method.ToString()!.Contains(nameof(BindableProperty), StringComparison.Ordinal));
 
 	// The old layouts in the Compatibility namespace throw unless the app turns them on
@@ -182,6 +184,8 @@ public class MarkupMethodPropertiesTests
 				.Distinct(StringComparer.Ordinal)
 				// A Label clears its FormattedText when Text is set, and the other way round
 				.Where(name => bindable is not Label || name is not ("Text" or "FormattedText") || method.Name == name)
+				// These follow another property of the same object, and the first item becomes the current one
+				.Where(name => method.Name == name || (bindable, name) is not ((BaseShellItem, "FlyoutIcon") or (BackButtonBehavior, "IsEnabled") or (SearchHandler, "IsSearchEnabled" or "ClearPlaceholderEnabled") or (ShellItem or ShellSection, "CurrentItem") or (Shell, "CurrentItem" or "CurrentState" or "Title")))
 		];
 		return true;
 	}
@@ -190,7 +194,11 @@ public class MarkupMethodPropertiesTests
 	{
 		if (method.IsGenericMethodDefinition)
 		{
-			method = method.MakeGenericMethod([bindable.GetType(), .. method.GetGenericArguments().Skip(1).Select(static argument => argument.BaseType == typeof(Enum) ? typeof(DayOfWeek) : typeof(object))]);
+			var receiverType = method.GetParameters()[0].ParameterType;
+			method = method.MakeGenericMethod([.. method.GetGenericArguments().Select(argument => argument == receiverType ? bindable.GetType()
+				: argument.BaseType == typeof(Enum) ? typeof(DayOfWeek)
+				: argument.BaseType == typeof(Page) ? typeof(ContentPage)
+				: typeof(object))]);
 		}
 
 		Type[] valueTypes = [.. method.GetParameters().Skip(1).Select(static parameter => parameter.ParameterType)];
@@ -237,6 +245,16 @@ public class MarkupMethodPropertiesTests
 		var valueType when valueType == typeof(DataTemplate) => new DataTemplate(static () => new Label()),
 		var valueType when valueType == typeof(Span) => new Span(),
 		var valueType when valueType == typeof(View) || valueType == typeof(IView) => new Label(),
+		var valueType when valueType == typeof(Page) => new ContentPage(),
+		var valueType when valueType == typeof(Keyboard) => Keyboard.Email,
+		// A Shell can't show a tab bar without a page
+		var valueType when valueType == typeof(ShellItem) => (ShellItem)new ContentPage(),
+		var valueType when valueType == typeof(ShellSection) => new Tab(),
+		var valueType when valueType == typeof(ShellContent) => new ShellContent(),
+		var valueType when valueType == typeof(ShellContentQueryParameter) => new ShellContentQueryParameter(),
+		var valueType when valueType == typeof(MenuItem) => new MenuItem(),
+		var valueType when valueType == typeof(SearchHandler) => new SearchHandler(),
+		var valueType when valueType == typeof(BackButtonBehavior) => new BackButtonBehavior(),
 		var valueType when valueType == typeof(Style) => new Style(typeof(VisualElement)),
 		var valueType when valueType == typeof(DataTemplateSelector) => new LabelTemplateSelector(),
 		var valueType when valueType == typeof(Behavior) => new EmptyBehavior(),
