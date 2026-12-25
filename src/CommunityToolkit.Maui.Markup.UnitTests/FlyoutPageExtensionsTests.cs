@@ -97,12 +97,12 @@ class FlyoutPageExtensionsTests : BaseTestFixture
 		var inboxPage = new ContentPage()
 			.Title("Inbox")
 			.NavigationPageTitleView(new SearchBar().Placeholder("Search"))
-			.NavigationPageBackButtonTitle("Inbox");
+			.NavigationPageBackButtonTitle("Inbox")
+			.NavigationPageIconColor(Colors.White);
 
 		var inbox = new NavigationPage(inboxPage)
 			.Title("Inbox").IconImageSource("inbox.png")
 			.BarBackgroundColor(Colors.Purple).BarTextColor(Colors.White)
-			.NavigationPageIconColor(Colors.White)
 			.TabbedPageBadgeText($"{inboxViewModel.UnreadCount}")
 			.TabbedPageBadgeColor(Colors.Red).TabbedPageBadgeTextColor(Colors.White);
 
@@ -134,7 +134,7 @@ class FlyoutPageExtensionsTests : BaseTestFixture
 			Assert.That(inbox.CurrentPage, Is.SameAs(inboxPage));
 			Assert.That(NavigationPage.GetBackButtonTitle(inboxPage), Is.EqualTo("Inbox"));
 			Assert.That(NavigationPage.GetTitleView(inboxPage), Is.InstanceOf<SearchBar>());
-			Assert.That(NavigationPage.GetIconColor(inbox), Is.EqualTo(Colors.White));
+			Assert.That(NavigationPage.GetIconColor(inboxPage), Is.EqualTo(Colors.White));
 			Assert.That(TabbedPage.GetBadgeText(inbox), Is.EqualTo("3"));
 			Assert.That(TabbedPage.GetBadgeColor(inbox), Is.EqualTo(Colors.Red));
 			Assert.That(TabbedPage.GetBadgeTextColor(inbox), Is.EqualTo(Colors.White));

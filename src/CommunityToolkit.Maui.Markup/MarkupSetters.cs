@@ -162,7 +162,9 @@ using CommunityToolkit.Maui.Markup.SourceGenerators;
 [assembly: MarkupSetter(typeof(MultiPage<Page>), nameof(MultiPage<Page>.ItemsSource),
 	// MAUI has no summary for it
 	Description = "Gets or sets the items to create one page each for. It replaces the pages added with <c>Children</c>. <see langword=\"null\"/> removes the pages and lets <c>Children</c> add pages again. Set <see cref=\"global::Microsoft.Maui.Controls.MultiPage{T}.ItemTemplate\"/> too, before the page is shown: .NET MAUI can't show the pages that it creates without a template, and throws <see cref=\"global::System.InvalidCastException\"/>.")]
-[assembly: MarkupSetter(typeof(MultiPage<Page>), nameof(MultiPage<Page>.ItemTemplate), ParameterName = "template", RejectsNull = true,
+[assembly: MarkupSetter(typeof(MultiPage<Page>), nameof(MultiPage<Page>.ItemTemplate), ParameterName = "template",
+	// Without a template, MAUI creates pages that crash the app when they show
+	RejectsNull = true,
 	// MAUI has no summary for it
 	Description = "Gets or sets the template that creates the page for each item of <see cref=\"global::Microsoft.Maui.Controls.MultiPage{T}.ItemsSource\"/>. The template must create a <see cref=\"global::Microsoft.Maui.Controls.ContentPage\"/> or another page that .NET MAUI can show.")]
 [assembly: MarkupSetter(typeof(MultiPage<Page>), nameof(MultiPage<Page>.SelectedItem),

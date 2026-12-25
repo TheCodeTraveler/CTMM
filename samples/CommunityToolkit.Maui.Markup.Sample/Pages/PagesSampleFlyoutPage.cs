@@ -1,6 +1,4 @@
-﻿using Microsoft.Maui.Controls.Shapes;
-
-namespace CommunityToolkit.Maui.Markup.Sample.Pages;
+﻿namespace CommunityToolkit.Maui.Markup.Sample.Pages;
 
 // .NET MAUI doesn't allow a FlyoutPage or a TabbedPage inside Shell, so this page replaces the whole AppShell in the window
 sealed partial class PagesSampleFlyoutPage : FlyoutPage
