@@ -99,7 +99,8 @@ function Invoke-Click($element) {
 $script:failures = @()
 $script:number = 0
 
-function Write-Info($text) { "$theme $text" | Tee-Object -Append "$Output/info.txt" }
+# Out-Host, because text left in the pipeline becomes part of the calling function's return value
+function Write-Info($text) { "$theme $text" | Tee-Object -Append "$Output/info.txt" | Out-Host }
 
 function Save-State($name) {
     Move-CursorAway
@@ -219,14 +220,25 @@ function Set-Theme($name) {
 function Invoke-Flow {
     Invoke-Step "01-news" { Wait-News }
     Invoke-Step "02-search-box" { Invoke-SearchBox }
-    Invoke-Step "03-results" { [System.Windows.Forms.SendKeys]::SendWait((Get-StoryWord)) }
+    Invoke-Step "03-results" { $script:word = Get-StoryWord; [System.Windows.Forms.SendKeys]::SendWait($script:word) }
     Invoke-Step "04-article" {
         Invoke-FirstResult
         $back = Wait-Element { $_.Current.AutomationId -eq "NavigationViewBackButton" } "the back button"
         Write-Info "back button name on the article page: '$($back.Current.Name)' help text: '$($back.Current.HelpText)' enabled: $($back.Current.IsEnabled)"
     }
     Invoke-Step "05-back" { Invoke-ClickOn { $_.Current.AutomationId -eq "NavigationViewBackButton" } "the back button"; Start-Sleep 2; Wait-News }
-    Invoke-Step "06-settings" { Invoke-Tab "Settings"; Wait-Element { $_.Current.Name -eq "Top Stories To Fetch" } "the settings page" | Out-Null }
+    Invoke-Step "06-second-search" {
+        Invoke-SearchBox
+        [System.Windows.Forms.SendKeys]::SendWait("^a{DEL}")
+        Start-Sleep 1
+        [System.Windows.Forms.SendKeys]::SendWait($script:word)
+    }
+    Invoke-Step "07-second-article" {
+        Invoke-FirstResult
+        Wait-Element { $_.Current.AutomationId -eq "NavigationViewBackButton" } "the back button" | Out-Null
+    }
+    Invoke-Step "08-back-again" { Invoke-ClickOn { $_.Current.AutomationId -eq "NavigationViewBackButton" } "the back button"; Start-Sleep 2; Wait-News }
+    Invoke-Step "09-settings" { Invoke-Tab "Settings"; Wait-Element { $_.Current.Name -eq "Top Stories To Fetch" } "the settings page" | Out-Null }
 }
 
 function Invoke-Probe($group) {
