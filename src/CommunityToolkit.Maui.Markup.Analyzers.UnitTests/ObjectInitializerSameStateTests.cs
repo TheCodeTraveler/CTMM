@@ -130,6 +130,7 @@ public class ObjectInitializerSameStateTests
 		(string Property, string ElementType, string Element)[] lists =
 		[
 			("Children", "IView", "new Label()"),
+			("Children", "Page", "new ContentPage()"),
 			("Behaviors", "Behavior", "new SampleBehavior()"),
 			("GestureRecognizers", "IGestureRecognizer", "new TapGestureRecognizer()"),
 			("Effects", "Effect", "new SampleEffect()")

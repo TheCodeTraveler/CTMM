@@ -182,6 +182,8 @@ public class MarkupMethodPropertiesTests
 				.Distinct(StringComparer.Ordinal)
 				// A Label clears its FormattedText when Text is set, and the other way round
 				.Where(name => bindable is not Label || name is not ("Text" or "FormattedText") || method.Name == name)
+				// A TabbedPage selects a page when its pages change
+				.Where(name => bindable is not TabbedPage || name is not ("SelectedItem" or "CurrentPage") || method.Name == name)
 		];
 		return true;
 	}
@@ -207,7 +209,8 @@ public class MarkupMethodPropertiesTests
 			return;
 		}
 
-		method.Invoke(null, [bindable, .. valueTypes.Select(CreateValue)]);
+		// A FlyoutPage is already closed, so false changes nothing
+		method.Invoke(null, [bindable, .. method.Name is nameof(FlyoutPage.IsPresented) ? [true] : valueTypes.Select(CreateValue)]);
 	}
 
 	// Reflection can't pass a span
@@ -236,6 +239,8 @@ public class MarkupMethodPropertiesTests
 		var valueType when valueType == typeof(IEnumerable) => new[] { "text" },
 		var valueType when valueType == typeof(DataTemplate) => new DataTemplate(static () => new Label()),
 		var valueType when valueType == typeof(Span) => new Span(),
+		// A FlyoutPage's flyout needs a title
+		var valueType when valueType == typeof(Page) => new ContentPage { Title = "7" },
 		var valueType when valueType == typeof(View) || valueType == typeof(IView) => new Label(),
 		var valueType when valueType == typeof(Style) => new Style(typeof(VisualElement)),
 		var valueType when valueType == typeof(DataTemplateSelector) => new LabelTemplateSelector(),
