@@ -75,17 +75,13 @@ public static partial class ShellExtensions
 	/// </remarks>
 	/// <typeparam name="TShell">The type of the <paramref name="shell"/>.</typeparam>
 	/// <param name="shell">The <see cref="Shell"/> that receives the items.</param>
-	/// <param name="items">The items to add: a <see cref="FlyoutItem"/>, a <see cref="TabBar"/>, a <see cref="Tab"/>, a <see cref="ShellContent"/>, a <see cref="MenuItem"/> or a <see cref="ContentPage"/>. Don't pass <see langword="null"/> for an item that only some users get: always add it, and call <c>.IsVisible(isAdmin)</c> on it, or <c>.ShellFlyoutItemIsVisible(isAdmin)</c> on a <see cref="MenuItem"/>. To add a list, spread it: <c>[.. items.Select(CreateItem)]</c>.</param>
+	/// <param name="items">The items to add: a <see cref="FlyoutItem"/>, a <see cref="TabBar"/>, a <see cref="Tab"/>, a <see cref="ShellContent"/>, a <see cref="MenuItem"/> or a <see cref="ContentPage"/>. To add one only for some users, choose between two lists: <c>isAdmin ? [home, admin] : [home]</c>. For one that comes and goes while the app runs, always add it, and call <c>.IsVisible(isAdmin)</c> on it, or <c>.ShellFlyoutItemIsVisible(isAdmin)</c> on a <see cref="MenuItem"/>. To add a list, spread it: <c>[.. items.Select(CreateItem)]</c>.</param>
 	/// <returns>The same <paramref name="shell"/>.</returns>
-	/// <exception cref="NullReferenceException">An entry is a <see langword="null"/> <see cref="Tab"/>, <see cref="ShellContent"/>, <see cref="MenuItem"/> or page: .NET MAUI can't convert it to a <see cref="ShellItem"/>. To show an item only to some users, always add it, and call <c>.IsVisible(isAdmin)</c> on the <see cref="FlyoutItem"/>, <see cref="Tab"/> or <see cref="ShellContent"/> itself, or <c>.ShellFlyoutItemIsVisible(isAdmin)</c> on a <see cref="MenuItem"/>. A <see langword="null"/> <see cref="FlyoutItem"/> or <see cref="TabBar"/> is ignored.</exception>
-	public static TShell Items<TShell>(this TShell shell, params ReadOnlySpan<ShellItem?> items) where TShell : Shell
+	public static TShell Items<TShell>(this TShell shell, params ReadOnlySpan<ShellItem> items) where TShell : Shell
 	{
 		foreach (var item in items)
 		{
-			if (item is not null)
-			{
-				shell.Items.Add(item);
-			}
+			shell.Items.Add(item);
 		}
 
 		return shell;

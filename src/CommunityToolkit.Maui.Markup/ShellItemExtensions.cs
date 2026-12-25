@@ -10,17 +10,13 @@ public static partial class ShellItemExtensions
 	/// </remarks>
 	/// <typeparam name="TShellItem">The type of the <paramref name="shellItem"/>.</typeparam>
 	/// <param name="shellItem">The <see cref="ShellItem"/> that receives the tabs.</param>
-	/// <param name="items">The tabs to add: a <see cref="Tab"/>, a <see cref="ShellContent"/> or a <see cref="ContentPage"/>. Don't pass <see langword="null"/> for a tab that only some users get: always add it, and call <c>.IsVisible(isAdmin)</c> on it. To add a list, spread it: <c>[.. items.Select(CreateTab)]</c>.</param>
+	/// <param name="items">The tabs to add: a <see cref="Tab"/>, a <see cref="ShellContent"/> or a <see cref="ContentPage"/>. To add one only for some users, choose between two lists: <c>isAdmin ? [home, admin] : [home]</c>. For one that comes and goes while the app runs, always add it, and call <c>.IsVisible(isAdmin)</c> on it. To add a list, spread it: <c>[.. items.Select(CreateTab)]</c>.</param>
 	/// <returns>The same <paramref name="shellItem"/>.</returns>
-	/// <exception cref="NullReferenceException">An entry is a <see langword="null"/> <see cref="ShellContent"/> or page: .NET MAUI can't convert it to a <see cref="ShellSection"/>. To show a tab only to some users, always add it, and call <c>.IsVisible(isAdmin)</c> on the <see cref="Tab"/> or <see cref="ShellContent"/> itself. A <see langword="null"/> <see cref="Tab"/> is ignored.</exception>
-	public static TShellItem Items<TShellItem>(this TShellItem shellItem, params ReadOnlySpan<ShellSection?> items) where TShellItem : ShellItem
+	public static TShellItem Items<TShellItem>(this TShellItem shellItem, params ReadOnlySpan<ShellSection> items) where TShellItem : ShellItem
 	{
 		foreach (var item in items)
 		{
-			if (item is not null)
-			{
-				shellItem.Items.Add(item);
-			}
+			shellItem.Items.Add(item);
 		}
 
 		return shellItem;

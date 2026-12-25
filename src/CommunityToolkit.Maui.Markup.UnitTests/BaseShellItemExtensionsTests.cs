@@ -1,4 +1,3 @@
-using System.Globalization;
 using CommunityToolkit.Maui.Markup.UnitTests.Base;
 using NUnit.Framework;
 
@@ -6,56 +5,6 @@ namespace CommunityToolkit.Maui.Markup.UnitTests;
 
 class BaseShellItemExtensionsTests : BaseMarkupTestFixture
 {
-	[Test]
-	public async Task Route_BeforeOrAfterItems_OpensTheItem([Values] bool isRouteSetFirst)
-	{
-		// Arrange
-		var target = CreateContent("target");
-		var shell = new Shell().Items(CreateContent("start"));
-
-		// Act
-		if (isRouteSetFirst)
-		{
-			shell.Items(new TabBar().Items(target.Route("target-route")));
-		}
-		else
-		{
-			shell.Items(new TabBar().Items(target));
-			target.Route("target-route");
-		}
-
-		await shell.GoToAsync("//target-route");
-
-		// Assert
-		Assert.That(shell.CurrentPage.Title, Is.EqualTo("target page"));
-	}
-
-	[Test]
-	public async Task Route_TurkishOrAzerbaijaniCulture_IsUnchangedAndOpensTheItem([Values("tr-TR", "az-Latn-AZ")] string cultureName, [Values("ISIK", "iI", "ıİ")] string route)
-	{
-		// Arrange
-		CultureInfo.CurrentCulture = CultureInfo.CurrentUICulture = new CultureInfo(cultureName);
-		var shell = new Shell().Items(CreateContent("start"), new TabBar().Items(CreateContent("target").Route(route)));
-
-		// Act
-		await shell.GoToAsync($"//{route}");
-
-		// Assert
-		using (Assert.EnterMultipleScope())
-		{
-			Assert.That(shell.CurrentItem.CurrentItem.CurrentItem.Route, Is.EqualTo(route));
-			Assert.That(shell.CurrentPage.Title, Is.EqualTo("target page"));
-		}
-	}
-
-	[Test]
-	public void Route_Null_ThrowsArgumentNullException()
-	{
-		// Act & Assert
-		var exception = Assert.Throws<ArgumentNullException>(static () => new Tab().Route(null!));
-		Assert.That(exception.ParamName, Is.EqualTo("route"));
-	}
-
 	[Test]
 	public void IsVisible_False_HidesTheTab()
 	{
@@ -85,18 +34,18 @@ class BaseShellItemExtensionsTests : BaseMarkupTestFixture
 	}
 
 	[Test]
-	public void Route_DerivedShellItems_KeepTheirType()
+	public void Title_DerivedShellItems_KeepTheirType()
 	{
 		// Act
-		var tabBar = new DerivedTabBar().Route("tabs").Title("tabs").FlyoutDisplayOptions(FlyoutDisplayOptions.AsMultipleItems);
-		var tab = new DerivedTab().Route("tab").BadgeText("1");
+		var tabBar = new DerivedTabBar().Title("tabs").FlyoutDisplayOptions(FlyoutDisplayOptions.AsMultipleItems);
+		var tab = new DerivedTab().Title("tab").BadgeText("1");
 
 		// Assert
 		using (Assert.EnterMultipleScope())
 		{
 			Assert.That(tabBar, Is.InstanceOf<DerivedTabBar>());
 			Assert.That(tab, Is.InstanceOf<DerivedTab>());
-			Assert.That((tabBar.Route, tab.Route), Is.EqualTo(("tabs", "tab")));
+			Assert.That((tabBar.Title, tab.Title), Is.EqualTo(("tabs", "tab")));
 		}
 	}
 

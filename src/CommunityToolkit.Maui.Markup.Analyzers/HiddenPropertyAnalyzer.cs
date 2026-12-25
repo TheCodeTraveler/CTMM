@@ -67,7 +67,7 @@ public sealed class HiddenPropertyAnalyzer : DiagnosticAnalyzer
 	}
 
 	// A cast in the code stays: it says that the base type's property is meant
-	static INamedTypeSymbol? GetReceiverType(IInvocationOperation invocation)
+	internal static INamedTypeSymbol? GetReceiverType(IInvocationOperation invocation)
 	{
 		var receiver = invocation.Arguments.FirstOrDefault(static argument => argument.Parameter?.Ordinal is 0)?.Value;
 		var type = receiver is IConversionOperation { IsImplicit: true } conversion ? conversion.Operand.Type : receiver?.Type;
@@ -129,7 +129,7 @@ public sealed class HiddenPropertyAnalyzer : DiagnosticAnalyzer
 		return Diagnostic.Create(rule, GetMethodNameLocation(invocation.Syntax), invocation.TargetMethod.Name, setTypeName, setProperty.Name, hidingTypeName, advice);
 	}
 
-	static Location GetMethodNameLocation(SyntaxNode invocation) => (invocation as InvocationExpressionSyntax)?.Expression switch
+	internal static Location GetMethodNameLocation(SyntaxNode invocation) => (invocation as InvocationExpressionSyntax)?.Expression switch
 	{
 		MemberAccessExpressionSyntax memberAccess => memberAccess.Name.Identifier.GetLocation(),
 		MemberBindingExpressionSyntax memberBinding => memberBinding.Name.Identifier.GetLocation(),

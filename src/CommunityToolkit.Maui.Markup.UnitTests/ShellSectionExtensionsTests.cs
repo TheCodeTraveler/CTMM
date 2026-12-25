@@ -6,24 +6,17 @@ namespace CommunityToolkit.Maui.Markup.UnitTests;
 class ShellSectionExtensionsTests : BaseMarkupTestFixture
 {
 	[Test]
-	public void Items_ContentsAndPages_AreAddedInOrderAndNullContentIsIgnored()
+	public void Items_ContentsAndPages_AreAddedInOrder()
 	{
 		// Arrange
 		var tab = new Tab().Items(CreateContent("first"));
 		string[] titles = ["third", "fourth"];
 
 		// Act
-		tab.Items((ShellContent?)null, new ContentPage { Title = "second" }).Items([.. titles.Select(CreateContent)]);
+		tab.Items(new ContentPage { Title = "second" }).Items([.. titles.Select(CreateContent)]);
 
 		// Assert
 		Assert.That(tab.Items.Select(static content => ((Page)content.Content).Title), Is.EqualTo(new[] { "first page", "second", "third page", "fourth page" }));
-	}
-
-	[Test]
-	public void Items_NullPage_ThrowsNullReferenceException()
-	{
-		// Act & Assert
-		Assert.Throws<NullReferenceException>(static () => new Tab().Items((ContentPage?)null!));
 	}
 
 	[Test]

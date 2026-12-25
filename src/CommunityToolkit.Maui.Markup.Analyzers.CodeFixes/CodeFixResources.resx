@@ -27,4 +27,22 @@
   <data name="UseMarkupMethodsTitle" xml:space="preserve">
     <value>Use Markup methods</value>
   </data>
+  <data name="MoveToShellTitle" xml:space="preserve">
+    <value>Set '{0}' on the Shell, for every item</value>
+  </data>
+  <data name="MoveToShellContentTitle" xml:space="preserve">
+    <value>Set '{0}' on the page's ShellContent</value>
+  </data>
+  <data name="LimitCallTitle" xml:space="preserve">
+    <value>Call '{0}' only when {1}</value>
+  </data>
+  <data name="RemoveShellCallTitle" xml:space="preserve">
+    <value>Remove the '{0}' call</value>
+  </data>
+  <data name="RemoveNavigationPageTitle" xml:space="preserve">
+    <value>Show the page without the NavigationPage</value>
+  </data>
+  <data name="FixAllShellCallsTitle" xml:space="preserve">
+    <value>Fix all Shell calls</value>
+  </data>
 </root>

@@ -101,5 +101,59 @@ namespace CommunityToolkit.Maui.Markup.Analyzers {
                 return ResourceManager.GetString("UseMarkupMethodsTitle", resourceCulture);
             }
         }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Set '{0}' on the Shell, for every item.
+        /// </summary>
+        internal static string MoveToShellTitle {
+            get {
+                return ResourceManager.GetString("MoveToShellTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Set '{0}' on the page's ShellContent.
+        /// </summary>
+        internal static string MoveToShellContentTitle {
+            get {
+                return ResourceManager.GetString("MoveToShellContentTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Call '{0}' only when {1}.
+        /// </summary>
+        internal static string LimitCallTitle {
+            get {
+                return ResourceManager.GetString("LimitCallTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Remove the '{0}' call.
+        /// </summary>
+        internal static string RemoveShellCallTitle {
+            get {
+                return ResourceManager.GetString("RemoveShellCallTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Show the page without the NavigationPage.
+        /// </summary>
+        internal static string RemoveNavigationPageTitle {
+            get {
+                return ResourceManager.GetString("RemoveNavigationPageTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Fix all Shell calls.
+        /// </summary>
+        internal static string FixAllShellCallsTitle {
+            get {
+                return ResourceManager.GetString("FixAllShellCallsTitle", resourceCulture);
+            }
+        }
     }
 }
