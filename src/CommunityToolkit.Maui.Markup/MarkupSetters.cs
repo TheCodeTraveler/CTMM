@@ -210,10 +210,10 @@ using CommunityToolkit.Maui.Markup.SourceGenerators;
 	Description = "Gets or sets the template that creates the view that replaces the list of items in the flyout. When it is set, it wins over <see cref=\"global::Microsoft.Maui.Controls.Shell.FlyoutContent\"/>.")]
 [assembly: MarkupSetter(typeof(Shell), nameof(Shell.ItemTemplate), ParameterName = "template",
 	// MAUI's summary says "the Items", but the template makes the rows of the flyout
-	Description = "Gets or sets the template of the rows that the flyout shows for flyout items, tabs and contents. An item's own template wins. <see langword=\"null\"/> keeps the default look.")]
+	Description = "Gets or sets the template of the rows that the flyout shows for flyout items, tabs and contents. Each row's binding context is a <see cref=\"global::Microsoft.Maui.Controls.BaseShellItem\"/>. An item's own template wins. <see langword=\"null\"/> keeps the default look.")]
 [assembly: MarkupSetter(typeof(Shell), nameof(Shell.MenuItemTemplate), ParameterName = "template",
-	// MAUI's summary doesn't say where the menu items show
-	Description = "Gets or sets the template of the rows that the flyout shows for menu items. A menu item's own template wins. <see langword=\"null\"/> keeps the default look.")]
+	// MAUI's summary doesn't say where the menu items show, or that MAUI wraps a menu item of the Shell in an internal ShellItem
+	Description = "Gets or sets the template of the rows that the flyout shows for menu items. For a menu item in <see cref=\"global::Microsoft.Maui.Controls.Shell.Items\"/>, the row's binding context is a <see cref=\"global::Microsoft.Maui.Controls.BaseShellItem\"/>: bind to its <see cref=\"global::Microsoft.Maui.Controls.BaseShellItem.Title\"/>, not to <see cref=\"global::Microsoft.Maui.Controls.MenuItem.Text\"/>. A menu item's own template wins. <see langword=\"null\"/> keeps the default look.")]
 
 // The receiver of an attached row is the one type that .NET MAUI reads the value from, where there is only one
 [assembly: MarkupAttached(typeof(Shell), nameof(Shell.BackButtonBehaviorProperty), typeof(Page),
@@ -246,7 +246,7 @@ using CommunityToolkit.Maui.Markup.SourceGenerators;
 	Description = "Gets or sets the view that replaces the title in the navigation bar while this page or item is current. <see langword=\"null\"/> on a page brings the title back, also when the Shell has a title view.")]
 [assembly: MarkupAttached(typeof(Shell), nameof(Shell.MenuItemTemplateProperty), typeof(Element), ParameterName = "template",
 	// A ShellContent's template is read before the menu item's own (Shell.GetBindableObjectWithFlyoutItemTemplate)
-	Description = "Gets or sets the template of a menu item's row in the flyout. Set it on the <see cref=\"global::Microsoft.Maui.Controls.MenuItem\"/>, or on a <see cref=\"global::Microsoft.Maui.Controls.ShellContent\"/> for all of its menu items, where it wins over their own. It wins over <see cref=\"global::Microsoft.Maui.Controls.Shell.MenuItemTemplate\"/>. With <see langword=\"null\"/>, the row has the default look.")]
+	Description = "Gets or sets the template of a menu item's row in the flyout. Set it on the <see cref=\"global::Microsoft.Maui.Controls.MenuItem\"/>, or on a <see cref=\"global::Microsoft.Maui.Controls.ShellContent\"/> for all of its menu items, where it wins over their own. It wins over <see cref=\"global::Microsoft.Maui.Controls.Shell.MenuItemTemplate\"/>. For a menu item in <see cref=\"global::Microsoft.Maui.Controls.Shell.Items\"/>, the row's binding context is a <see cref=\"global::Microsoft.Maui.Controls.BaseShellItem\"/>: bind to its <see cref=\"global::Microsoft.Maui.Controls.BaseShellItem.Title\"/>, not to <see cref=\"global::Microsoft.Maui.Controls.MenuItem.Text\"/>. With <see langword=\"null\"/>, the row has the default look.")]
 [assembly: MarkupAttached(typeof(Shell), nameof(Shell.ItemTemplateProperty), typeof(BaseShellItem), ParameterName = "template",
 	// MAUI's summary doesn't say that the template makes a row of the flyout
 	Description = "Gets or sets the template of this item's row in the flyout. It wins over <see cref=\"global::Microsoft.Maui.Controls.Shell.ItemTemplate\"/>. With <see langword=\"null\"/>, the row has the default look.")]

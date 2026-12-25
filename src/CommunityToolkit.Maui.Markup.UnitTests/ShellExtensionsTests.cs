@@ -420,6 +420,47 @@ class ShellExtensionsTests : BaseMarkupTestFixture
 		Assert.That(template, Is.SameAs(contentTemplate));
 	}
 
+	// .NET MAUI wraps the menu item in a ShellItem of its own, so a getter that takes a MenuItem would throw
+	[Test]
+	public void MenuItemTemplate_MenuItemInTheShell_BindsToTheTitleOfABaseShellItem()
+	{
+		// Arrange
+		var shell = new Shell()
+			.MenuItemTemplate(new DataTemplate(static () => new Label().Bind(Label.TextProperty, static (BaseShellItem item) => item.Title)))
+			.Items(CreateContent("start"), new MenuItem().Text("Help"));
+
+		// Act
+		var row = CreateLastFlyoutRow(shell);
+
+		// Assert
+		Assert.That(row.Text, Is.EqualTo("Help"));
+	}
+
+	[Test]
+	public void MenuItemTemplate_MenuItemOfAShellContent_BindsToTheMenuItem()
+	{
+		// Arrange
+		var shell = new Shell()
+			.MenuItemTemplate(new DataTemplate(static () => new Label().Bind(Label.TextProperty, static (MenuItem item) => item.Text)))
+			.Items(CreateContent("start").MenuItems(new MenuItem().Text("Help")));
+
+		// Act
+		var row = CreateLastFlyoutRow(shell);
+
+		// Assert
+		Assert.That(row.Text, Is.EqualTo("Help"));
+	}
+
+	static Label CreateLastFlyoutRow(Shell shell)
+	{
+		var shellController = (IShellController)shell;
+		var item = shellController.GenerateFlyoutGrouping().SelectMany(static group => group).Last();
+		var row = (Label)shellController.GetFlyoutItemDataTemplate(item).CreateContent();
+		row.BindingContext = item;
+
+		return row;
+	}
+
 	static ShellContent CreateContent(string title) => new ShellContent().Title(title).Content(new ContentPage { Title = $"{title} page" });
 
 	static ShellAppearance GetAppearance(Shell shell)
