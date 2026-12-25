@@ -6,17 +6,30 @@ partial class AppShell : Shell
 {
 	static readonly ReadOnlyDictionary<Type, string> pageRouteMappingDictionary = new Dictionary<Type, string>(
 	[
-		CreateRoutePageMapping<NewsPage, NewsViewModel>(),
-		CreateRoutePageMapping<SettingsPage, SettingsViewModel>(),
+		// Tabs get their routes from their ShellContent, not from Routing.RegisterRoute
+		new(typeof(NewsPage), $"//{nameof(NewsPage)}"),
+		new(typeof(SettingsPage), $"//{nameof(SettingsPage)}"),
 		CreateRoutePageMapping<NewsDetailPage, NewsDetailViewModel>(),
 		CreateRoutePageMapping<AnyControlPage, AnyControlViewModel>(),
 		CreateRoutePageMapping<LayoutsPage, LayoutsViewModel>(),
 		CreateRoutePageMapping<SubmitStoryPage, SubmitStoryViewModel>()
 	]).AsReadOnly();
 
-	public AppShell(NewsPage newsPage)
+	public AppShell()
 	{
-		Items.Add(newsPage);
+		this.FlyoutBehavior(FlyoutBehavior.Disabled)
+			.Items(new TabBar()
+				.Items(
+					new ShellContent()
+						.Title("News")
+						.Icon(CreateTabIcon("\uf1ea"))
+						.Route(nameof(NewsPage))
+						.ContentTemplate<NewsPage>(),
+					new ShellContent()
+						.Title("Settings")
+						.Icon(CreateTabIcon("\uf013"))
+						.Route(nameof(SettingsPage))
+						.ContentTemplate<SettingsPage>()));
 	}
 
 	public static string GetRoute<TPage, TViewModel>() where TPage : BaseContentPage<TViewModel>
@@ -35,6 +48,13 @@ partial class AppShell : Shell
 		return route;
 	}
 
+	static FontImageSource CreateTabIcon(string glyph) => new()
+	{
+		Glyph = glyph,
+		FontFamily = "FontAwesome",
+		Size = 22
+	};
+
 	static KeyValuePair<Type, string> CreateRoutePageMapping<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TPage, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TViewModel>() where TPage : BaseContentPage<TViewModel>
 																					where TViewModel : BaseViewModel
 	{
@@ -45,11 +65,6 @@ partial class AppShell : Shell
 
 		static string CreateRoute()
 		{
-			if (typeof(TPage) == typeof(NewsPage))
-			{
-				return $"//{nameof(NewsPage)}";
-			}
-
 			if (typeof(TPage) == typeof(NewsDetailPage))
 			{
 				return $"//{nameof(NewsPage)}/{nameof(NewsDetailPage)}";
@@ -68,11 +83,6 @@ partial class AppShell : Shell
 			if (typeof(TPage) == typeof(SubmitStoryPage))
 			{
 				return $"//{nameof(NewsPage)}/{nameof(SubmitStoryPage)}";
-			}
-
-			if (typeof(TPage) == typeof(SettingsPage))
-			{
-				return $"//{nameof(NewsPage)}/{nameof(SettingsPage)}";
 			}
 
 			throw new NotSupportedException($"{typeof(TPage)} Not Implemented in {nameof(pageRouteMappingDictionary)}");

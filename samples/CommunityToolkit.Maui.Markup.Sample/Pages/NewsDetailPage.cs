@@ -5,7 +5,16 @@ sealed partial class NewsDetailPage : BaseContentPage<NewsDetailViewModel>
 {
 	public NewsDetailPage(NewsDetailViewModel newsDetailViewModel) : base(newsDetailViewModel, newsDetailViewModel.Title)
 	{
-		this.Bind(TitleProperty, static (NewsDetailViewModel vm) => vm.Title);
+		this.Bind(TitleProperty, static (NewsDetailViewModel vm) => vm.Title)
+			.ShellTabBarIsVisible(false)
+			.ShellNavBarHasShadow(false)
+			// One color in both themes, so the white text on it stays readable
+			.ShellBackgroundColor(AppStyles.ArticleBarColor)
+			.ShellForegroundColor(Colors.White)
+			.ShellTitleColor(Colors.White)
+			.ShellBackButtonBehavior(new BackButtonBehavior()
+				.TextOverride("Close")
+				.Command(new AsyncRelayCommand(NavigateBack)));
 
 		Content = new FlexLayout()
 			.Direction(FlexDirection.Column)
@@ -35,4 +44,6 @@ sealed partial class NewsDetailPage : BaseContentPage<NewsDetailViewModel>
 					.Bind(Label.TextProperty, static (NewsDetailViewModel vm) => vm.ScoreDescription, mode: BindingMode.OneWay)
 					.SemanticHint("Displays the score of the news article."));
 	}
+
+	static Task NavigateBack() => Shell.Current.GoToAsync("..");
 }

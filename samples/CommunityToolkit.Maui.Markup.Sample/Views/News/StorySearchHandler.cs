@@ -1,0 +1,38 @@
+﻿namespace CommunityToolkit.Maui.Markup.Sample.Views.News;
+
+sealed partial class StorySearchHandler : SearchHandler
+{
+	readonly Func<StoryModel, Task> openStory;
+
+	public StorySearchHandler(IReadOnlyCollection<StoryModel> stories, Func<StoryModel, Task> openStory)
+	{
+		this.openStory = openStory;
+
+		this.Placeholder("Search these stories")
+			.ShowsResults(true)
+			.SearchBoxVisibility(SearchBoxVisibility.Collapsible)
+			.ItemTemplate(new DataTemplate(CreateResultLabel))
+			.OnQueryChanged(query => ItemsSource = FindStories(stories, query));
+	}
+
+	// .NET MAUI's SelectedItem doesn't change when the same result is picked again, but it still calls this method
+	protected override async void OnItemSelected(object item)
+	{
+		base.OnItemSelected(item);
+
+		if (item is StoryModel story)
+		{
+			await openStory(story);
+		}
+	}
+
+	static List<StoryModel> FindStories(IReadOnlyCollection<StoryModel> stories, string? query) => string.IsNullOrWhiteSpace(query)
+		? []
+		: [.. stories.Where(story => story.Title.Contains(query, StringComparison.CurrentCultureIgnoreCase))];
+
+	static Label CreateResultLabel() => new Label { LineBreakMode = LineBreakMode.TailTruncation, MaxLines = 1 }
+		.Padding(16, 12)
+		.Font(size: 16)
+		.AppThemeBinding(Label.TextColorProperty, AppStyles.BlackColor, AppStyles.PrimaryTextColorDark)
+		.Bind(Label.TextProperty, static (StoryModel story) => story.Title, mode: BindingMode.OneTime);
+}

@@ -13,7 +13,8 @@ sealed partial class NewsPage : BaseContentPage<NewsViewModel>
 		BindingContext.PullToRefreshFailed += HandlePullToRefreshFailed;
 		SettingsService.NumberOfTopStoriesToFetchChanged += HandleNumberOfTopStoriesToFetchChanged;
 
-		ToolbarItems.Add(new ToolbarItem { Command = new AsyncRelayCommand(NavigateToSettingsPage) }.Text("Settings").AutomationId("Settings"));
+		this.ShellSearchHandler(new StorySearchHandler(BindingContext.TopStoryCollection, OpenStory));
+
 		ToolbarItems.Add(new ToolbarItem { Command = new AsyncRelayCommand(NavigateToAnyControlPage), Order = ToolbarItemOrder.Secondary }.Text("Any Control"));
 		ToolbarItems.Add(new ToolbarItem { Command = new AsyncRelayCommand(NavigateToLayoutsPage), Order = ToolbarItemOrder.Secondary }.Text("Layouts"));
 		ToolbarItems.Add(new ToolbarItem { Command = new AsyncRelayCommand(NavigateToSubmitStoryPage), Order = ToolbarItemOrder.Secondary }.Text("Submit"));
@@ -50,14 +51,19 @@ sealed partial class NewsPage : BaseContentPage<NewsViewModel>
 
 		if (e.CurrentSelection.FirstOrDefault() is StoryModel storyModel)
 		{
-			if (!string.IsNullOrEmpty(storyModel.Url))
-			{
-				await NavigateToNewsDetailPage(storyModel);
-			}
-			else
-			{
-				await DisplayAlertAsync("Invalid Article", "ASK HN articles have no url", "OK");
-			}
+			await OpenStory(storyModel);
+		}
+	}
+
+	async Task OpenStory(StoryModel storyModel)
+	{
+		if (!string.IsNullOrEmpty(storyModel.Url))
+		{
+			await NavigateToNewsDetailPage(storyModel);
+		}
+		else
+		{
+			await DisplayAlertAsync("Invalid Article", "ASK HN articles have no url", "OK");
 		}
 	}
 
@@ -76,12 +82,6 @@ sealed partial class NewsPage : BaseContentPage<NewsViewModel>
 	}
 
 	void HandleNumberOfTopStoriesToFetchChanged(object? sender, int e) => TryRefreshCollectionView();
-
-	Task NavigateToSettingsPage() => dispatcher.DispatchAsync(() =>
-	{
-		var route = AppShell.GetRoute<SettingsPage, SettingsViewModel>();
-		return Shell.Current.GoToAsync(route);
-	});
 
 	Task NavigateToAnyControlPage() => dispatcher.DispatchAsync(() =>
 	{
