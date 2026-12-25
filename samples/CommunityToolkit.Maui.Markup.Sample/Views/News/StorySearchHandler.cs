@@ -22,8 +22,6 @@ sealed partial class StorySearchHandler : SearchHandler
 
 		if (item is StoryModel story)
 		{
-			// Android keeps the keyboard open over the next page
-			Unfocus();
 			await openStory(story);
 		}
 	}
