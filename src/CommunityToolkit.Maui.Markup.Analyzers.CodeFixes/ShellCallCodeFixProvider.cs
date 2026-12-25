@@ -56,7 +56,7 @@ public sealed class ShellCallCodeFixProvider : CodeFixProvider
 		if (reportedCode is ObjectCreationExpressionSyntax { Initializer: null, ArgumentList.Arguments: [ArgumentSyntax page], Parent: ArgumentSyntax } creation)
 		{
 			return symbols.FindControlsType("NavigationPage") is INamedTypeSymbol navigationPage && SymbolEqualityComparer.Default.Equals(semanticModel.GetTypeInfo(creation, cancellationToken).Type, navigationPage)
-				&& creation.DescendantTrivia().All(trivia => IsSpace(trivia) || page.Span.Contains(trivia.Span))
+				&& creation.DescendantTrivia().All(trivia => IsSpace(trivia) || page.Span.Contains(trivia.Span) || !creation.Span.Contains(trivia.Span))
 				? [new(CodeFixResources.RemoveNavigationPageTitle, RemoveNavigationPageEquivalenceKey, [(document.Id, new TextChange(creation.Span, page.ToString()))])]
 				: [];
 		}

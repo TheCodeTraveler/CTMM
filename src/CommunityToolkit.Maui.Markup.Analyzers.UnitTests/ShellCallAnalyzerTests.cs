@@ -204,21 +204,23 @@ public class ShellCallAnalyzerTests
 		await VerifyAsync(source, "ANDROID", Ignored("ShellFlyoutWidth", "FlyoutItem", "Android", "the Shell"));
 	}
 
-	[Test]
-	public async Task Analyze_InsideTheDirectiveForOnePlatform_NamesNoCheck()
+	[TestCase("#if ANDROID\nnew FlyoutItem().{|#0:ShellFlyoutWidth|}(300);\n#endif")]
+	[TestCase("new FlyoutItem()\n#if ANDROID\n\t.{|#0:ShellFlyoutWidth|}(300)\n#endif\n\t.Title(\"Home\");")]
+	public async Task Analyze_InsideTheDirectiveForOnePlatform_NamesNoCheck(string code)
 	{
 		// Arrange
-		var source = CreateShell("#if ANDROID\nnew FlyoutItem().{|#0:ShellFlyoutWidth|}(300);\n#endif");
+		var source = CreateShell(code);
 
 		// Act & Assert
 		await VerifyAsync(source, "ANDROID", Ignored("ShellFlyoutWidth", "FlyoutItem", "Android", "the Shell"));
 	}
 
-	[Test]
-	public async Task Analyze_InsideACombinedDirective_KeepsTheCheck()
+	[TestCase("#if !WINDOWS\nnew FlyoutItem().{|#0:ShellFlyoutWidth|}(300);\n#endif")]
+	[TestCase("(\n#if ANDROID\n\tnew FlyoutItem()\n#else\n\tnew TabBar()\n#endif\n\t.{|#0:ShellFlyoutWidth|}(300)).ToString();")]
+	public async Task Analyze_InsideACombinedDirective_KeepsTheCheck(string code)
 	{
 		// Arrange
-		var source = CreateShell("#if !WINDOWS\nnew FlyoutItem().{|#0:ShellFlyoutWidth|}(300);\n#endif");
+		var source = CreateShell(code);
 
 		// Act & Assert
 		await VerifyAsync(source, "ANDROID", Ignored("ShellFlyoutWidth", "FlyoutItem", "Android", $"the Shell{onIOS}"));

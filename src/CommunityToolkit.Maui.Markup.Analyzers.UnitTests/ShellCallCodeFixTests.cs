@@ -73,7 +73,8 @@ public class ShellCallCodeFixTests
 		// The next call must not become part of the comment
 		new("new Grid()\n\t.Spacing(12) // as on every page\n\t.{|MCTM020:ShellNavBarIsVisible|}(false).Padding(24);", "new Grid()\n\t.Spacing(12) // as on every page\n\t.Padding(24);", remove),
 		new("new SearchHandler().{|MCTM019:ShellBackgroundColor|}(Colors.Red).Placeholder(\"Search\");", "new SearchHandler().Placeholder(\"Search\");", remove),
-		new("new ShellContent().Content({|MCTM019:new NavigationPage(new HomePage().Padding(12))|});", "new ShellContent().Content(new HomePage().Padding(12));", removeNavigationPage)
+		new("new ShellContent().Content({|MCTM019:new NavigationPage(new HomePage().Padding(12))|});", "new ShellContent().Content(new HomePage().Padding(12));", removeNavigationPage),
+		new("new ShellContent().Content(\n\t// The start page\n\t{|MCTM019:new NavigationPage(new HomePage())|});", "new ShellContent().Content(\n\t// The start page\n\tnew HomePage());", removeNavigationPage)
 	];
 
 	[TestCaseSource(nameof(fixes))]
@@ -161,11 +162,12 @@ public class ShellCallCodeFixTests
 		await VerifyFixAsync(source, source, remove, null);
 	}
 
-	[Test]
-	public async Task Fix_InsideTheDirectiveForOnePlatform_OffersNoCheck()
+	[TestCase("#if ANDROID\nnew FlyoutItem().{|MCTM020:ShellFlyoutWidth|}(300);\n#endif")]
+	[TestCase("new FlyoutItem()\n#if ANDROID\n\t.{|MCTM020:ShellFlyoutWidth|}(300)\n#endif\n\t.Title(\"Home\");")]
+	public async Task Fix_InsideTheDirectiveForOnePlatform_OffersNoCheck(string code)
 	{
 		// Arrange
-		var source = CreateShell("#if ANDROID\nnew FlyoutItem().{|MCTM020:ShellFlyoutWidth|}(300);\n#endif");
+		var source = CreateShell(code);
 
 		// Act & Assert
 		await VerifyFixAsync(source, source, limit, "ANDROID");

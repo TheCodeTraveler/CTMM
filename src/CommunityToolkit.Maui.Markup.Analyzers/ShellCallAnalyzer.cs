@@ -140,7 +140,8 @@ public sealed class ShellCallAnalyzer : DiagnosticAnalyzer
 		}
 
 		// Code that runs only where the value is ignored would never run with a check for the other platforms
-		var condition = (platformsThatRun & platformsThatRead) is MauiPlatforms.None || PlatformChecks.IsInsideDirectiveForOnePlatform(call.Syntax)
+		// In a chain, the call starts where the chain starts, often before the #if
+		var condition = (platformsThatRun & platformsThatRead) is MauiPlatforms.None || PlatformChecks.IsInsideDirectiveForOnePlatform(call.Syntax.SyntaxTree, location.SourceSpan.Start)
 			? null
 			: PlatformChecks.CreateCondition(platformsThatRead);
 		context.ReportDiagnostic(Diagnostic.Create(ignoredRule, location,

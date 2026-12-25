@@ -23,9 +23,9 @@ static class PlatformChecks
 		return platform is MauiPlatforms.None ? MauiPlatforms.All : platform;
 	}
 
-	/// <summary>Whether the code stands in an <c>#if</c> or <c>#elif</c> for the one platform that is compiled, such as <c>#if ANDROID</c>.</summary>
-	public static bool IsInsideDirectiveForOnePlatform(SyntaxNode code)
-		=> FindBranches(code.SyntaxTree, code.SpanStart).Any(static branch => branch is ConditionalDirectiveTriviaSyntax { BranchTaken: true, Condition: IdentifierNameSyntax { Identifier.ValueText: "ANDROID" or "IOS" or "MACCATALYST" or "WINDOWS" } });
+	/// <summary>Whether a position stands in an <c>#if</c> or <c>#elif</c> for the one platform that is compiled, such as <c>#if ANDROID</c>.</summary>
+	public static bool IsInsideDirectiveForOnePlatform(SyntaxTree tree, int position)
+		=> FindBranches(tree, position).Any(static branch => branch is ConditionalDirectiveTriviaSyntax { BranchTaken: true, Condition: IdentifierNameSyntax { Identifier.ValueText: "ANDROID" or "IOS" or "MACCATALYST" or "WINDOWS" } });
 
 	/// <summary>Finds each <c>#if</c>, <c>#elif</c> or <c>#else</c> that a position stands in.</summary>
 	public static Stack<DirectiveTriviaSyntax> FindBranches(SyntaxTree tree, int position)
