@@ -4,11 +4,14 @@ sealed partial class NewsPage : BaseContentPage<NewsViewModel>
 {
 	readonly IDispatcher dispatcher;
 	readonly RefreshView refreshView;
+	readonly IServiceProvider services;
 
 	public NewsPage(IDispatcher dispatcher,
+					IServiceProvider services,
 					NewsViewModel newsViewModel) : base(newsViewModel, "Top Stories")
 	{
 		this.dispatcher = dispatcher;
+		this.services = services;
 
 		BindingContext.PullToRefreshFailed += HandlePullToRefreshFailed;
 		SettingsService.NumberOfTopStoriesToFetchChanged += HandleNumberOfTopStoriesToFetchChanged;
@@ -17,6 +20,7 @@ sealed partial class NewsPage : BaseContentPage<NewsViewModel>
 		ToolbarItems.Add(new ToolbarItem { Command = new AsyncRelayCommand(NavigateToAnyControlPage), Order = ToolbarItemOrder.Secondary }.Text("Any Control"));
 		ToolbarItems.Add(new ToolbarItem { Command = new AsyncRelayCommand(NavigateToLayoutsPage), Order = ToolbarItemOrder.Secondary }.Text("Layouts"));
 		ToolbarItems.Add(new ToolbarItem { Command = new AsyncRelayCommand(NavigateToSubmitStoryPage), Order = ToolbarItemOrder.Secondary }.Text("Submit"));
+		ToolbarItems.Add(new ToolbarItem { Command = new RelayCommand(ShowPagesSample), Order = ToolbarItemOrder.Secondary }.Text("Pages"));
 
 		Content = new RefreshView()
 			.Content(new CollectionView { SelectionMode = SelectionMode.Single }
@@ -76,6 +80,8 @@ sealed partial class NewsPage : BaseContentPage<NewsViewModel>
 	}
 
 	void HandleNumberOfTopStoriesToFetchChanged(object? sender, int e) => TryRefreshCollectionView();
+
+	void ShowPagesSample() => Window?.Page = services.GetRequiredService<PagesSampleFlyoutPage>();
 
 	Task NavigateToSettingsPage() => dispatcher.DispatchAsync(() =>
 	{
