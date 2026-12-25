@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace CommunityToolkit.Maui.Markup;
 
 /// <summary>
@@ -64,5 +66,61 @@ public static partial class ShellExtensions
 		{
 			deferral?.Complete();
 		}
+	}
+
+	/// <summary>Adds the items to the end of <see cref="Shell.Items"/>, in order.</summary>
+	/// <remarks>
+	/// Calling it again adds to the existing items; it never replaces them. Inside a <see cref="Shell"/> subclass, call it as <c>this.Items(...)</c>.
+	/// Tabs that stand next to each other share one tab bar.
+	/// </remarks>
+	/// <typeparam name="TShell">The type of the <paramref name="shell"/>.</typeparam>
+	/// <param name="shell">The <see cref="Shell"/> that receives the items.</param>
+	/// <param name="items">The items to add: a <see cref="FlyoutItem"/>, a <see cref="TabBar"/>, a <see cref="Tab"/>, a <see cref="ShellContent"/>, a <see cref="MenuItem"/> or a <see cref="ContentPage"/>. To add a list, spread it: <c>[.. items.Select(CreateItem)]</c>.</param>
+	/// <returns>The same <paramref name="shell"/>.</returns>
+	/// <exception cref="NullReferenceException">An entry is a <see langword="null"/> <see cref="Tab"/>, <see cref="ShellContent"/>, <see cref="MenuItem"/> or page: .NET MAUI can't convert it to a <see cref="ShellItem"/>. To show an item only to some users, always add it, with <c>.IsVisible(isAdmin)</c>. A <see langword="null"/> <see cref="FlyoutItem"/> or <see cref="TabBar"/> is ignored.</exception>
+	public static TShell Items<TShell>(this TShell shell, params ReadOnlySpan<ShellItem?> items) where TShell : Shell
+	{
+		foreach (var item in items)
+		{
+			if (item is not null)
+			{
+				shell.Items.Add(item);
+			}
+		}
+
+		return shell;
+	}
+
+	/// <summary>Sets <see cref="Shell.CurrentItem"/>: the item that is shown. Call it after <c>Items</c>.</summary>
+	/// <typeparam name="TShell">The type of the <paramref name="shell"/>.</typeparam>
+	/// <param name="shell">The <see cref="Shell"/> to change.</param>
+	/// <param name="currentItem">The item to show. For a tab inside a <see cref="TabBar"/>, pass the <see cref="Tab"/> or its <see cref="ShellContent"/>.</param>
+	/// <returns>The same <paramref name="shell"/>.</returns>
+	/// <exception cref="ArgumentNullException"><paramref name="currentItem"/> is <see langword="null"/>.</exception>
+	/// <exception cref="NullReferenceException"><paramref name="currentItem"/> is a <see cref="TabBar"/> or <see cref="FlyoutItem"/> without items, or a <see cref="MenuItem"/>.</exception>
+	public static TShell CurrentItem<TShell>(this TShell shell, ShellItem currentItem) where TShell : Shell
+	{
+		// .NET MAUI throws NullReferenceException for null once an item is current
+		ArgumentNullException.ThrowIfNull(currentItem);
+		shell.CurrentItem = currentItem;
+		return shell;
+	}
+
+	/// <summary>Registers a page that <see cref="Shell.GoToAsync(ShellNavigationState)"/> can open by its route, with <see cref="Routing.RegisterRoute(string, Type)"/>.</summary>
+	/// <remarks>
+	/// Routes are registered for the whole app, not for this <see cref="Shell"/> only. Registering the same page for the same route again changes nothing.
+	/// The app's services create the page, so its constructor can take registered services.
+	/// It returns a <see cref="Shell"/>, so call the methods of your own subclass before it.
+	/// </remarks>
+	/// <typeparam name="TPage">The type of the page that the route opens.</typeparam>
+	/// <param name="shell">The <see cref="Shell"/> to return.</param>
+	/// <param name="route">The route, for example <c>"details"</c>.</param>
+	/// <returns>The same <paramref name="shell"/>.</returns>
+	/// <exception cref="ArgumentNullException"><paramref name="route"/> is <see langword="null"/> or empty.</exception>
+	/// <exception cref="ArgumentException"><paramref name="route"/> already opens another page.</exception>
+	public static Shell RegisterRoute<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TPage>(this Shell shell, string route) where TPage : Page
+	{
+		Routing.RegisterRoute(route, typeof(TPage));
+		return shell;
 	}
 }
