@@ -22,31 +22,32 @@ class RebuildOnHotReloadGenerator : IIncrementalGenerator
 				RebuildAnalysis.AttributeName,
 				static (node, _) => node is ClassDeclarationSyntax,
 				CreateModels)
-			.SelectMany(static (models, _) => models)
-			.WithTrackingName("Rebuilds");
+			.WithTrackingName("Rebuilds")
+			.SelectMany(static (models, _) => models.AsImmutableArray())
+			.WithTrackingName("RebuildFiles");
 
 		context.RegisterSourceOutput(models, static (output, model) => output.AddSource(model.HintName, SourceText.From(model.Source, Encoding.UTF8)));
 	}
 
-	static ImmutableArray<RebuildModel> CreateModels(GeneratorAttributeSyntaxContext context, CancellationToken token)
+	static EquatableArray<RebuildModel> CreateModels(GeneratorAttributeSyntaxContext context, CancellationToken token)
 	{
 		// Hot Reload is off in Release apps. The attribute is [Conditional("DEBUG")], so the code and the attribute are there together
 		if (context.TargetNode.SyntaxTree.Options is not CSharpParseOptions options || !options.PreprocessorSymbolNames.Contains("DEBUG")
 			|| context.TargetSymbol is not INamedTypeSymbol type)
 		{
-			return [];
+			return ImmutableArray<RebuildModel>.Empty;
 		}
 
 		try
 		{
 			return IsFirstAttributedDeclaration(type, context.TargetNode, token) && RebuildAnalysis.Analyze(type, context.SemanticModel.Compilation, token).Copy is RebuildCopy copy
 				? CreateFiles(type, copy, context.SemanticModel.Compilation)
-				: [];
+				: ImmutableArray<RebuildModel>.Empty;
 		}
 		catch (Exception exception) when (exception is not OperationCanceledException)
 		{
 			// A generator that throws stops the rebuild of every page, so only this one goes without
-			return [];
+			return ImmutableArray<RebuildModel>.Empty;
 		}
 	}
 
