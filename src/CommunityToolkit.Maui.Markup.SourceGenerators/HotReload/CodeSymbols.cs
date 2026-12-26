@@ -85,6 +85,12 @@ sealed class CodeSymbols(INamedTypeSymbol type, Compilation compilation, Cancell
 		.OrderBy(static declaration => declaration.SyntaxTree.FilePath, StringComparer.Ordinal)
 		.ThenBy(static declaration => declaration.SpanStart);
 
+	/// <summary>Whether the local gets a new object of a class of this project, such as a view model. A second one would start without the data that the first one loaded</summary>
+	public bool CreatesObjectOfApp(ILocalSymbol local) => GetDeclarations<VariableDeclaratorSyntax>([local])
+		.Any(declaration => declaration.Initializer?.Value is BaseObjectCreationExpressionSyntax creation
+			&& GetSymbol(creation) is IMethodSymbol { ContainingType: INamedTypeSymbol created }
+			&& GetDeclarations<TypeDeclarationSyntax>([created.OriginalDefinition]).Any());
+
 	/// <summary>What the method or local function returns. A lambda inside it returns something else</summary>
 	public static IEnumerable<ExpressionSyntax> GetReturnedExpressions(SyntaxNode function) => GetArrow(function) is ArrowExpressionClauseSyntax arrow
 		? [arrow.Expression]

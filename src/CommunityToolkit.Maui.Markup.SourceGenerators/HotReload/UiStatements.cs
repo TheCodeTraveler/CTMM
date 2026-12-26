@@ -217,7 +217,7 @@ sealed class UiStatements
 	bool CopyStateThatOnlyTheUiUses()
 	{
 		var declaration = NotCopied.FirstOrDefault(statement => statement.DeclaredLocals.OfType<ILocalSymbol>()
-			.Any(local => usedValues.Contains(local) && keptValues.FindMember(local) is null && !IsSharedState(local)));
+			.Any(local => usedValues.Contains(local) && keptValues.FindMember(local) is null && !IsSharedState(local) && !symbols.CreatesObjectOfApp(local)));
 
 		return declaration is not null && copied.Add(declaration);
 	}

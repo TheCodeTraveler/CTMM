@@ -474,14 +474,14 @@ class RebuildAnalysisTests
 				Content = new Label { BindingContext = new { title }, Text = (title, 1).title };
 			}
 			""", "Content = new Label { BindingContext = new { title = this._title }, Text = (title: this._title, 1).title };");
-		yield return Copied("StateThatOnlyTheContentUses", """
+		yield return Copied("ListThatOnlyTheContentUses", """
 			public Page()
 			{
-				var model = new Model();
-				model.Load();
-				Content = new Label { BindingContext = model };
+				var items = new List<string>();
+				items.Add("a");
+				Content = new CollectionView { ItemsSource = items };
 			}
-			""", "var model = new Model();", "model.Load();", "Content = new Label { BindingContext = model };");
+			""", "var items = new List<string>();", """items.Add("a");""", "Content = new CollectionView { ItemsSource = items };");
 
 		// What stays out
 		yield return Copied("PageSetupThatStaysOut", """
@@ -600,6 +600,15 @@ class RebuildAnalysisTests
 				var model = new Model();
 				BindingContext = model;
 				Content = new Label { Text = model.Search };
+			}
+			""");
+		// FOMOcal: a second view model would start without what the first one loaded
+		yield return Failure("ViewModelThatOnlyTheContentUses", RebuildFailureReason.KeepInField, "model }", ["model"], """
+			public Page()
+			{
+				var model = new Model();
+				model.Load();
+				Content = new Label { BindingContext = model };
 			}
 			""");
 		yield return Failure("NumberThatTwoHandlersShare", RebuildFailureReason.KeepInField, "count++", ["count"], """
