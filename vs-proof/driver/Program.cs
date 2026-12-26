@@ -31,30 +31,18 @@ static class Program
 		try
 		{
 			Retry("show", () => { dte.MainWindow.Visible = true; dte.UserControl = true; dte.MainWindow.WindowState = vsWindowState.vsWindowStateMaximize; });
-			Print("=== bare app, no Markup, no .NET MAUI");
-			Start("Control.slnx", "control", @"control\Control.csproj", "[bare version 1]");
-			Edit("Bare.cs", "bare version 1", "bare version 2", save: false);
-			Expect("[bare version 2]", 30);
-			Edit("Bare.cs", "bare version 2", "bare version 3", save: true);
-			Expect("[bare version 3]", 30);
-			Try("control diagnostics", () => PrintDiagnostics(onlyNew: false));
-			Retry("stop", () => dte.Debugger.Stop(true));
-			Retry("close", () => dte.Solution.Close(false));
-			Pause(5);
+			Print("=== 1. app with .NET MAUI only");
+			Start("Maui.slnx", "maui", @"maui\Maui.csproj", "[maui version 1]");
+			Edit("Bare.cs", "maui version 1", "maui version 2", save: false);
+			Expect("[maui version 2]", 30);
+			CloseSolution();
 
-			Print("=== app with Markup and its generator");
-			Start("VsProof.slnx", "app", @"app\VsProof.csproj", "[plain version 1]");
-			Edit("Plain.cs", "plain version 1", "plain version 2", save: false);
-			Expect("[plain version 2]", 30);
+			Print("=== 2. app with Markup and its generator as finished DLLs, like a NuGet package");
+			EditMarkupApp("Dll.slnx", "app-dll", @"app-dll\VsProofDll.csproj");
+			CloseSolution();
 
-			Edit("SearchPage.cs", "$\"version 1", "$\"version 2", save: false);
-			Expect("[version 2 news] readonlyFieldIsContent=True", 30);
-
-			Edit("BuildPage.cs", "build version 1", "build version 2", save: true);
-			Expect("[build version 2]", 30);
-
-			Edit("SearchPage.cs", "$\"version 2", "$\"version 3", save: true);
-			Expect("[version 3 news] readonlyFieldIsContent=True", 30);
+			Print("=== 3. app with Markup and its generator as projects");
+			EditMarkupApp("VsProof.slnx", "app", @"app\VsProof.csproj");
 		}
 		catch (Exception e)
 		{
@@ -73,6 +61,34 @@ static class Program
 
 		Print(missing is 0 ? "ALL SEEN" : $"MISSING: {missing}");
 		return missing;
+	}
+
+	static void EditMarkupApp(string solution, string folder, string project)
+	{
+		Start(solution, folder, project, "[plain version 1]");
+		Edit("Plain.cs", "plain version 1", "plain version 2", save: false);
+		Expect("[plain version 2]", 30);
+
+		Edit("SearchPage.cs", "$\"version 1", "$\"version 2", save: false);
+		Expect("[version 2 news] readonlyFieldIsContent=True", 30);
+
+		Edit("BuildPage.cs", "build version 1", "build version 2", save: true);
+		Expect("[build version 2]", 30);
+
+		Edit("SearchPage.cs", "$\"version 2", "$\"version 3", save: true);
+		Expect("[version 3 news] readonlyFieldIsContent=True", 30);
+	}
+
+	static void CloseSolution()
+	{
+		Try("diagnostics", () => PrintDiagnostics(onlyNew: false));
+		Print(ReadShared(log));
+		Retry("stop", () => dte.Debugger.Stop(true));
+		Retry("close", () => dte.Solution.Close(false));
+		Pause(5);
+
+		// The next app starts with an empty log
+		File.Delete(log);
 	}
 
 	static void Start(string solution, string folder, string project, string firstText)
@@ -168,7 +184,16 @@ static class Program
 		foreach (OutputWindowPane pane in dte.ToolWindows.OutputWindow.OutputWindowPanes)
 		{
 			var text = "";
-			Try($"pane {pane.Name}", () => text = GetText(pane.TextDocument));
+			try
+			{
+				text = GetText(pane.TextDocument);
+			}
+			catch (COMException)
+			{
+				// Panes that were never opened have no text
+				continue;
+			}
+
 			if (!onlyNew)
 			{
 				File.AppendAllText(output, $"--- {pane.Name}\n{text}\n");
