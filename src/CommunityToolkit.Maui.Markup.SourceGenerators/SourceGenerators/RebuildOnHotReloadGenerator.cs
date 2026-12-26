@@ -148,7 +148,8 @@ class RebuildOnHotReloadGenerator : IIncrementalGenerator
 
 		if (code.Statements.Length > 0)
 		{
-			// The first edit crashes dotnet watch in .NET SDK 11.0.100 when the constructor and its copy both lose the lambda with the same number: https://github.com/dotnet/roslyn/pull/86796
+			// The first edit crashes dotnet watch in .NET SDK 11.0.100 when the constructor and its copy both lose the lambda with the same number.
+			// Remove these lambdas once the SDK has the fix: https://github.com/dotnet/roslyn/pull/86796
 			builder.Append("_ = new global::System.Action[] { ").Append(string.Concat(Enumerable.Repeat("static () => { }, ", 100))).Append("};\n");
 		}
 
