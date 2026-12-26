@@ -227,7 +227,7 @@ sealed class RebuildAnalysis
 		}
 
 		// The base class already sets Content, and a method such as ShowError() replaces it later
-		if (baseClass is not null && HasAttribute(baseClass))
+		if (baseClass is not null)
 		{
 			return null;
 		}
@@ -236,6 +236,11 @@ sealed class RebuildAnalysis
 			.Where(method => method.MethodKind is MethodKind.Ordinary or MethodKind.ExplicitInterfaceImplementation && !method.IsStatic && FindDeclaration(method) is MethodDeclarationSyntax declaration
 				&& StatementReader.FindContentAssignments(declaration, references).Any())
 			.ToList();
+
+		if (methods is [{ IsOverride: true } overriding] && CanReturnBeforeContent(overriding))
+		{
+			return null;
+		}
 
 		return methods is [IMethodSymbol { MethodKind: MethodKind.Ordinary, Parameters.IsEmpty: true, ReturnsVoid: true, IsGenericMethod: false } only] && !CodeSymbols.GetOverriddenMethods(only).Any(CodeSymbols.IsMauiSymbol)
 			&& ReadMethod(only) is StatementFacts onlyMethod
@@ -258,7 +263,15 @@ sealed class RebuildAnalysis
 		.OfType<IMethodSymbol>()
 		.Where(static method => method is { Parameters.IsEmpty: true } && (method.IsAbstract || method.IsVirtual || method.IsOverride))
 		.Select(symbols.GetImplementation)
-		.FirstOrDefault(method => method.IsOverride && SymbolEqualityComparer.Default.Equals(method.ContainingType.OriginalDefinition, type.OriginalDefinition) && SetsContent(method));
+		.FirstOrDefault(method => method.IsOverride && SymbolEqualityComparer.Default.Equals(method.ContainingType.OriginalDefinition, type.OriginalDefinition) && SetsContent(method) && !CanReturnBeforeContent(method));
+
+	// OnBreakpointChanged() { if (!hasChanged) { return; } Content = GetView(); }
+	bool CanReturnBeforeContent(IMethodSymbol method) =>
+		FindDeclaration(method) is MethodDeclarationSyntax declaration
+		&& StatementReader.FindContentAssignments(declaration, references).FirstOrDefault() is AssignmentExpressionSyntax assignment
+		&& declaration.DescendantNodes(static node => node is not (AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax))
+			.OfType<ReturnStatementSyntax>()
+			.Any(statement => statement.SpanStart < assignment.SpanStart);
 
 	bool SetsContent(IMethodSymbol method) =>
 		FindDeclaration(method) is MethodDeclarationSyntax declaration
