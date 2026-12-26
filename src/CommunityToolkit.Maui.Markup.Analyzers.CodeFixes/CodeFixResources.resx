@@ -33,13 +33,19 @@
   <data name="RemoveFileTitle" xml:space="preserve">
     <value>Remove 'file'</value>
   </data>
-  <data name="KeepParameterInFieldTitle" xml:space="preserve">
-    <value>Keep the constructor parameter in a readonly field</value>
+  <data name="KeepInFieldTitle" xml:space="preserve">
+    <value>Keep what the UI needs in readonly fields</value>
+  </data>
+  <data name="KeepViewInFieldTitle" xml:space="preserve">
+    <value>Keep the view in a readonly field</value>
   </data>
   <data name="MoveContentIntoMethodTitle" xml:space="preserve">
     <value>Move the UI into a method</value>
   </data>
-  <data name="AddPrivateSetterTitle" xml:space="preserve">
-    <value>Add a private setter</value>
+  <data name="AddPrivateInitTitle" xml:space="preserve">
+    <value>Add a private init accessor</value>
+  </data>
+  <data name="AddAttributeToBaseClassTitle" xml:space="preserve">
+    <value>Add [RebuildOnHotReload] to the base class</value>
   </data>
 </root>

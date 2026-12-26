@@ -9,6 +9,8 @@ namespace CommunityToolkit.Maui.Markup.Analyzers;
 /// <summary>The change that gets a class with <c>[RebuildOnHotReload]</c> past the reason why it isn't rebuilt</summary>
 sealed record RebuildFix(string Title, string EquivalenceKey, Solution ChangedSolution)
 {
+	const int maximumSteps = 20;
+
 	public static async Task<RebuildFix?> TryCreateAsync(Project project, string classId, CancellationToken cancellationToken)
 	{
 		if (await project.GetCompilationAsync(cancellationToken).ConfigureAwait(false) is not Compilation compilation
@@ -18,37 +20,137 @@ sealed record RebuildFix(string Title, string EquivalenceKey, Solution ChangedSo
 			return null;
 		}
 
-		var changes = new SourceChanges();
-		var (title, equivalenceKey) = failure.Reason switch
+		var solution = project.Solution;
+		var reason = failure.Reason;
+		var title = "";
+		var equivalenceKey = "";
+
+		// One step per value: the analysis names one reason at a time, so a class can need several steps
+		for (var step = 0; step < maximumSteps; step++)
+		{
+			var changes = new SourceChanges();
+			(title, equivalenceKey) = TryCreateChanges(type, compilation, failure, changes, cancellationToken);
+			if (title.Length is 0
+				|| await changes.ApplyAsync(solution, cancellationToken).ConfigureAwait(false) is not Solution changedSolution
+				|| changedSolution.GetProject(project.Id) is not Project changedProject
+				|| await changedProject.GetCompilationAsync(cancellationToken).ConfigureAwait(false) is not Compilation changedCompilation
+				|| DocumentationCommentId.GetFirstSymbolForDeclarationId(classId, changedCompilation) is not INamedTypeSymbol changedType)
+			{
+				return null;
+			}
+
+			var result = RebuildAnalysis.Analyze(changedType, changedCompilation, cancellationToken);
+			solution = changedSolution;
+
+			// Moving the UI into a method must give a rebuild at once, because nothing else is left to fix after it
+			var isFixed = reason is RebuildFailureReason.SetBindingWithLambda
+				? result.Copy is not null
+				: result.Failure?.Reason != reason;
+
+			if (isFixed)
+			{
+				return await HasNewErrorsAsync(project.Solution, solution, cancellationToken).ConfigureAwait(false)
+					? null
+					: new(title, equivalenceKey, solution);
+			}
+
+			if (result.Failure is not RebuildFailure next || next.MessageArguments.SequenceEqual(failure.MessageArguments, StringComparer.Ordinal))
+			{
+				return null;
+			}
+
+			(compilation, type, failure) = (changedCompilation, changedType, next);
+		}
+
+		return null;
+	}
+
+	static (string Title, string EquivalenceKey) TryCreateChanges(INamedTypeSymbol type, Compilation compilation, RebuildFailure failure, SourceChanges changes, CancellationToken cancellationToken) =>
+		failure.Reason switch
 		{
 			RebuildFailureReason.NotPartial when TryAddPartial(type, changes, cancellationToken) => (CodeFixResources.AddPartialTitle, RebuildOnHotReloadCodeFixProvider.AddPartialEquivalenceKey),
 			RebuildFailureReason.FileLocalClass when TryRemoveFile(type, changes, cancellationToken) => (CodeFixResources.RemoveFileTitle, RebuildOnHotReloadCodeFixProvider.RemoveFileEquivalenceKey),
-			RebuildFailureReason.KeepInField when ConstructorRewrite.TryKeepParameters(compilation, failure, changes, cancellationToken) => (CodeFixResources.KeepParameterInFieldTitle, RebuildOnHotReloadCodeFixProvider.KeepParameterEquivalenceKey),
-			RebuildFailureReason.SetBindingWithLambda when ConstructorRewrite.TryMoveIntoMethod(compilation, failure, changes, cancellationToken) => (CodeFixResources.MoveContentIntoMethodTitle, RebuildOnHotReloadCodeFixProvider.MoveIntoMethodEquivalenceKey),
-			RebuildFailureReason.GetOnlyPropertyAssigned when TryAddPrivateSetter(type, failure.MessageArguments[1], changes, cancellationToken) => (CodeFixResources.AddPrivateSetterTitle, RebuildOnHotReloadCodeFixProvider.AddPrivateSetterEquivalenceKey),
+			RebuildFailureReason.KeepInField when TryKeepInFields(type, compilation, failure, changes, cancellationToken) => (CodeFixResources.KeepInFieldTitle, RebuildOnHotReloadCodeFixProvider.KeepInFieldEquivalenceKey),
+			RebuildFailureReason.ViewInHandler when TryKeepViewInField(type, compilation, failure, changes, cancellationToken) => (CodeFixResources.KeepViewInFieldTitle, RebuildOnHotReloadCodeFixProvider.KeepViewInFieldEquivalenceKey),
+			RebuildFailureReason.SetBindingWithLambda when TryMoveIntoMethod(type, compilation, failure, changes, cancellationToken) => (CodeFixResources.MoveContentIntoMethodTitle, RebuildOnHotReloadCodeFixProvider.MoveIntoMethodEquivalenceKey),
+			RebuildFailureReason.GetOnlyPropertyAssigned when TryAddPrivateInit(type, failure.MessageArguments[1], changes, cancellationToken) => (CodeFixResources.AddPrivateInitTitle, RebuildOnHotReloadCodeFixProvider.AddPrivateInitEquivalenceKey),
+			RebuildFailureReason.BaseClassWithoutAttribute when failure.BaseClass is INamedTypeSymbol baseClass && TryAddAttribute(baseClass.OriginalDefinition, compilation, changes, cancellationToken) => (CodeFixResources.AddAttributeToBaseClassTitle, RebuildOnHotReloadCodeFixProvider.AddAttributeToBaseClassEquivalenceKey),
 			_ => ("", "")
 		};
 
-		if (title.Length is 0 || await changes.ApplyAsync(project.Solution, cancellationToken).ConfigureAwait(false) is not Solution changedSolution)
+	static bool TryKeepInFields(INamedTypeSymbol type, Compilation compilation, RebuildFailure failure, SourceChanges changes, CancellationToken cancellationToken)
+	{
+		var fields = new FieldRewrite(type, compilation, changes, cancellationToken);
+		if (fields.TryKeep(failure.Symbols) is null)
 		{
-			return null;
+			return false;
 		}
 
-		if (changedSolution.GetProject(project.Id) is not Project changedProject
-			|| await changedProject.GetCompilationAsync(cancellationToken).ConfigureAwait(false) is not Compilation changedCompilation
-			|| DocumentationCommentId.GetFirstSymbolForDeclarationId(classId, changedCompilation) is not INamedTypeSymbol changedType
-			|| await HasNewErrorsAsync(project.Solution, changedSolution, cancellationToken).ConfigureAwait(false))
-		{
-			return null;
-		}
-
-		var result = RebuildAnalysis.Analyze(changedType, changedCompilation, cancellationToken);
-		var isFixed = failure.Reason is RebuildFailureReason.SetBindingWithLambda
-			? result.Copy is not null
-			: result.Failure?.Reason != failure.Reason;
-
-		return isFixed ? new(title, equivalenceKey, changedSolution) : null;
+		fields.AddFields();
+		fields.AddAssignments();
+		return true;
 	}
+
+	static bool TryKeepViewInField(INamedTypeSymbol type, Compilation compilation, RebuildFailure failure, SourceChanges changes, CancellationToken cancellationToken)
+	{
+		var fields = new FieldRewrite(type, compilation, changes, cancellationToken);
+		if (failure.Symbols is not [ILocalSymbol local] || !fields.TryTurnIntoField(local))
+		{
+			return false;
+		}
+
+		fields.AddFields();
+		return true;
+	}
+
+	static bool TryMoveIntoMethod(INamedTypeSymbol type, Compilation compilation, RebuildFailure failure, SourceChanges changes, CancellationToken cancellationToken)
+	{
+		if (failure.Constructor is not ConstructorDeclarationSyntax constructor)
+		{
+			return false;
+		}
+
+		// The declarations of fields and properties stay where they are
+		var statements = failure.CopiedNodes.Where(node => node.FirstAncestorOrSelf<ConstructorDeclarationSyntax>() == constructor).ToList();
+		if (statements.Count is 0
+			// Moving such a line would break its #if or #region
+			|| statements.Any(static node => node.GetLeadingTrivia().Any(static trivia => trivia.IsDirective))
+			// A return would end the method instead of the constructor
+			|| statements.Any(static node => node.DescendantNodesAndSelf(static child => child is not (AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax)).OfType<ReturnStatementSyntax>().Any())
+			|| !CanRunAfterTheOthers(statements, constructor))
+		{
+			return false;
+		}
+
+		var fields = new FieldRewrite(type, compilation, changes, cancellationToken);
+
+		// A local whose declaration moves can't keep its value in the constructor
+		if (failure.Symbols.OfType<ILocalSymbol>().Any(local => local.DeclaringSyntaxReferences
+				.Any(reference => statements.Any(node => node.SyntaxTree == reference.SyntaxTree && node.Span.Contains(reference.Span))))
+			|| fields.TryKeep(failure.Symbols) is not Dictionary<ISymbol, string> replacements)
+		{
+			return false;
+		}
+
+		foreach (var kept in failure.KeptValues)
+		{
+			replacements[kept.Key] = kept.Value;
+		}
+
+		fields.AddFields();
+		fields.AddAssignments(constructor);
+		fields.GetRewrite(constructor).MoveIntoMethod(statements, fields.GetAssignments(constructor), replacements);
+		return true;
+	}
+
+	// The statements run at the place of the last one, so those in between must not depend on when that is
+	static bool CanRunAfterTheOthers(List<SyntaxNode> statements, ConstructorDeclarationSyntax constructor) =>
+		constructor.Body is not BlockSyntax body
+		|| body.Statements
+			.SkipWhile(statement => statement != statements[0])
+			.TakeWhile(statement => statement != statements[statements.Count - 1])
+			.Where(statement => !statements.Contains(statement))
+			.All(static statement => statement is LocalDeclarationStatementSyntax or ExpressionStatementSyntax { Expression: AssignmentExpressionSyntax { RawKind: (int)SyntaxKind.SimpleAssignmentExpression } });
 
 	static async Task<bool> HasNewErrorsAsync(Solution solution, Solution changedSolution, CancellationToken cancellationToken)
 	{
@@ -115,17 +217,57 @@ sealed record RebuildFix(string Title, string EquivalenceKey, Solution ChangedSo
 		return true;
 	}
 
-	static bool TryAddPrivateSetter(INamedTypeSymbol type, string propertyName, SourceChanges changes, CancellationToken cancellationToken)
+	static bool TryAddPrivateInit(INamedTypeSymbol type, string propertyName, SourceChanges changes, CancellationToken cancellationToken)
 	{
-		if (type.GetMembers(propertyName).FirstOrDefault()?.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax(cancellationToken)
-			is not PropertyDeclarationSyntax { AccessorList.Accessors: [AccessorDeclarationSyntax { Body: null, ExpressionBody: null } getter] } property)
+		if (type.GetMembers(propertyName).FirstOrDefault() is not ISymbol member
+			|| member.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax(cancellationToken)
+				is not PropertyDeclarationSyntax { AccessorList.Accessors: [AccessorDeclarationSyntax { Body: null, ExpressionBody: null } getter] } property)
 		{
 			return false;
 		}
 
 		// C# refuses a private accessor on a property that is private already
-		var setter = type.GetMembers(propertyName)[0].DeclaredAccessibility is Accessibility.Private ? " set;" : " private set;";
-		changes.Add(property.SyntaxTree, new TextSpan(getter.Span.End, 0), setter);
+		var init = member.DeclaredAccessibility is Accessibility.Private ? " init;" : " private init;";
+		changes.Add(property.SyntaxTree, new TextSpan(getter.Span.End, 0), init);
 		return true;
+	}
+
+	static bool TryAddAttribute(INamedTypeSymbol baseClass, Compilation compilation, SourceChanges changes, CancellationToken cancellationToken)
+	{
+		if (baseClass.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax(cancellationToken) is not ClassDeclarationSyntax declaration
+			|| !compilation.ContainsSyntaxTree(declaration.SyntaxTree)
+			|| compilation.GetTypeByMetadataName(RebuildAnalysis.AttributeName) is not INamedTypeSymbol attribute)
+		{
+			return false;
+		}
+
+		var text = declaration.SyntaxTree.GetText(cancellationToken);
+		var firstLine = text.Lines[0];
+		var newLine = firstLine.EndIncludingLineBreak > firstLine.End ? text.ToString(TextSpan.FromBounds(firstLine.End, firstLine.EndIncludingLineBreak)) : "\n";
+		var line = text.ToString(text.Lines.GetLineFromPosition(declaration.SpanStart).Span);
+		var indentation = line.Substring(0, line.Length - line.TrimStart().Length);
+
+		// The attribute comes first, because partial can have the same position
+		changes.Add(declaration.SyntaxTree, new TextSpan(declaration.SpanStart, 0), $"[RebuildOnHotReload]{newLine}{indentation}");
+
+#pragma warning disable RS1030 // A code fix, not an analyzer
+		var model = compilation.GetSemanticModel(declaration.SyntaxTree);
+#pragma warning restore RS1030
+
+		if (model.LookupNamespacesAndTypes(declaration.SpanStart, name: attribute.Name).IsEmpty
+			&& declaration.SyntaxTree.GetRoot(cancellationToken) is CompilationUnitSyntax root)
+		{
+			var usingDirective = $"using {attribute.ContainingNamespace.ToDisplayString()};{newLine}";
+			if (root.Usings.LastOrDefault() is UsingDirectiveSyntax last)
+			{
+				changes.Add(declaration.SyntaxTree, new TextSpan(last.FullSpan.End, 0), usingDirective);
+			}
+			else
+			{
+				changes.Add(declaration.SyntaxTree, new TextSpan(root.Members[0].SpanStart, 0), usingDirective + newLine);
+			}
+		}
+
+		return TryAddPartial(baseClass, changes, cancellationToken);
 	}
 }

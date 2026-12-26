@@ -161,8 +161,8 @@ public class RebuildOnHotReloadCodeFixTests
 					this.title = title;
 					this.count = count;
 					Title = title;
-					var text = this.title + this.count;
-					Content = new Label().Text(this.title + text + nameof(title));
+					var text = title + count;
+					Content = new Label().Text(title + text + nameof(title));
 				}
 			}
 			""");
@@ -193,7 +193,7 @@ public class RebuildOnHotReloadCodeFixTests
 				{
 					this.title = title;
 					Content = new Label()
-						.Text(this.title);
+						.Text(title);
 				}
 			}
 			""");
@@ -231,7 +231,7 @@ public class RebuildOnHotReloadCodeFixTests
 				public First(string title)
 				{
 					this.title = title;
-					Content = new Label().Text(this.title);
+					Content = new Label().Text(title);
 				}
 			}
 
@@ -243,7 +243,7 @@ public class RebuildOnHotReloadCodeFixTests
 				public Second(string title)
 				{
 					this.title = title;
-					Content = new Label().Text(this.title);
+					Content = new Label().Text(title);
 				}
 			}
 			""");
@@ -252,12 +252,11 @@ public class RebuildOnHotReloadCodeFixTests
 		await VerifyFixAsync(source, fixedSource, Expected("KeepInField", 0, "First", "title"), Expected("KeepInField", 1, "Second", "title"));
 	}
 
-	[TestCase("readonly object title = 1; public Page(string title) => Content = new Label().Text({|#0:title|});", TestName = "ParameterFix_WhenTheNameIsTaken_IsNotOffered")]
-	[TestCase("public Page(string title) { title += \"a\"; Content = new Label().Text({|#0:title|}); }", TestName = "ParameterFix_WhenTheParameterChanges_IsNotOffered")]
-	public async Task ParameterFix_ThatWouldChangeWhatTheAppDoes_IsNotOffered(string members)
+	[Test]
+	public async Task ParameterFix_WhenTheParameterChanges_IsNotOffered()
 	{
 		// Act & Assert
-		await VerifyNoCodeFixAsync(Source($"[RebuildOnHotReload] partial class Page : ContentPage {{ {members} }}"), Expected("KeepInField", 0, "Page", "title"));
+		await VerifyNoCodeFixAsync(Source("[RebuildOnHotReload] partial class Page : ContentPage { public Page(string title) { title += \"a\"; Content = new Label().Text({|#0:title|}); } }"), Expected("KeepInField", 0, "Page", "title"));
 	}
 
 	[Test]
@@ -324,11 +323,11 @@ public class RebuildOnHotReloadCodeFixTests
 			partial class Page : ContentPage
 			{
 				readonly string _vm;
-				readonly string title;
+				readonly string _title;
 
 				public Page(string vm, string title)
 				{
-					this.title = title;
+					_title = title;
 					_vm = vm;
 					Content = Build1();
 				}
@@ -336,7 +335,7 @@ public class RebuildOnHotReloadCodeFixTests
 				Label Build1()
 				{
 					// Only the UI uses it
-					var label = new Label().Text(this._vm + this.title);
+					var label = new Label().Text(this._vm + this._title);
 					return label.Invoke(x => x.SetBinding(Label.TextProperty, static (string text) => text));
 				}
 
@@ -399,9 +398,9 @@ public class RebuildOnHotReloadCodeFixTests
 		await VerifyNoCodeFixAsync(Source($"[RebuildOnHotReload] partial class Page : ContentPage {{ {members} }}"), Expected("SetBindingWithLambda", 0, "Page"));
 	}
 
-	[TestCase("Label", "set;")]
-	[TestCase("public Label", "private set;")]
-	public async Task PrivateSetterFix_AddsASetterThatOnlyTheClassCanUse(string declaration, string setter)
+	[TestCase("Label", "init;")]
+	[TestCase("public Label", "private init;")]
+	public async Task PrivateInitFix_AddsAnAccessorThatOnlyTheClassCanUse(string declaration, string setter)
 	{
 		// Arrange
 		var source = Source($$"""
@@ -522,6 +521,435 @@ public class RebuildOnHotReloadCodeFixTests
 		await VerifyNoCodeFixAsync(Source("[RebuildOnHotReload] partial class {|#0:Page|} : ContentPage { }"), Expected("NoContent", 0, "Page"));
 	}
 
+	[Test]
+	[SetCulture("tr-TR")]
+	public async Task ParameterFix_InAClassWithUnderscoreFields_NamesTheFieldLikeThem()
+	{
+		// Arrange
+		var source = Source("""
+			[RebuildOnHotReload]
+			partial class Page : ContentPage
+			{
+				int _clicks;
+
+				public Page(in string info) => Content = new Label().Text({|#0:info|});
+			}
+			""");
+		var fixedSource = Source("""
+			[RebuildOnHotReload]
+			partial class Page : ContentPage
+			{
+				int _clicks;
+				readonly string _info;
+
+				public Page(in string info)
+				{
+					_info = info;
+					Content = new Label().Text(info);
+				}
+			}
+			""");
+
+		// Act & Assert
+		await VerifyFixAsync(source, fixedSource, Expected("KeepInField", 0, "Page", "info"));
+	}
+
+	[Test]
+	public async Task ParameterFix_WhenTheBaseClassHasAMemberOfThatName_UsesAnotherName()
+	{
+		// Arrange
+		var source = Source("""
+			class BasePage : ContentPage
+			{
+				protected readonly string title = "";
+			}
+
+			[RebuildOnHotReload]
+			partial class Page : BasePage
+			{
+				public Page(string title) => Content = new Label().Text({|#0:title|});
+			}
+			""");
+		var fixedSource = Source("""
+			class BasePage : ContentPage
+			{
+				protected readonly string title = "";
+			}
+
+			[RebuildOnHotReload]
+			partial class Page : BasePage
+			{
+				readonly string _title;
+
+				public Page(string title)
+				{
+					_title = title;
+					Content = new Label().Text(title);
+				}
+			}
+			""");
+
+		// Act & Assert
+		await VerifyFixAsync(source, fixedSource, Expected("KeepInField", 0, "Page", "title"));
+	}
+
+	[Test]
+	public async Task ParameterFix_InANestedClass_IgnoresTheParameterOfTheOuterPrimaryConstructor()
+	{
+		// Arrange
+		var source = Source("""
+			public partial class Outer(string info)
+			{
+				public string Info => info;
+
+				[RebuildOnHotReload]
+				sealed partial class Page : ContentPage
+				{
+					public Page(string info) => Content = new Label().Text({|#0:info|});
+				}
+			}
+			""");
+		var fixedSource = Source("""
+			public partial class Outer(string info)
+			{
+				public string Info => info;
+
+				[RebuildOnHotReload]
+				sealed partial class Page : ContentPage
+				{
+					readonly string info;
+
+					public Page(string info)
+					{
+						this.info = info;
+						Content = new Label().Text(info);
+					}
+				}
+			}
+			""");
+
+		// Act & Assert
+		await VerifyFixAsync(source, fixedSource, Expected("KeepInField", 0, "Page", "info"));
+	}
+
+	[Test]
+	public async Task ParameterFix_WithSeveralConstructors_AssignsOneFieldInEachThatCallsNoOtherOne()
+	{
+		// Arrange
+		var source = Source("""
+			[RebuildOnHotReload]
+			partial class Page : ContentPage
+			{
+				public Page(string title)
+				{
+					Content = new Label().Text({|#0:title|});
+				}
+
+				public Page(string title, int count)
+				{
+					Content = new Label().Text(title);
+				}
+
+				public Page() : this("a") { }
+			}
+			""");
+		var fixedSource = Source("""
+			[RebuildOnHotReload]
+			partial class Page : ContentPage
+			{
+				readonly string title;
+
+				public Page(string title)
+				{
+					this.title = title;
+					Content = new Label().Text(title);
+				}
+
+				public Page(string title, int count)
+				{
+					this.title = title;
+					Content = new Label().Text(title);
+				}
+
+				public Page() : this("a") { }
+			}
+			""");
+
+		// Act & Assert
+		await VerifyFixAsync(source, fixedSource, Expected("KeepInField", 0, "Page", "title"));
+	}
+
+	[Test]
+	public async Task ParameterFix_WhenAConstructorLacksTheParameter_IsNotOffered()
+	{
+		// Act & Assert
+		await VerifyNoCodeFixAsync(Source("[RebuildOnHotReload] partial class Page : ContentPage { public Page(string title) => Content = new Label().Text({|#0:title|}); public Page() => Content = new Label().Text(\"a\"); }"), Expected("KeepInField", 0, "Page", "title"));
+	}
+
+	[Test]
+	public async Task LocalFix_KeepsTheStateThatOtherCodeUsesRightAfterItsDeclaration()
+	{
+		// Arrange
+		var source = Source("""
+			class Model
+			{
+				public string Title = "a";
+			}
+
+			[RebuildOnHotReload]
+			partial class Page : ContentPage
+			{
+				public Page()
+				{
+					var model = new Model(); // the context
+					BindingContext = model;
+					Content = new Label().Text({|#0:model|}.Title);
+				}
+			}
+			""");
+		var fixedSource = Source("""
+			class Model
+			{
+				public string Title = "a";
+			}
+
+			[RebuildOnHotReload]
+			partial class Page : ContentPage
+			{
+				readonly Model model;
+
+				public Page()
+				{
+					var model = new Model(); // the context
+					this.model = model;
+					BindingContext = model;
+					Content = new Label().Text(model.Title);
+				}
+			}
+			""");
+
+		// Act & Assert
+		await VerifyFixAsync(source, fixedSource, Expected("KeepInField", 0, "Page", "model"));
+	}
+
+	[Test]
+	public async Task LocalFix_WhenTheLocalIsAssignedAgain_IsNotOffered()
+	{
+		// Act & Assert
+		await VerifyNoCodeFixAsync(Source("[RebuildOnHotReload] partial class Page : ContentPage { public Page() { var names = new System.Collections.Generic.List<string>(); BindingContext = names; Content = new Label().Text({|#0:names|}.Count.ToString()); names = new(); } }"), Expected("KeepInField", 0, "Page", "names"));
+	}
+
+	[Test]
+	public async Task ViewInHandlerFix_TurnsEveryLocalViewOfTheHandlerIntoAField()
+	{
+		// Arrange
+		var source = Source("""
+			[RebuildOnHotReload]
+			partial class Page : ContentPage
+			{
+				public Page()
+				{
+					var first = new Label();
+					var second = new Label { Text = "b" };
+
+					PropertyChanged += (_, _) =>
+					{
+						{|#0:first|}.Text = "a";
+						second.Text = "b";
+						Console.WriteLine();
+					};
+
+					Content = new VerticalStackLayout
+					{
+						Children = { first, second }
+					};
+				}
+			}
+			""");
+		var fixedSource = Source("""
+			[RebuildOnHotReload]
+			partial class Page : ContentPage
+			{
+				readonly Label first;
+				readonly Label second;
+
+				public Page()
+				{
+					first = new Label();
+					second = new Label { Text = "b" };
+
+					PropertyChanged += (_, _) =>
+					{
+						first.Text = "a";
+						second.Text = "b";
+						Console.WriteLine();
+					};
+
+					Content = new VerticalStackLayout
+					{
+						Children = { first, second }
+					};
+				}
+			}
+			""");
+
+		// Act
+		await VerifyCodeFixAsync(source, [Expected("ViewInHandler", 0, "Page", "first")], fixedSource);
+		var generated = await AssertGetsRebuildAsync(fixedSource);
+
+		// Assert: the page subscribes once, and the handler reads the fields, which hold the newest views
+		Assert.That(generated, Does.Contain("this.first = new Label()").Or.Contain("first = new Label()").And.Not.Contains("PropertyChanged"));
+	}
+
+	[Test]
+	public async Task ViewInHandlerFix_InAClassWithUnderscoreFields_RenamesTheUses()
+	{
+		// Arrange
+		var source = Source("""
+			[RebuildOnHotReload]
+			partial class Page : ContentPage
+			{
+				int _count;
+
+				public Page()
+				{
+					var label = new Label();
+					SizeChanged += (_, _) => { {|#0:label|}.Text = nameof(label); _count++; };
+					Content = label;
+				}
+			}
+			""");
+		var fixedSource = Source("""
+			[RebuildOnHotReload]
+			partial class Page : ContentPage
+			{
+				int _count;
+				readonly Label _label;
+
+				public Page()
+				{
+					_label = new Label();
+					SizeChanged += (_, _) => { _label.Text = "label"; _count++; };
+					Content = _label;
+				}
+			}
+			""");
+
+		// Act & Assert
+		await VerifyFixAsync(source, fixedSource, Expected("ViewInHandler", 0, "Page", "label"));
+	}
+
+	[Test]
+	public async Task MoveFix_MovesAllStatementsThatBuildTheUI()
+	{
+		// Arrange
+		var source = Source("""
+			[RebuildOnHotReload]
+			partial class Page : ContentPage
+			{
+				public Page()
+				{
+					var inner = new VerticalStackLayout();
+					inner.Spacing = 1;
+
+					// Fills the outer layout
+					var outer = new Grid();
+					outer.Add(inner);
+					Title = "a";
+					outer.Add(new Label().Invoke(static x => {|#0:x.SetBinding(Label.TextProperty, static (string text) => text)|}));
+					Content = outer;
+				}
+			}
+			""");
+		var fixedSource = Source("""
+			[RebuildOnHotReload]
+			partial class Page : ContentPage
+			{
+				public Page()
+				{
+					Title = "a";
+					Build();
+				}
+
+				void Build()
+				{
+					var inner = new VerticalStackLayout();
+					inner.Spacing = 1;
+
+					// Fills the outer layout
+					var outer = new Grid();
+					outer.Add(inner);
+					outer.Add(new Label().Invoke(static x => x.SetBinding(Label.TextProperty, static (string text) => text)));
+					Content = outer;
+				}
+			}
+			""");
+
+		// Act & Assert
+		await VerifyFixAsync(source, fixedSource, Expected("SetBindingWithLambda", 0, "Page"));
+	}
+
+	[Test]
+	public async Task MoveFix_WithOtherWorkBetweenTheStatements_IsNotOffered()
+	{
+		// Act & Assert
+		await VerifyNoCodeFixAsync(Source("[RebuildOnHotReload] partial class Page : ContentPage { public Page() { var label = new Label(); System.Console.WriteLine(); Content = label.Invoke(static x => {|#0:x.SetBinding(Label.TextProperty, static (string text) => text)|}); } }"), Expected("SetBindingWithLambda", 0, "Page"));
+	}
+
+	[Test]
+	public async Task BaseClassFix_AddsTheAttributeAndPartialToTheBaseClass()
+	{
+		// Arrange
+		const string page = """
+			using CommunityToolkit.Maui.Markup;
+			using Microsoft.Maui.Controls;
+
+			namespace Demo;
+
+			[RebuildOnHotReload]
+			partial class {|#0:Page|} : BasePage<int>
+			{
+				public Page() => ((Label)Content).Text = "a";
+			}
+			""";
+		const string basePage = """
+			using Microsoft.Maui.Controls;
+
+			namespace Demo;
+
+			class BasePage<T> : ContentPage
+			{
+				public BasePage() => Content = new Label();
+			}
+			""";
+		const string fixedBasePage = """
+			using Microsoft.Maui.Controls;
+			using CommunityToolkit.Maui.Markup;
+
+			namespace Demo;
+
+			[RebuildOnHotReload]
+			partial class BasePage<T> : ContentPage
+			{
+				public BasePage() => Content = new Label();
+			}
+			""";
+		var test = new Test
+		{
+			TestCode = page,
+			FixedCode = page.Replace("{|#0:Page|}", "Page", StringComparison.Ordinal)
+		};
+		test.TestState.Sources.Add(basePage);
+		test.FixedState.Sources.Add(fixedBasePage);
+		test.ExpectedDiagnostics.Add(Expected("BaseClassWithoutAttribute", 0, "Page", "BasePage<int>"));
+
+		// Act
+		await test.RunAsync(TestContext.CurrentContext.CancellationToken);
+
+		// Assert
+		await AssertGetsRebuildAsync(page.Replace("{|#0:Page|}", "Page", StringComparison.Ordinal), fixedBasePage);
+	}
+
 	// The testing library checks that the fixed code compiles and has no MCTM024 left
 	static async Task VerifyFixAsync(string source, string fixedSource, params DiagnosticResult[] expected)
 	{
@@ -530,7 +958,7 @@ public class RebuildOnHotReloadCodeFixTests
 	}
 
 	// Compiles the sources as a Debug app does, with the real source generator
-	static async Task AssertGetsRebuildAsync(params string[] sources)
+	static async Task<string> AssertGetsRebuildAsync(params string[] sources)
 	{
 		var cancellationToken = TestContext.CurrentContext.CancellationToken;
 		var test = new Test();
@@ -555,5 +983,7 @@ public class RebuildOnHotReloadCodeFixTests
 			Assert.That(attributedClasses, Is.Not.Empty);
 			Assert.That(attributedClasses.Select(static type => type.AllInterfaces.Any(static implemented => implemented.Name is "__IRebuildOnHotReload")), Has.All.True);
 		});
+
+		return string.Join("\n", output.SyntaxTrees.Skip(sources.Length).Select(static tree => tree.ToString()));
 	}
 }

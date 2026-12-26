@@ -121,11 +121,20 @@ namespace CommunityToolkit.Maui.Markup.Analyzers {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Keep the constructor parameter in a readonly field.
+        ///   Looks up a localized string similar to Keep what the UI needs in readonly fields.
         /// </summary>
-        internal static string KeepParameterInFieldTitle {
+        internal static string KeepInFieldTitle {
             get {
-                return ResourceManager.GetString("KeepParameterInFieldTitle", resourceCulture);
+                return ResourceManager.GetString("KeepInFieldTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Keep the view in a readonly field.
+        /// </summary>
+        internal static string KeepViewInFieldTitle {
+            get {
+                return ResourceManager.GetString("KeepViewInFieldTitle", resourceCulture);
             }
         }
         
@@ -139,11 +148,20 @@ namespace CommunityToolkit.Maui.Markup.Analyzers {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Add a private setter.
+        ///   Looks up a localized string similar to Add a private init accessor.
         /// </summary>
-        internal static string AddPrivateSetterTitle {
+        internal static string AddPrivateInitTitle {
             get {
-                return ResourceManager.GetString("AddPrivateSetterTitle", resourceCulture);
+                return ResourceManager.GetString("AddPrivateInitTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Add [RebuildOnHotReload] to the base class.
+        /// </summary>
+        internal static string AddAttributeToBaseClassTitle {
+            get {
+                return ResourceManager.GetString("AddAttributeToBaseClassTitle", resourceCulture);
             }
         }
     }

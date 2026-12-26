@@ -30,7 +30,14 @@ sealed class SourceChanges
 			}
 
 			var text = await document.GetTextAsync(cancellationToken).ConfigureAwait(false);
-			changedSolution = changedSolution.WithDocumentText(document.Id, text.WithChanges(file.Value.OrderBy(static change => change.Span.Start).ThenBy(static change => change.Span.Length)));
+			var changedText = text.WithChanges(file.Value.OrderBy(static change => change.Span.Start).ThenBy(static change => change.Span.Length));
+
+			// An app for several platforms has one project for each, and they share the file
+			var linkedDocuments = document.FilePath is string path ? solution.GetDocumentIdsWithFilePath(path) : [];
+			foreach (var id in linkedDocuments.Append(document.Id).Distinct())
+			{
+				changedSolution = changedSolution.WithDocumentText(id, changedText);
+			}
 		}
 
 		return changedSolution;

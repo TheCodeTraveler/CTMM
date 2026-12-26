@@ -14,9 +14,11 @@ public sealed class RebuildOnHotReloadCodeFixProvider : CodeFixProvider
 {
 	public const string AddPartialEquivalenceKey = "AddPartial";
 	public const string RemoveFileEquivalenceKey = "RemoveFile";
-	public const string KeepParameterEquivalenceKey = "KeepParameterInField";
+	public const string KeepInFieldEquivalenceKey = "KeepInField";
+	public const string KeepViewInFieldEquivalenceKey = "KeepViewInField";
+	public const string AddAttributeToBaseClassEquivalenceKey = "AddAttributeToBaseClass";
 	public const string MoveIntoMethodEquivalenceKey = "MoveContentIntoMethod";
-	public const string AddPrivateSetterEquivalenceKey = "AddPrivateSetter";
+	public const string AddPrivateInitEquivalenceKey = "AddPrivateInit";
 
 	static readonly FixAllProvider fixAllProvider = new RebuildFixAllProvider();
 
