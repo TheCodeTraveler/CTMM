@@ -8,7 +8,7 @@ using NUnit.Framework;
 namespace CommunityToolkit.Maui.Markup.UnitTests;
 
 [TestFixture]
-class RebuildOnHotReloadTests : BaseTestFixture
+partial class RebuildOnHotReloadTests : BaseTestFixture
 {
 	Application? fixtureApplication;
 	IPlatformApplication? previousPlatformApplication;
@@ -418,7 +418,7 @@ class RebuildOnHotReloadTests : BaseTestFixture
 	}
 
 	[Test]
-	public void PageThatDoesNotImplementTheInterface_KeepsItsContent_WhileItsViewIsRebuilt()
+	public void PageWithoutTheAttribute_KeepsItsContent_WhileItsViewIsRebuilt()
 	{
 		// Arrange
 		var view = new RebuildableView();
@@ -438,60 +438,76 @@ class RebuildOnHotReloadTests : BaseTestFixture
 	}
 
 	[Test]
-	public void WindowThatImplementsTheInterface_IsRebuilt()
+	public void DerivedPageWithoutTheAttribute_KeepsItsUI()
 	{
 		// Arrange
-		var window = new RebuildableWindow(new ContentPage());
-		OpenWindow(window);
-
-		// Act
-		ApplyHotReload();
-
-		// Assert
-		Assert.That(window.BuildCount, Is.EqualTo(1));
-	}
-
-	[Test]
-	public void ShellThatImplementsTheInterface_IsRebuilt()
-	{
-		// Arrange
-		var shell = new RebuildableShell();
-		shell.Items.Add(new ShellContent { Content = new ContentPage() });
-		OpenWindow(shell);
-
-		// Act
-		ApplyHotReload();
-
-		// Assert
-		Assert.That(shell.BuildCount, Is.EqualTo(1));
-	}
-
-	[Test]
-	public void ApplicationThatImplementsTheInterface_IsRebuilt()
-	{
-		// Arrange
-		var application = new RebuildableApplication();
-		Application.Current = application;
-
-		// Act
-		ApplyHotReload();
-
-		// Assert
-		Assert.That(application.BuildCount, Is.EqualTo(1));
-	}
-
-	[Test]
-	public void ExplicitImplementationInAnAbstractBasePage_IsRebuilt()
-	{
-		// Arrange
-		var page = new ExplicitlyRebuildablePage();
+		var page = new DerivedPageWithoutAttribute();
+		var content = page.Content;
 		OpenWindow(page);
 
 		// Act
 		ApplyHotReload();
 
 		// Assert
-		Assert.That(page.BuildCount, Is.EqualTo(1));
+		Assert.That(page.Content, Is.SameAs(content));
+	}
+
+	[Test]
+	public void DerivedPageWithTheAttributeAndItsOwnContent_GetsItsOwnContentAgain()
+	{
+		// Arrange
+		var page = new DerivedPageWithContent();
+		var content = page.Content;
+		OpenWindow(page);
+
+		// Act
+		ApplyHotReload();
+
+		// Assert
+		Assert.Multiple(() =>
+		{
+			Assert.That(page.Content, Is.Not.SameAs(content));
+			Assert.That(((Label)page.Content).Text, Is.EqualTo("derived"));
+		});
+	}
+
+	[Test]
+	public void DerivedPageWithTheAttributeAndWithoutContent_GetsTheContentOfItsBasePage()
+	{
+		// Arrange
+		var page = new DerivedPageWithoutContent();
+		var content = page.Content;
+		OpenWindow(page);
+
+		// Act
+		ApplyHotReload();
+
+		// Assert
+		Assert.Multiple(() =>
+		{
+			Assert.That(page.Content, Is.Not.SameAs(content));
+			Assert.That(((Label)page.Content).Text, Is.EqualTo("base"));
+		});
+	}
+
+	[Test]
+	public void ReadonlyFieldThatTheStatementAssigns_HoldsTheViewThatIsOnScreen()
+	{
+		// Arrange
+		var page = new ReadonlyFieldPage("title");
+		var firstLabel = page.TitleLabel;
+		OpenWindow(page);
+
+		// Act
+		ApplyHotReload();
+
+		// Assert
+		Assert.Multiple(() =>
+		{
+			Assert.That(page.TitleLabel, Is.Not.SameAs(firstLabel));
+			Assert.That(page.Content, Is.SameAs(page.TitleLabel));
+			Assert.That(page.TitleLabel.Text, Is.EqualTo("title"));
+		});
 	}
 
 	[Test]
@@ -640,8 +656,10 @@ class RebuildOnHotReloadTests : BaseTestFixture
 		var dispatcher = new QueueingDispatcher();
 		DispatcherProvider.SetCurrent(dispatcher);
 		// An application keeps the dispatcher that was current when it was created
-		var application = new RebuildableApplication();
-		Application.Current = application;
+		InitializeMockApplication(out _);
+		var page = new RebuildablePage();
+		OpenWindow(page);
+		dispatcher.IsQueueing = true;
 		var hotReloadHandler = new RecordingHotReloadHandler();
 		Register(hotReloadHandler);
 
@@ -652,7 +670,7 @@ class RebuildOnHotReloadTests : BaseTestFixture
 		Assert.Multiple(() =>
 		{
 			Assert.That(dispatcher.QueuedActions, Has.Count.EqualTo(1));
-			Assert.That(application.BuildCount, Is.Zero);
+			Assert.That(page.BuildCount, Is.Zero);
 			Assert.That(hotReloadHandler.ReceivedTypes, Is.Empty);
 		});
 
@@ -662,7 +680,7 @@ class RebuildOnHotReloadTests : BaseTestFixture
 		// Assert
 		Assert.Multiple(() =>
 		{
-			Assert.That(application.BuildCount, Is.EqualTo(1));
+			Assert.That(page.BuildCount, Is.EqualTo(1));
 			Assert.That(hotReloadHandler.ReceivedTypes, Has.Count.EqualTo(1));
 		});
 	}
@@ -698,7 +716,7 @@ class RebuildOnHotReloadTests : BaseTestFixture
 	// Finds and calls the handler the same way as .NET does
 	static void ApplyHotReload(params Type[]? types)
 	{
-		var handlerType = typeof(IRebuildOnHotReload).Assembly.GetCustomAttribute<MetadataUpdateHandlerAttribute>()?.HandlerType;
+		var handlerType = typeof(RebuildOnHotReloadAttribute).Assembly.GetCustomAttribute<MetadataUpdateHandlerAttribute>()?.HandlerType;
 		var updateApplication = handlerType?.GetMethod("UpdateApplication", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public, [typeof(Type[])]);
 		Assert.That(updateApplication, Is.Not.Null);
 		updateApplication?.Invoke(null, [types]);
@@ -724,66 +742,87 @@ class RebuildOnHotReloadTests : BaseTestFixture
 		((IShellContentController)tab).GetOrCreateContent();
 	}
 
-	sealed class RebuildablePage : ContentPage, IRebuildOnHotReload
+	// The constructor runs Build() once, so BuildCount counts the rebuilds
+	[RebuildOnHotReload]
+	sealed partial class RebuildablePage : ContentPage
 	{
+		public RebuildablePage() => Build();
+
 		public Action AssignContent { get; set; } = static () => { };
 
-		public int BuildCount { get; private set; }
+		public int BuildCount { get; private set; } = -1;
 
-		public void Build()
+		void Build()
 		{
 			BuildCount++;
+			Content = Content;
 			AssignContent();
 		}
 	}
 
-	sealed class RebuildableView : ContentView, IRebuildOnHotReload
+	[RebuildOnHotReload]
+	sealed partial class RebuildableView : ContentView
 	{
-		public int BuildCount { get; private set; }
+		public RebuildableView() => Build();
 
-		public void Build() => BuildCount++;
+		public int BuildCount { get; private set; } = -1;
+
+		void Build()
+		{
+			BuildCount++;
+			Content = Content;
+		}
 	}
 
-	sealed class ThrowingView : ContentView, IRebuildOnHotReload
+	[RebuildOnHotReload]
+	sealed partial class ThrowingView : ContentView
 	{
 		public const string ExceptionMessage = "Build failed";
 
-		public void Build() => throw new InvalidOperationException(ExceptionMessage);
+		readonly bool isCreated;
+
+		public ThrowingView()
+		{
+			Build();
+			isCreated = true;
+		}
+
+		void Build() => Content = isCreated ? throw new InvalidOperationException(ExceptionMessage) : null;
 	}
 
-	sealed class RebuildableWindow(Page page) : Window(page), IRebuildOnHotReload
+	[RebuildOnHotReload]
+	partial class BaseRebuildablePage : ContentPage
 	{
-		public int BuildCount { get; private set; }
-
-		public void Build() => BuildCount++;
+		public BaseRebuildablePage() => Content = new Label { Text = "base" };
 	}
 
-	sealed class RebuildableShell : Shell, IRebuildOnHotReload
+	sealed class DerivedPageWithoutAttribute : BaseRebuildablePage
 	{
-		public int BuildCount { get; private set; }
-
-		public void Build() => BuildCount++;
+		public DerivedPageWithoutAttribute() => Content = new Label { Text = "derived" };
 	}
 
-	sealed class RebuildableApplication : Application, IRebuildOnHotReload
+	[RebuildOnHotReload]
+	sealed partial class DerivedPageWithContent : BaseRebuildablePage
 	{
-		public int BuildCount { get; private set; }
-
-		public void Build() => BuildCount++;
+		public DerivedPageWithContent() => Content = new Label { Text = "derived" };
 	}
 
-	abstract class ExplicitlyRebuildableBasePage : ContentPage, IRebuildOnHotReload
+	[RebuildOnHotReload]
+	sealed class DerivedPageWithoutContent : BaseRebuildablePage;
+
+	[RebuildOnHotReload]
+	sealed partial class ReadonlyFieldPage : ContentPage
 	{
-		void IRebuildOnHotReload.Build() => CreateContent();
+		readonly string title;
+		readonly Label titleLabel;
 
-		protected abstract void CreateContent();
-	}
+		public ReadonlyFieldPage(string title)
+		{
+			this.title = title;
+			Content = new Label().Text(this.title).Assign(out titleLabel);
+		}
 
-	sealed class ExplicitlyRebuildablePage : ExplicitlyRebuildableBasePage
-	{
-		public int BuildCount { get; private set; }
-
-		protected override void CreateContent() => BuildCount++;
+		public Label TitleLabel => titleLabel;
 	}
 
 	sealed class PlatformApplicationStub(IServiceProvider services) : IPlatformApplication
@@ -845,13 +884,24 @@ class RebuildOnHotReloadTests : BaseTestFixture
 	{
 		public Queue<Action> QueuedActions { get; } = new();
 
-		public bool IsDispatchRequired => true;
+		// Off while the test opens its window, which also dispatches
+		public bool IsQueueing { get; set; }
+
+		public bool IsDispatchRequired => IsQueueing;
 
 		public IDispatcher GetForCurrentThread() => this;
 
 		public bool Dispatch(Action action)
 		{
-			QueuedActions.Enqueue(action);
+			if (IsQueueing)
+			{
+				QueuedActions.Enqueue(action);
+			}
+			else
+			{
+				action();
+			}
+
 			return true;
 		}
 
