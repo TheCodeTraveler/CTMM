@@ -9,6 +9,7 @@ namespace CommunityToolkit.Maui.Markup.SourceGenerators;
 sealed class StatementReader : CSharpSyntaxWalker
 {
 	static readonly string[] beginningsOfAddingMethods = ["Add", "TryAdd", "Insert", "Push", "Enqueue", "Append", "Register", "Subscribe"];
+	static readonly string[] beginningsOfPageSettings = ["Set", "Clear", "Bind", "DynamicResource", "Invalidate", "ForceLayout", "ScrollTo"];
 
 	readonly StatementFacts facts;
 	readonly CodeSymbols symbols;
@@ -424,7 +425,7 @@ sealed class StatementReader : CSharpSyntaxWalker
 		var callee = symbols.GetSymbol(call.Expression is SimpleNameSyntax ? call.Expression : call) ?? symbols.GetSymbol(call);
 		if (callee is ILocalSymbol or IMethodSymbol { MethodKind: MethodKind.LocalFunction } && FindLocalFunction(callee) is SyntaxNode function)
 		{
-			ReadCalledCode(callee, GetBody(function), call);
+			ReadCalledCode(callee, GetBody(function), call, isResultOfBodyUsed: ReturnsResult(callee));
 			return true;
 		}
 
@@ -445,11 +446,11 @@ sealed class StatementReader : CSharpSyntaxWalker
 			return false;
 		}
 
-		ReadCalledCode(method.OriginalDefinition, body, call);
+		ReadCalledCode(method.OriginalDefinition, body, call, ReturnsResult(method));
 		return true;
 	}
 
-	void ReadCalledCode(ISymbol member, SyntaxNode? body, SyntaxNode call)
+	void ReadCalledCode(ISymbol member, SyntaxNode? body, SyntaxNode call, bool isResultOfBodyUsed)
 	{
 		if (body is null || !readMembers.Add(member))
 		{
@@ -462,7 +463,15 @@ sealed class StatementReader : CSharpSyntaxWalker
 		facts.SetsContent = false;
 		currentCall ??= call;
 
-		ReadCode(body);
+		// View CreateHeader() => new Label();
+		if (isResultOfBodyUsed)
+		{
+			Visit(body);
+		}
+		else
+		{
+			ReadCode(body);
+		}
 
 		currentCall = callAround;
 		if (facts.SetsContent)
@@ -475,6 +484,13 @@ sealed class StatementReader : CSharpSyntaxWalker
 
 		facts.SetsContent |= hasSetContentBefore;
 	}
+
+	static bool ReturnsResult(ISymbol function) => function switch
+	{
+		ILocalSymbol { Type: INamedTypeSymbol { DelegateInvokeMethod: IMethodSymbol invoke } } => ReturnsResult(invoke),
+		IMethodSymbol { ReturnsVoid: false } method => method.ReturnType is not INamedTypeSymbol { Name: "Task" or "ValueTask", IsGenericType: false },
+		_ => false
+	};
 
 	// Null for a call that only gets a value, such as Math.Min(width, 300)
 	ChangeKind? FindKindOfCall(InvocationExpressionSyntax call, bool isResultUsed)
@@ -513,7 +529,7 @@ sealed class StatementReader : CSharpSyntaxWalker
 		var isOfPage = references.FindReceiver(call).Places is [ObjectReference.Page];
 		var isOfMauiType = call.Expression is MemberAccessExpressionSyntax access && references.IsType(access.Expression);
 
-		return isOfMaui && (isOfPage || isOfMauiType) && (name.StartsWith("Set", StringComparison.Ordinal) || name is "Bind" or "DynamicResource");
+		return isOfMaui && (isOfPage || isOfMauiType) && beginningsOfPageSettings.Any(beginning => name.StartsWith(beginning, StringComparison.Ordinal));
 	}
 
 	static ExpressionSyntax GetAssignedValue(AssignmentExpressionSyntax assignment) =>
@@ -583,7 +599,7 @@ sealed class StatementReader : CSharpSyntaxWalker
 			facts.SetsContent = true;
 		}
 
-		if (symbols.GetSymbol(target) is IPropertySymbol { IsStatic: false, SetMethod: IMethodSymbol setter } && target is not MemberAccessExpressionSyntax { Expression: BaseExpressionSyntax })
+		if (!references.IsContent(target) && symbols.GetSymbol(target) is IPropertySymbol { IsStatic: false, SetMethod: IMethodSymbol setter } && target is not MemberAccessExpressionSyntax { Expression: BaseExpressionSyntax })
 		{
 			ReadMethodOfClass(setter, target);
 		}

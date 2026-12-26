@@ -11,7 +11,7 @@ namespace CommunityToolkit.Maui.Markup.SourceGenerators;
 /// </remarks>
 sealed class CodeSymbols(INamedTypeSymbol type, Compilation compilation, CancellationToken token)
 {
-	static readonly string[] generatedFileEndings = [".g.cs", ".g.i.cs", ".generated.cs", ".designer.cs"];
+	static readonly string[] generatedFileEndings = [".g.cs", ".g.i.cs", ".sg.cs", ".generated.cs"];
 
 	readonly Dictionary<SyntaxTree, SemanticModel> models = [];
 	readonly Dictionary<SyntaxTree, bool> generatedFiles = [];

@@ -60,12 +60,12 @@ sealed class RebuildChecks(UiStatements ui, CodeSymbols symbols, KeptValues kept
 			return true;
 		}
 
-		var getsCopiedView = change.Given.Any(ui.IsCopiedView);
+		// The view parameter of a method that the UI calls belongs to the UI too
+		var getsCopiedView = change.Given.Any(given => given.IsNew || ui.IsCopiedView(given));
 
 		return change.Kind switch
 		{
-			ChangeKind.CallsForResult => true,
-			ChangeKind.SetsValue => getsCopiedView || change.Handler is not null || IsPage(change.Target) || (change.AssignedPlace is string place && ui.IsCopied(place)),
+			ChangeKind.CallsForResult or ChangeKind.SetsValue => true,
 			ChangeKind.CreatesState => getsCopiedView,
 			ChangeKind.Calls => getsCopiedView || change.IsPageSetting,
 			ChangeKind.Subscribes => change.Handler is LaterCode handler
@@ -74,8 +74,6 @@ sealed class RebuildChecks(UiStatements ui, CodeSymbols symbols, KeptValues kept
 			_ => false
 		};
 	}
-
-	static bool IsPage(ObjectReference target) => target.Places is [ObjectReference.Page];
 
 	RebuildFailure? FindHandlerThatWouldKeepOldView()
 	{

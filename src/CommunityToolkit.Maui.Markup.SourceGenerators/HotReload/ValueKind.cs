@@ -9,7 +9,7 @@ enum ValueKind
 	State,
 	/// <summary>Numbers, strings, enums and delegates</summary>
 	Value,
-	/// <summary>Styles, templates, brushes, converters and other objects that views share. A new one works like the old one</summary>
+	/// <summary>Styles, templates, brushes, converters, drawables and other objects that belong to views. A new one works like the old one</summary>
 	Template,
 	/// <summary>Views, gestures, behaviors and triggers, and collections of them. A rebuild needs new ones</summary>
 	View
@@ -75,7 +75,8 @@ static class ValueKinds
 	static bool IsTemplate(ITypeSymbol type) =>
 		IsBrush(type)
 		|| GetTypeAndBaseTypes(type).Any(static current => current is { Name: "Style" or "DataTemplate" or "ItemsLayout" } && IsInMauiAssembly(current))
-		|| GetTypeAndInterfaces(type).Any(static current => current is { Name: "IValueConverter" or "IMultiValueConverter" } && IsInNamespace(current, "Microsoft.Maui.Controls"));
+		|| GetTypeAndInterfaces(type).Any(static current => (current is { Name: "IValueConverter" or "IMultiValueConverter" } && IsInNamespace(current, "Microsoft.Maui.Controls"))
+			|| (current.Name is "IDrawable" && IsInNamespace(current, "Microsoft.Maui.Graphics")));
 
 	// The interfaces are services, such as IDispatcherTimer and IDeviceInfo
 	static bool IsMauiClass(ITypeSymbol type) => type.TypeKind is TypeKind.Class && IsInMauiAssembly(type);

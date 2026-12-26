@@ -45,8 +45,6 @@ sealed class UiStatements
 	/// <summary>Whether the copy creates the object again, or an object that it is reached through</summary>
 	public bool IsCopied(ObjectReference reference) => reference.Places.Any(copiedPlaces.Contains);
 
-	public bool IsCopied(string place) => copiedPlaces.Contains(place);
-
 	public bool IsCopiedView(ObjectReference reference) => reference.Places.Any(copiedViews.Contains);
 
 	/// <summary>The first local view of the copy that the lambda uses. After a rebuild it would still use the old view</summary>
