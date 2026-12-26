@@ -163,6 +163,8 @@ sealed class MarkupSymbols
 
 	public bool IsMarkupStyle(ITypeSymbol type) => SymbolEqualityComparer.Default.Equals(type.OriginalDefinition, MarkupStyle);
 
+	public INamedTypeSymbol? FindControlsType(string name) => GetType($"{controlsNamespace}.{name}");
+
 	public bool IsDeclaredInThisProject(ITypeSymbol type) => SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, Compilation.Assembly);
 
 	public bool IsControlsType(ITypeSymbol type) => SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, ControlsAssembly);

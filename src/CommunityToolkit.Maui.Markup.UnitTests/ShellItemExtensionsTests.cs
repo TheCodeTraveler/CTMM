@@ -20,29 +20,6 @@ class ShellItemExtensionsTests : BaseMarkupTestFixture
 	}
 
 	[Test]
-	public void Items_NullTab_IsIgnored()
-	{
-		// Act
-		var tabBar = new TabBar().Items((Tab?)null, CreateContent("a"), (ShellSection?)null);
-
-		// Assert
-		Assert.That(tabBar.Items, Has.Count.EqualTo(1));
-	}
-
-	static IEnumerable<TestCaseData<Action>> NullsThatMauiConverts =>
-	[
-		new TestCaseData<Action>(static () => new TabBar().Items((ShellContent?)null!)).SetArgDisplayNames("ShellContent"),
-		new TestCaseData<Action>(static () => new TabBar().Items((ContentPage?)null!)).SetArgDisplayNames("ContentPage")
-	];
-
-	[TestCaseSource(nameof(NullsThatMauiConverts))]
-	public void Items_NullThatMauiConverts_ThrowsNullReferenceException(Action addNull)
-	{
-		// Act & Assert
-		Assert.Throws<NullReferenceException>(() => addNull());
-	}
-
-	[Test]
 	public void CurrentItem_AfterItems_ShowsTheTab()
 	{
 		// Arrange

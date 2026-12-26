@@ -78,11 +78,11 @@ class ShellContentExtensionsTests : BaseMarkupTestFixture
 	}
 
 	[Test]
-	public void MenuItems_ContentInTheShell_ShowInTheFlyoutWithoutTheNulls()
+	public void MenuItems_ContentInTheShell_ShowInTheFlyout()
 	{
 		// Arrange
 		var (first, second) = (new MenuItem(), new MenuItem());
-		var content = new ShellContent().Content(new ContentPage()).MenuItems(first, null).MenuItems(second);
+		var content = new ShellContent().Content(new ContentPage()).MenuItems(first).MenuItems(second);
 
 		// Act
 		var shell = new Shell().Items(content);

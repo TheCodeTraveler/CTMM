@@ -837,12 +837,3 @@ new CollectionView().ItemTemplate(dataTemplate);
 new CollectionView().ItemsSource(list);
 new CarouselView().ItemTemplate(template: null);
 shellContent.Bind(ShellContent.TitleProperty, static (ViewModel vm) => vm.Name);
-
-// ShellItems, called by name only, next to a static member of MAUI's ShellContent
-[using static CommunityToolkit.Maui.Markup.ShellItems;]
-ShellContentFor<ContentPage>();
-ShellContentFor<ContentPage>("a");
-ShellContentFor<ContentPage>("a", "a.png", "a");
-ShellContentFor<ContentPage>(title: "a", icon: null, route: "a");
-ShellContentFor<ContentPage>(title: null, route: null);
-shellContent.Bind(ShellContent.IconProperty, static (ViewModel vm) => vm.Name);

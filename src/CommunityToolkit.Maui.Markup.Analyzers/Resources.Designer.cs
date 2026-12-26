@@ -284,5 +284,95 @@ namespace CommunityToolkit.Maui.Markup.Analyzers {
                 return ResourceManager.GetString("ObjectInitializerDescription", resourceCulture);
             }
         }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Shell call that makes .NET MAUI crash.
+        /// </summary>
+        internal static string ShellCallCrashTitle {
+            get {
+                return ResourceManager.GetString("ShellCallCrashTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The compiler accepts these calls, but .NET MAUI throws an exception on every platform. A setting such as ShellBackgroundColor needs a page, a Shell item or the Shell. A ShellContent can't show a NavigationPage, a TabbedPage or a FlyoutPage..
+        /// </summary>
+        internal static string ShellCallCrashDescription {
+            get {
+                return ResourceManager.GetString("ShellCallCrashDescription", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to '{0}' on '{1}' throws an InvalidCastException. Set it on {2}..
+        /// </summary>
+        internal static string ShellCallNoElementMessageFormat {
+            get {
+                return ResourceManager.GetString("ShellCallNoElementMessageFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Shell can't show a '{0}': it throws a NotSupportedException when the page opens. Use a ContentPage, because Shell has its own navigation, tabs and flyout..
+        /// </summary>
+        internal static string ShellCallPageMessageFormat {
+            get {
+                return ResourceManager.GetString("ShellCallPageMessageFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Shell setting that .NET MAUI ignores.
+        /// </summary>
+        internal static string ShellCallIgnoredTitle {
+            get {
+                return ResourceManager.GetString("ShellCallIgnoredTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to .NET MAUI reads each Shell setting only from some objects, and from some of them only on some platforms. Set it on an object where it works, or limit the call to the platforms where it works with a method such as OperatingSystem.IsIOS(). Other checks, such as DeviceInfo.Platform, don't count..
+        /// </summary>
+        internal static string ShellCallIgnoredDescription {
+            get {
+                return ResourceManager.GetString("ShellCallIgnoredDescription", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to '{0}' on '{1}' is ignored on {2}. Set it on {3}{4}..
+        /// </summary>
+        internal static string ShellCallIgnoredMessageFormat {
+            get {
+                return ResourceManager.GetString("ShellCallIgnoredMessageFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Markup&apos;s Route() doesn&apos;t set &apos;{0}.Route&apos;. Set the property directly..
+        /// </summary>
+        internal static string ShellCallOwnRouteMessageFormat {
+            get {
+                return ResourceManager.GetString("ShellCallOwnRouteMessageFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to , or limit the call with {0}.
+        /// </summary>
+        internal static string ShellCallIgnoredLimitAdvice {
+            get {
+                return ResourceManager.GetString("ShellCallIgnoredLimitAdvice", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to every platform.
+        /// </summary>
+        internal static string EveryPlatform {
+            get {
+                return ResourceManager.GetString("EveryPlatform", resourceCulture);
+            }
+        }
     }
 }

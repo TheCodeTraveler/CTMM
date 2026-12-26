@@ -7,17 +7,13 @@ public static partial class ShellSectionExtensions
 	/// <remarks>Calling it again adds to the existing contents; it never replaces them.</remarks>
 	/// <typeparam name="TShellSection">The type of the <paramref name="shellSection"/>.</typeparam>
 	/// <param name="shellSection">The <see cref="ShellSection"/> that receives the contents.</param>
-	/// <param name="items">The contents to add: a <see cref="ShellContent"/> or a <see cref="ContentPage"/>. A <see langword="null"/> <see cref="ShellContent"/> is ignored, so a condition can be written inline: <c>isAdmin ? adminContent : null</c>. To add a list, spread it: <c>[.. items.Select(CreateContent)]</c>.</param>
+	/// <param name="items">The contents to add: a <see cref="ShellContent"/> or a <see cref="ContentPage"/>. To add one only for some users, choose between two lists: <c>isAdmin ? [home, admin] : [home]</c>. For one that comes and goes while the app runs, always add it, and call <c>.IsVisible(isAdmin)</c> on it. To add a list, spread it: <c>[.. items.Select(CreateContent)]</c>.</param>
 	/// <returns>The same <paramref name="shellSection"/>.</returns>
-	/// <exception cref="NullReferenceException">An entry is a <see langword="null"/> page: .NET MAUI can't convert it to a <see cref="ShellContent"/>. To show a content only to some users, always add it, and call <c>.IsVisible(isAdmin)</c> on the <see cref="ShellContent"/> itself.</exception>
-	public static TShellSection Items<TShellSection>(this TShellSection shellSection, params ReadOnlySpan<ShellContent?> items) where TShellSection : ShellSection
+	public static TShellSection Items<TShellSection>(this TShellSection shellSection, params ReadOnlySpan<ShellContent> items) where TShellSection : ShellSection
 	{
 		foreach (var item in items)
 		{
-			if (item is not null)
-			{
-				shellSection.Items.Add(item);
-			}
+			shellSection.Items.Add(item);
 		}
 
 		return shellSection;

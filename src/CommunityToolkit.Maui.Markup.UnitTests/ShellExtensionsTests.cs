@@ -262,7 +262,7 @@ class ShellExtensionsTests : BaseMarkupTestFixture
 
 		// Act
 		var shell = new DerivedShell()
-			.Items(new ContentPage { Title = "page" }, null, CreateContent("content"))
+			.Items(new ContentPage { Title = "page" }, CreateContent("content"))
 			.Items(flyoutItem, new TabBar().Title("tab bar"), new Tab().Title("tab").Items(CreateContent("inside tab")), new MenuItem { Text = "menu item" })
 			.Items([.. titles.Select(CreateContent)]);
 
@@ -275,28 +275,19 @@ class ShellExtensionsTests : BaseMarkupTestFixture
 	}
 
 	[Test]
-	public void Items_NullFlyoutItemOrTabBar_IsIgnored()
+	public void Items_ListThatDependsOnTheUser_MixesPagesTabsAndMenuItems([Values] bool isAdmin)
 	{
+		// Arrange
+		var (home, admin) = (CreateContent("home"), CreateContent("admin"));
+
 		// Act
-		var shell = new Shell().Items((FlyoutItem?)null, (TabBar?)null, (ShellItem?)null, CreateContent("a"));
+		var shell = new Shell().Items(isAdmin ? [new ContentPage(), new Tab().Items(CreateContent("tab")), new MenuItem(), new FlyoutItem()] : [new ContentPage()]);
+		var tabBar = new TabBar().Items(isAdmin ? [home, admin, new ContentPage()] : [home]);
+		var tab = new Tab().Items(isAdmin ? [new ContentPage(), CreateContent("content")] : [new ContentPage()]);
+		var content = new ShellContent().MenuItems(isAdmin ? [new MenuItem(), new MenuItem()] : []);
 
 		// Assert
-		Assert.That(shell.Items, Has.Count.EqualTo(1));
-	}
-
-	static IEnumerable<TestCaseData<Action>> NullsThatMauiConverts =>
-	[
-		new TestCaseData<Action>(static () => new Shell().Items((Tab?)null!)).SetArgDisplayNames("Tab"),
-		new TestCaseData<Action>(static () => new Shell().Items((ShellContent?)null!)).SetArgDisplayNames("ShellContent"),
-		new TestCaseData<Action>(static () => new Shell().Items((ContentPage?)null!)).SetArgDisplayNames("ContentPage"),
-		new TestCaseData<Action>(static () => new Shell().Items((MenuItem?)null!)).SetArgDisplayNames("MenuItem")
-	];
-
-	[TestCaseSource(nameof(NullsThatMauiConverts))]
-	public void Items_NullThatMauiConverts_ThrowsNullReferenceException(Action addNull)
-	{
-		// Act & Assert
-		Assert.Throws<NullReferenceException>(() => addNull());
+		Assert.That((shell.Items.Count, tabBar.Items.Count, tab.Items.Count, content.MenuItems.Count), Is.EqualTo(isAdmin ? (4, 3, 2, 2) : (1, 1, 1, 0)));
 	}
 
 	[Test]

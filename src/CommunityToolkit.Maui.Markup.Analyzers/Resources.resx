@@ -87,4 +87,34 @@
   <data name="ObjectInitializerDescription" xml:space="preserve">
     <value>Markup has a fluent method for these properties, so the object can be built in one chain, together with its bindings, gestures and layout position. The code fix moves each property into its method, in the same order, and does the same for every object inside. A property without a Markup method stays in the initializer.</value>
   </data>
+  <data name="ShellCallCrashTitle" xml:space="preserve">
+    <value>Shell call that makes .NET MAUI crash</value>
+  </data>
+  <data name="ShellCallCrashDescription" xml:space="preserve">
+    <value>The compiler accepts these calls, but .NET MAUI throws an exception on every platform. A setting such as ShellBackgroundColor needs a page, a Shell item or the Shell. A ShellContent can't show a NavigationPage, a TabbedPage or a FlyoutPage.</value>
+  </data>
+  <data name="ShellCallNoElementMessageFormat" xml:space="preserve">
+    <value>'{0}' on '{1}' throws an InvalidCastException. Set it on {2}.</value>
+  </data>
+  <data name="ShellCallPageMessageFormat" xml:space="preserve">
+    <value>Shell can't show a '{0}': it throws a NotSupportedException when the page opens. Use a ContentPage, because Shell has its own navigation, tabs and flyout.</value>
+  </data>
+  <data name="ShellCallIgnoredTitle" xml:space="preserve">
+    <value>Shell setting that .NET MAUI ignores</value>
+  </data>
+  <data name="ShellCallIgnoredDescription" xml:space="preserve">
+    <value>.NET MAUI reads each Shell setting only from some objects, and from some of them only on some platforms. Set it on an object where it works, or limit the call to the platforms where it works with a method such as OperatingSystem.IsIOS(). Other checks, such as DeviceInfo.Platform, don't count.</value>
+  </data>
+  <data name="ShellCallIgnoredMessageFormat" xml:space="preserve">
+    <value>'{0}' on '{1}' is ignored on {2}. Set it on {3}{4}.</value>
+  </data>
+  <data name="ShellCallOwnRouteMessageFormat" xml:space="preserve">
+    <value>Markup's Route() doesn't set '{0}.Route'. Set the property directly.</value>
+  </data>
+  <data name="ShellCallIgnoredLimitAdvice" xml:space="preserve">
+    <value>, or limit the call with {0}</value>
+  </data>
+  <data name="EveryPlatform" xml:space="preserve">
+    <value>every platform</value>
+  </data>
 </root>

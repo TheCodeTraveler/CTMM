@@ -66,23 +66,20 @@ public static partial class ShellContentExtensions
 		return shellContent;
 	}
 
-	/// <summary>Adds the menu items to the end of <see cref="ShellContent.MenuItems"/>, in order, and skips every <see langword="null"/>. The flyout shows them below this content.</summary>
+	/// <summary>Adds the menu items to the end of <see cref="ShellContent.MenuItems"/>, in order. The flyout shows them below this content.</summary>
 	/// <remarks>
 	/// The flyout shows them only when it has an entry for this content: the content stands directly in the <see cref="Shell"/>, or in a <see cref="FlyoutItem"/> with <see cref="FlyoutDisplayOptions.AsMultipleItems"/>. Add them before the <see cref="Shell"/> is shown: the flyout doesn't notice a later one.
 	/// Calling it again adds to the existing menu items; it never replaces them.
 	/// </remarks>
 	/// <typeparam name="TShellContent">The type of the <paramref name="shellContent"/>.</typeparam>
 	/// <param name="shellContent">The <see cref="ShellContent"/> that receives the menu items.</param>
-	/// <param name="menuItems">The menu items to add. A <see langword="null"/> entry is ignored, so a condition can be written inline: <c>isAdmin ? adminMenuItem : null</c>.</param>
+	/// <param name="menuItems">The menu items to add. To add one only for some users, choose between two lists: <c>isAdmin ? [sort, edit] : [sort]</c>.</param>
 	/// <returns>The same <paramref name="shellContent"/>.</returns>
-	public static TShellContent MenuItems<TShellContent>(this TShellContent shellContent, params ReadOnlySpan<MenuItem?> menuItems) where TShellContent : ShellContent
+	public static TShellContent MenuItems<TShellContent>(this TShellContent shellContent, params ReadOnlySpan<MenuItem> menuItems) where TShellContent : ShellContent
 	{
 		foreach (var menuItem in menuItems)
 		{
-			if (menuItem is not null)
-			{
-				shellContent.MenuItems.Add(menuItem);
-			}
+			shellContent.MenuItems.Add(menuItem);
 		}
 
 		return shellContent;

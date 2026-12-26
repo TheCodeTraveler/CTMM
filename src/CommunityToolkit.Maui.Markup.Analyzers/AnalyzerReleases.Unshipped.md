@@ -7,3 +7,5 @@ MCTM002 | Usage    | Error    | DataTemplate subclass's typed binding can never 
 MCTM003 | Usage    | Warning  | Markup method sets a property that the control hides
 MCTM007 | Usage    | Info     | Object initializer sets properties that have a Markup method
 MCTM011 | Usage    | Error    | Async handler for an event that doesn't wait for it
+MCTM019 | Usage    | Error    | Shell call that makes .NET MAUI crash
+MCTM020 | Usage    | Warning  | Shell setting that .NET MAUI ignores
