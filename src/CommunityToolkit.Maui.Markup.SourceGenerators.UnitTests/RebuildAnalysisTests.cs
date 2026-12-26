@@ -141,6 +141,15 @@ class RebuildAnalysisTests
 				Content = new Label { Style = style };
 			}
 			""", "var style = new Style(typeof(Label));", "style.Setters.Add(Label.FontSizeProperty, 20);", "Content = new Label { Style = style };");
+		yield return Copied("DrawingOfAGraphicsView", """
+			readonly Chart _chart = new();
+			public Page()
+			{
+				_chart.Color = Colors.Red;
+				Content = new GraphicsView { Drawable = _chart };
+			}
+			class Chart : IDrawable { public Color? Color { get; set; } public void Draw(ICanvas canvas, RectF area) { } }
+			""", "this._chart = new();", "_chart.Color = Colors.Red;", "Content = new GraphicsView { Drawable = _chart };");
 		yield return Copied("ListThatOnlyTheContentUses", """
 			public Page()
 			{
@@ -773,6 +782,19 @@ class RebuildAnalysisTests
 			Assert.That(GetStatements(resultOfGenerator), reason is null ? Is.Not.Empty : Is.Empty);
 			Assert.That(GetStatements(resultOfAnalyzer), Is.EqualTo(GetStatements(resultOfGenerator)));
 		});
+	}
+
+	[Test]
+	public void MethodThatTheConstructorOfTheBasePageCalls_RunsAgain()
+	{
+		// Arrange
+		var compilation = Compile("abstract class BasePage : ContentPage { protected BasePage() => Build(); protected abstract void Build(); }\n[RebuildOnHotReload] partial class Page : BasePage { Label _title = new(); public Page() { Title = \"a\"; _title.Text = Title; } protected override void Build() => Content = _title; void ShowError() => Content = new Label(); }");
+
+		// Act
+		var result = Analyze(compilation);
+
+		// Assert
+		Assert.That(GetStatements(result), Is.EqualTo(new[] { "this._title = new();", "this.Build();", "_title.Text = Title;" }));
 	}
 
 	// The analysis runs while the developer types, and a stack overflow ends the IDE's process
