@@ -3,16 +3,12 @@ using static CommunityToolkit.Maui.Markup.GridRowsColumns;
 
 namespace CommunityToolkit.Maui.Markup.Sample.Pages;
 
+[RebuildOnHotReload]
 sealed partial class SettingsPage : BaseContentPage<SettingsViewModel>
 {
-	public SettingsPage(SettingsViewModel settingsViewModel) : base(settingsViewModel, "Settings")
-	{
-		Build();
-	}
-
 	enum Row { Header, Form }
 
-	public override void Build()
+	public SettingsPage(SettingsViewModel settingsViewModel) : base(settingsViewModel, "Settings")
 	{
 		Content = new Grid()
 			.RowDefinitions(

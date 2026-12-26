@@ -1,17 +1,13 @@
 ﻿using Microsoft.Maui.Layouts;
 namespace CommunityToolkit.Maui.Markup.Sample.Pages;
 
+[RebuildOnHotReload]
 sealed partial class NewsDetailPage : BaseContentPage<NewsDetailViewModel>
 {
 	public NewsDetailPage(NewsDetailViewModel newsDetailViewModel) : base(newsDetailViewModel, newsDetailViewModel.Title)
 	{
 		this.Bind(TitleProperty, static (NewsDetailViewModel vm) => vm.Title);
 
-		Build();
-	}
-
-	public override void Build()
-	{
 		Content = new FlexLayout()
 			.Direction(FlexDirection.Column)
 			.AlignContent(FlexAlignContent.Center)

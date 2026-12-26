@@ -2,16 +2,12 @@
 
 namespace CommunityToolkit.Maui.Markup.Sample.Pages;
 
+[RebuildOnHotReload]
 sealed partial class LayoutsPage : BaseContentPage<LayoutsViewModel>
 {
 	static readonly string[] topics = [".NET MAUI", "C# Markup", "Hot Reload", "NativeAOT", "Source Generators", "Analyzers"];
 
 	public LayoutsPage(LayoutsViewModel layoutsViewModel) : base(layoutsViewModel, "Layouts")
-	{
-		Build();
-	}
-
-	public override void Build()
 	{
 		Content = new ScrollView()
 			.VerticalScrollBarVisibility(ScrollBarVisibility.Never)

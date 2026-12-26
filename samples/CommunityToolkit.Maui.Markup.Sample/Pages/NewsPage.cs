@@ -1,12 +1,14 @@
-﻿using System.Diagnostics.CodeAnalysis;
-using static CommunityToolkit.Maui.Markup.GridRowsColumns;
+﻿using static CommunityToolkit.Maui.Markup.GridRowsColumns;
 
 namespace CommunityToolkit.Maui.Markup.Sample.Pages;
 
+[RebuildOnHotReload]
 sealed partial class NewsPage : BaseContentPage<NewsViewModel>
 {
 	readonly IDispatcher dispatcher;
-	RefreshView refreshView;
+	readonly RefreshView refreshView;
+
+	enum Row { Header, Stories }
 
 	public NewsPage(IDispatcher dispatcher,
 					NewsViewModel newsViewModel) : base(newsViewModel, "Top Stories")
@@ -21,14 +23,6 @@ sealed partial class NewsPage : BaseContentPage<NewsViewModel>
 		ToolbarItems.Add(new ToolbarItem { Command = new AsyncRelayCommand(NavigateToLayoutsPage), Order = ToolbarItemOrder.Secondary }.Text("Layouts"));
 		ToolbarItems.Add(new ToolbarItem { Command = new AsyncRelayCommand(NavigateToSubmitStoryPage), Order = ToolbarItemOrder.Secondary }.Text("Submit"));
 
-		Build();
-	}
-
-	enum Row { Header, Stories }
-
-	[MemberNotNull(nameof(refreshView))]
-	public override void Build()
-	{
 		Content = new Grid()
 			.SafeAreaEdges(left: SafeAreaRegions.Container, top: SafeAreaRegions.Container, right: SafeAreaRegions.Container, bottom: SafeAreaRegions.None)
 			.RowDefinitions(
