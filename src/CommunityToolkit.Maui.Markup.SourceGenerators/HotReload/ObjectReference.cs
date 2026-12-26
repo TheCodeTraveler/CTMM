@@ -47,14 +47,22 @@ sealed class ObjectReferenceFinder(CodeSymbols symbols, KeptValues keptValues)
 
 	public bool IsContent(ExpressionSyntax target) => Find(target).Places is [ObjectReference.Content, ..];
 
-	public ObjectReference Find(ExpressionSyntax expression) => expression switch
+	/// <summary>The expression without parentheses, casts and !, and without the targets of an assignment: they don't change which object it is</summary>
+	public static ExpressionSyntax GetInnerExpression(ExpressionSyntax expression) => expression switch
 	{
-		ParenthesizedExpressionSyntax parenthesized => Find(parenthesized.Expression),
-		CastExpressionSyntax cast => Find(cast.Expression),
-		BinaryExpressionSyntax conversion when conversion.IsKind(SyntaxKind.AsExpression) => Find(conversion.Left),
-		PostfixUnaryExpressionSyntax suppression when suppression.IsKind(SyntaxKind.SuppressNullableWarningExpression) => Find(suppression.Operand),
+		ParenthesizedExpressionSyntax parenthesized => GetInnerExpression(parenthesized.Expression),
+		CastExpressionSyntax cast => GetInnerExpression(cast.Expression),
+		BinaryExpressionSyntax conversion when conversion.IsKind(SyntaxKind.AsExpression) => GetInnerExpression(conversion.Left),
+		PostfixUnaryExpressionSyntax suppression when suppression.IsKind(SyntaxKind.SuppressNullableWarningExpression) => GetInnerExpression(suppression.Operand),
+		AssignmentExpressionSyntax assignment => GetInnerExpression(assignment.Right),
+		_ => expression
+	};
+
+	public static bool IsNull(ExpressionSyntax expression) => GetInnerExpression(expression).IsKind(SyntaxKind.NullLiteralExpression);
+
+	public ObjectReference Find(ExpressionSyntax expression) => GetInnerExpression(expression) switch
+	{
 		AwaitExpressionSyntax awaited => Find(awaited.Expression),
-		AssignmentExpressionSyntax assignment => Find(assignment.Right),
 		ConditionalExpressionSyntax conditional => Find(conditional.WhenTrue).Combine(Find(conditional.WhenFalse)),
 		ThisExpressionSyntax or BaseExpressionSyntax => ObjectReference.To(ObjectReference.Page),
 		SimpleNameSyntax name => FindName(name),
@@ -165,11 +173,14 @@ sealed class ObjectReferenceFinder(CodeSymbols symbols, KeptValues keptValues)
 
 		switch (symbols.GetDeclarations<SyntaxNode>([local]).FirstOrDefault())
 		{
-			case VariableDeclaratorSyntax { Initializer.Value: ExpressionSyntax value } when IsReference(value):
-				return AddOtherName(self, local, Find(value));
-			case VariableDeclaratorSyntax { Initializer.Value: InvocationExpressionSyntax call }:
-				// Changing var first = grid.Children.First(); changes the grid too
-				return self.Combine(Find(call));
+			case VariableDeclaratorSyntax { Initializer.Value: ExpressionSyntax value }:
+				return GetInnerExpression(value) switch
+				{
+					// Changing var first = grid.Children.First(); changes the grid too
+					InvocationExpressionSyntax call => self.Combine(Find(call)),
+					var inner when IsReference(inner) => AddOtherName(self, local, Find(inner)),
+					_ => self
+				};
 			case ForEachStatementSyntax loop:
 				return AddOtherName(self, local, Find(loop.Expression));
 			case SingleVariableDesignationSyntax { Parent: DeclarationPatternSyntax { Parent: IsPatternExpressionSyntax check } }:
@@ -185,15 +196,6 @@ sealed class ObjectReferenceFinder(CodeSymbols symbols, KeptValues keptValues)
 			? self.Combine(other)
 			: other;
 
-	static bool IsReference(ExpressionSyntax value) => value switch
-	{
-		ParenthesizedExpressionSyntax parenthesized => IsReference(parenthesized.Expression),
-		CastExpressionSyntax cast => IsReference(cast.Expression),
-		BinaryExpressionSyntax conversion when conversion.IsKind(SyntaxKind.AsExpression) => IsReference(conversion.Left),
-		PostfixUnaryExpressionSyntax suppression when suppression.IsKind(SyntaxKind.SuppressNullableWarningExpression) => IsReference(suppression.Operand),
-		AssignmentExpressionSyntax assignment => IsReference(assignment.Right),
-		ConditionalAccessExpressionSyntax { WhenNotNull: MemberBindingExpressionSyntax } => true,
-		ThisExpressionSyntax or SimpleNameSyntax or MemberAccessExpressionSyntax or ElementAccessExpressionSyntax => true,
-		_ => false
-	};
+	static bool IsReference(ExpressionSyntax value) =>
+		value is ThisExpressionSyntax or SimpleNameSyntax or MemberAccessExpressionSyntax or ElementAccessExpressionSyntax or ConditionalAccessExpressionSyntax { WhenNotNull: MemberBindingExpressionSyntax };
 }

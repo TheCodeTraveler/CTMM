@@ -109,7 +109,7 @@ sealed class UiStatements
 			AddPlace(references.GetPlace(local), symbols.GetKind(local), holdsCopiedView);
 		}
 
-		foreach (var assignment in statement.Assignments.Where(IsCreatedByCopy))
+		foreach (var assignment in statement.Assignments.Where(assignment => IsCreatedByCopy(assignment, statement)))
 		{
 			AddPlace(assignment.Place, assignment.Kind, holdsCopiedView: false);
 		}
@@ -134,23 +134,22 @@ sealed class UiStatements
 		statement.Changes.Any(change => IsCopied(change.Target))
 		|| statement.Assignments.Any(assignment => assignment.Target is ILocalSymbol && copiedPlaces.Contains(assignment.Place));
 
-	bool CreatesMemberThatUiReads(StatementFacts statement) => statement.Assignments.Any(assignment => readPlaces.Contains(assignment.Place) && IsCreatedByCopy(assignment));
+	bool CreatesMemberThatUiReads(StatementFacts statement) => statement.Assignments.Any(assignment => readPlaces.Contains(assignment.Place) && IsCreatedByCopy(assignment, statement));
 
-	bool IsCreatedByCopy(Assignment assignment) => assignment.Kind switch
+	bool IsCreatedByCopy(Assignment assignment, StatementFacts statement) => assignment.Kind switch
 	{
 		ValueKind.View or ValueKind.Template => assignment.Value is null || !IsNullOrGivenToPage(assignment.Value),
 		// An edit can change readonly double spacing = 10;
-		ValueKind.Value => assignment is { Target: IFieldSymbol { IsReadOnly: true }, Value: ExpressionSyntax value } && IsSameEachTime(value),
+		ValueKind.Value => statement.Constructor is null && assignment is { Target: IFieldSymbol { IsReadOnly: true }, Value: ExpressionSyntax value } && IsSameEachTime(value),
 		_ => false
 	};
 
 	// A view that the page gets from other code stays the same view
-	bool IsNullOrGivenToPage(ExpressionSyntax value) => value switch
+	bool IsNullOrGivenToPage(ExpressionSyntax value) => ObjectReferenceFinder.GetInnerExpression(value) switch
 	{
-		AssignmentExpressionSyntax assignment => IsNullOrGivenToPage(assignment.Right),
 		BinaryExpressionSyntax binary when binary.IsKind(SyntaxKind.CoalesceExpression) && binary.Right is ThrowExpressionSyntax => IsNullOrGivenToPage(binary.Left),
-		SimpleNameSyntax or MemberAccessExpressionSyntax => symbols.GetSymbol(value) is IParameterSymbol or { IsStatic: true },
-		_ => value.IsKind(SyntaxKind.NullLiteralExpression)
+		SimpleNameSyntax or MemberAccessExpressionSyntax => symbols.GetSymbol(ObjectReferenceFinder.GetInnerExpression(value)) is IParameterSymbol or { IsStatic: true },
+		var inner => inner.IsKind(SyntaxKind.NullLiteralExpression)
 	};
 
 	bool IsSameEachTime(ExpressionSyntax value) => value.DescendantNodesAndSelf(static node => node is not AnonymousFunctionExpressionSyntax)

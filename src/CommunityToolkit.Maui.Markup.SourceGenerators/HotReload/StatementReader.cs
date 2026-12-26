@@ -72,7 +72,7 @@ sealed class StatementReader : CSharpSyntaxWalker
 	public static IEnumerable<AssignmentExpressionSyntax> FindContentAssignments(SyntaxNode code, ObjectReferenceFinder references) => code.DescendantNodesAndSelf()
 		.OfType<AssignmentExpressionSyntax>()
 		.Where(assignment => assignment.Parent is not InitializerExpressionSyntax && assignment.IsKind(SyntaxKind.SimpleAssignmentExpression)
-			&& references.IsContent(assignment.Left) && !assignment.Right.IsKind(SyntaxKind.NullLiteralExpression));
+			&& references.IsContent(assignment.Left) && !ObjectReferenceFinder.IsNull(assignment.Right));
 
 	/// <summary>nameof is a constant, so it uses nothing at run time</summary>
 	public static bool IsInsideNameOf(SyntaxNode node) => node.Ancestors().Any(static ancestor => ancestor is InvocationExpressionSyntax call && IsNameOf(call));
@@ -180,7 +180,7 @@ sealed class StatementReader : CSharpSyntaxWalker
 			return;
 		}
 
-		var isResultUsed = node != unusedResult;
+		var isResultUsed = node != unusedResult || node.ArgumentList.Arguments.Any(static argument => argument.RefKindKeyword.IsKind(SyntaxKind.OutKeyword));
 		var given = VisitAndGetGivenValues(node.ArgumentList);
 
 		if (node.Expression is MemberAccessExpressionSyntax access)
@@ -578,7 +578,7 @@ sealed class StatementReader : CSharpSyntaxWalker
 
 	void ReadAssignedMember(ExpressionSyntax target, ExpressionSyntax? value)
 	{
-		if (references.IsContent(target) && value?.IsKind(SyntaxKind.NullLiteralExpression) is not true)
+		if (references.IsContent(target) && (value is null || !ObjectReferenceFinder.IsNull(value)))
 		{
 			facts.SetsContent = true;
 		}

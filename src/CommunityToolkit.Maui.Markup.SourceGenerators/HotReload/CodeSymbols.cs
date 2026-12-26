@@ -58,6 +58,9 @@ sealed class CodeSymbols(INamedTypeSymbol type, Compilation compilation, Cancell
 		_ => ValueKind.State
 	};
 
+	/// <summary>Whether the code of the symbol is in this project. An IDE also shows the code of the projects that this one references</summary>
+	public bool IsInThisProject(ISymbol symbol) => symbol.DeclaringSyntaxReferences.Any(IsInThisProject);
+
 	/// <summary>Whether the class or one of its base classes declares the member</summary>
 	public bool IsOwnMember(ISymbol member) =>
 		GetTypeAndBaseTypes().Any(current => SymbolEqualityComparer.Default.Equals(current.OriginalDefinition, member.ContainingType?.OriginalDefinition));
@@ -73,7 +76,7 @@ sealed class CodeSymbols(INamedTypeSymbol type, Compilation compilation, Cancell
 	/// <summary>The declarations that the developer wrote, always in the same order</summary>
 	public IEnumerable<T> GetDeclarations<T>(IEnumerable<ISymbol> symbols) where T : SyntaxNode => symbols
 		.SelectMany(static symbol => (symbol is IMethodSymbol { PartialImplementationPart: IMethodSymbol implementation } ? implementation : symbol).DeclaringSyntaxReferences)
-		.Where(reference => !IsGeneratedFile(reference.SyntaxTree))
+		.Where(reference => IsInThisProject(reference) && !IsGeneratedFile(reference.SyntaxTree))
 		.Select(reference => reference.GetSyntax(token))
 		.OfType<T>()
 		.OrderBy(static declaration => declaration.SyntaxTree.FilePath, StringComparer.Ordinal)
@@ -162,6 +165,8 @@ sealed class CodeSymbols(INamedTypeSymbol type, Compilation compilation, Cancell
 		}
 	}
 
+	bool IsInThisProject(SyntaxReference reference) => compilation.ContainsSyntaxTree(reference.SyntaxTree);
+
 	static ISymbol? FindCandidate(SyntaxNode node, SymbolInfo info)
 	{
 		if (node is not InvocationExpressionSyntax call)
@@ -177,7 +182,7 @@ sealed class CodeSymbols(INamedTypeSymbol type, Compilation compilation, Cancell
 	{
 		var definition = ((symbol as IMethodSymbol)?.ReducedFrom ?? symbol).OriginalDefinition;
 
-		return !definition.DeclaringSyntaxReferences.IsEmpty && definition.DeclaringSyntaxReferences.All(reference => IsGeneratedFile(reference.SyntaxTree));
+		return IsInThisProject(definition) && definition.DeclaringSyntaxReferences.All(reference => IsGeneratedFile(reference.SyntaxTree));
 	}
 
 	bool IsGeneratedFile(SyntaxTree tree)

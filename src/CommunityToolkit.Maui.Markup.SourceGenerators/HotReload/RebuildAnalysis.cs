@@ -233,10 +233,10 @@ sealed class RebuildAnalysis
 	{
 		for (var current = type.BaseType; current is not null; current = current.BaseType)
 		{
-			// A class from another assembly has no source, but it has the method when its rebuild was generated
-			var hasContent = current.DeclaringSyntaxReferences.IsEmpty
-				? !current.GetMembers(GetNameOfRebuildMethod(current)).IsEmpty
-				: new RebuildAnalysis(current.OriginalDefinition, compilation, token).HasContent();
+			// A class of another project has the method when its rebuild was generated
+			var hasContent = symbols.IsInThisProject(current)
+				? new RebuildAnalysis(current.OriginalDefinition, compilation, token).HasContent()
+				: !current.GetMembers(GetNameOfRebuildMethod(current)).IsEmpty;
 
 			if (hasContent)
 			{
@@ -253,15 +253,15 @@ sealed class RebuildAnalysis
 
 	RebuildResult AnalyzeChangesOfBaseContent(ImmutableArray<ImmutableArray<StatementFacts>> constructors, INamedTypeSymbol baseClass)
 	{
-		var isInSource = !baseClass.DeclaringSyntaxReferences.IsEmpty;
-		if (isInSource && !HasAttribute(baseClass))
+		var isInThisProject = symbols.IsInThisProject(baseClass);
+		if (isInThisProject && !HasAttribute(baseClass))
 		{
 			var result = Fail(RebuildFailureReason.BaseClassWithoutAttribute, baseClass.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat));
 
 			return result with { Failure = result.Failure is RebuildFailure failure ? failure with { BaseClass = baseClass } : null };
 		}
 
-		var baseAnalysis = isInSource ? new RebuildAnalysis(baseClass.OriginalDefinition, compilation, token) : null;
+		var baseAnalysis = isInThisProject ? new RebuildAnalysis(baseClass.OriginalDefinition, compilation, token) : null;
 		var placesOfBaseClass = baseAnalysis?.FindCreatedMembers() ?? [];
 		var changing = constructors.Where(statements => new UiStatements(statements, placesOfBaseClass, symbols, references, keptValues).Copied.Any()).ToImmutableArray();
 
