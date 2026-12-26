@@ -114,6 +114,18 @@
   <data name="ShellCallIgnoredLimitAdvice" xml:space="preserve">
     <value>, or limit the call with {0}</value>
   </data>
+  <data name="UnsupportedCallTitle" xml:space="preserve">
+    <value>Call that does nothing on a platform</value>
+  </data>
+  <data name="UnsupportedCallDescription" xml:space="preserve">
+    <value>On this platform, .NET MAUI does nothing with this call. A DatePicker's calendar and a Picker's list still open for the user's own click, and a TimePicker has no clock to open. Hide a button that would only open the control there.</value>
+  </data>
+  <data name="UnsupportedCallMessageFormat" xml:space="preserve">
+    <value>'{0}({1})' on '{2}' does nothing on {3}.{4}</value>
+  </data>
+  <data name="UnsupportedCallLimitAdvice" xml:space="preserve">
+    <value> Limit the call with {0}.</value>
+  </data>
   <data name="EveryPlatform" xml:space="preserve">
     <value>every platform</value>
   </data>

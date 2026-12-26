@@ -367,6 +367,42 @@ namespace CommunityToolkit.Maui.Markup.Analyzers {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Call that does nothing on a platform.
+        /// </summary>
+        internal static string UnsupportedCallTitle {
+            get {
+                return ResourceManager.GetString("UnsupportedCallTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to On this platform, .NET MAUI does nothing with this call. A DatePicker&apos;s calendar and a Picker&apos;s list still open for the user&apos;s own click, and a TimePicker has no clock to open. Hide a button that would only open the control there..
+        /// </summary>
+        internal static string UnsupportedCallDescription {
+            get {
+                return ResourceManager.GetString("UnsupportedCallDescription", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to &apos;{0}({1})&apos; on &apos;{2}&apos; does nothing on {3}.{4}.
+        /// </summary>
+        internal static string UnsupportedCallMessageFormat {
+            get {
+                return ResourceManager.GetString("UnsupportedCallMessageFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to  Limit the call with {0}.
+        /// </summary>
+        internal static string UnsupportedCallLimitAdvice {
+            get {
+                return ResourceManager.GetString("UnsupportedCallLimitAdvice", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to every platform.
         /// </summary>
         internal static string EveryPlatform {
