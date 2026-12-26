@@ -142,6 +142,50 @@ public class RebuildOnHotReloadFixAllTests
 		await AssertEveryClassGetsRebuildAsync(solution);
 	}
 
+	// An app for several platforms compiles the same file once for each, with other fields in its #if blocks
+	[Test]
+	public async Task FixAll_WithOtherFieldsForEachPlatform_DeclaresTheNewFieldForAllOfThem()
+	{
+		// Arrange
+		using var workspace = new AdhocWorkspace();
+		var solution = workspace.CurrentSolution;
+		foreach (var platform in new[] { "IOS", "ANDROID" })
+		{
+			var project = await ObjectInitializerWorkspace.CreateProjectInfo(platform, "DEBUG", platform);
+			solution = solution.AddProject(project).AddDocument(DocumentId.CreateNewId(project.Id), "Page.cs", usings + """
+				[RebuildOnHotReload]
+				partial class Page : ContentPage
+				{
+					public Page(string title) => Content = new Label().Text(title + buttonSize);
+
+				#if IOS
+					int buttonSize = 96;
+				#else
+					int buttonSize = 56;
+				#endif
+				}
+				""", filePath: "/app/Page.cs");
+		}
+
+		Assert.That(workspace.TryApplyChanges(solution), Is.True);
+
+		// Act
+		var fixedSolution = await FixEverythingAsync(workspace.CurrentSolution, isReversed: false);
+
+		// Assert
+		foreach (var project in fixedSolution.Projects)
+		{
+			var compilation = await project.GetCompilationAsync(TestContext.CurrentContext.CancellationToken) ?? throw new InvalidOperationException("No compilation");
+			var diagnostics = await GetDiagnosticsAsync(project);
+
+			Assert.Multiple(() =>
+			{
+				Assert.That(diagnostics, Is.Empty);
+				Assert.That(compilation.GetDiagnostics(TestContext.CurrentContext.CancellationToken).Where(static diagnostic => diagnostic.Severity is DiagnosticSeverity.Error), Is.Empty);
+			});
+		}
+	}
+
 	static async Task<AdhocWorkspace> CreateWorkspaceAsync(params string[] projectNames)
 	{
 		var workspace = new AdhocWorkspace();

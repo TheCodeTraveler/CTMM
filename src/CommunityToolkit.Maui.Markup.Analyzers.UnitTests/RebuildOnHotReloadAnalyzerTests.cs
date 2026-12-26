@@ -68,4 +68,14 @@ public class RebuildOnHotReloadAnalyzerTests
 		// Act & Assert
 		await VerifyAnalyzerAsync(Source("[RebuildOnHotReload] class {|#0:INFO|} : ContentPage { public INFO() => Content = new Label(); }"), expected);
 	}
+	// A Grid has no Content, so the message can't only say to set it
+	[Test]
+	public async Task Message_ForAViewWithoutContent_SaysWhereTheAttributeGoes()
+	{
+		// Arrange
+		var expected = Diagnostic().WithLocation(0).WithMessage("'Card' isn't rebuilt after a Hot Reload, because neither a constructor nor exactly one void method without parameters sets its Content. An override such as OnAppearing doesn't count. Set Content there. A class without Content, such as a Grid or a Shell, can't be rebuilt itself: put [RebuildOnHotReload] on the pages or views with Content instead.");
+
+		// Act & Assert
+		await VerifyAnalyzerAsync(Source("[RebuildOnHotReload] partial class {|#0:Card|} : Grid { public Card(string title) => Children.Add(new Label().Text(title)); }"), expected);
+	}
 }

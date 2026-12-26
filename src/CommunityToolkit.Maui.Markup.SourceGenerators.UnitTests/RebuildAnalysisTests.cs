@@ -1091,6 +1091,71 @@ class RebuildAnalysisTests
 		Assert.That(GetStatements(result), Is.EqualTo(new[] { "var init = new List<string>();", "init.Add(this.INFO);", "Content = new Label { Text = this.INFO + \"info\", BindingContext = init };" }));
 	}
 
+	// FluidNav: the override that sets Content returns early unless the screen size changed, so a copy that calls it would never show an edit
+	const string fluidView = "public abstract class FluidView : ContentView { public FluidView() { Content = GetView(); OnBreakpointChanged(); } public int Breakpoint => 1; public abstract View GetView(); public virtual void OnBreakpointChanged() { } }";
+
+	const string playlist = """
+		[RebuildOnHotReload]
+		partial class Page : FluidView
+		{
+			bool isLargeScreen;
+			public override View GetView() => new Label();
+			public override void OnBreakpointChanged()
+			{
+				if (isLargeScreen == Breakpoint >= 3) { return; }
+				isLargeScreen = Breakpoint >= 3;
+				Content = GetView();
+			}
+		}
+		""";
+
+	[Test]
+	public void OverrideThatCanReturnBeforeContent_OfABaseViewInThisProject_ReportsTheBaseClass()
+	{
+		// Arrange
+		var compilation = Compile($"{fluidView}\n{playlist}");
+
+		// Act
+		var result = Analyze(compilation);
+
+		// Assert
+		Assert.That(result.Failure?.Reason, Is.EqualTo(RebuildFailureReason.BaseClassWithoutAttribute));
+	}
+
+	[Test]
+	public void OverrideThatCanReturnBeforeContent_OfABaseViewInAnotherAssembly_IsNotRun()
+	{
+		// Arrange
+		var library = GeneratorTestHost.CreateCompilation("Library", [GeneratorTestHost.Parse($"{usings}\n{fluidView}", "Library.cs", debugOptions)]);
+		using var assembly = new MemoryStream();
+		var emitted = library.Emit(assembly);
+		var page = GeneratorTestHost.Parse($"{usings}\n{playlist}", "Page.cs", debugOptions);
+		var compilation = GeneratorTestHost.CreateCompilation("App", [page], [MetadataReference.CreateFromImage(assembly.ToArray())]);
+
+		// Act
+		var result = Analyze(compilation);
+
+		// Assert
+		Assert.Multiple(() =>
+		{
+			Assert.That(emitted.Success, Is.True, string.Join("\n", emitted.Diagnostics));
+			Assert.That(result.Failure?.Reason, Is.EqualTo(RebuildFailureReason.NoContent));
+		});
+	}
+
+	[Test]
+	public void MethodThatReplacesTheContentOfABasePageWithoutTheAttribute_IsNotRun()
+	{
+		// Arrange
+		var compilation = Compile("class BasePage : ContentPage { public BasePage() => Content = new Grid(); }\n[RebuildOnHotReload] partial class Page : BasePage { void ShowError() => Content = new Label(); }");
+
+		// Act
+		var result = Analyze(compilation);
+
+		// Assert
+		Assert.That(result.Failure?.Reason, Is.EqualTo(RebuildFailureReason.BaseClassWithoutAttribute));
+	}
+
 	static string[] GetStatements(RebuildResult result) => [.. (result.Copy?.Parts ?? []).SelectMany(static part => part.Statements).Select(static statement => statement.ReplaceLineEndings("\n").Trim())];
 
 	static CSharpCompilation Compile(string declarations) =>
