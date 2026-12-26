@@ -52,9 +52,16 @@ class RebuildOnHotReloadGenerator : IIncrementalGenerator
 			}
 
 			// .NET Hot Reload refuses an edit that adds or removes this interface, and then every later edit in the app. So the class also has it while it has a problem, or no UI of its own
-			return RebuildAnalysis.CanGetGeneratedCode(type, token) && (!result.InheritsRebuild || RebuildAnalysis.InheritsGeneratedCode(type, context.SemanticModel.Compilation, token))
-				? ImmutableArray.Create(new RebuildModel(GetHintName(type, ""), Emit(type, new(context.TargetNode, []), "", GetRebuildContent(result.InheritsRebuild ? "base.__RebuildContent(shouldRunOnDisappearing, shouldRunOnAppearing);" : "", needsOnAppearing: false), context.SemanticModel)))
-				: ImmutableArray<RebuildModel>.Empty;
+			if (!RebuildAnalysis.CanGetGeneratedCode(type, token) || (result.InheritsRebuild && !RebuildAnalysis.InheritsGeneratedCode(type, context.SemanticModel.Compilation, token)))
+			{
+				return ImmutableArray<RebuildModel>.Empty;
+			}
+
+			var methods = result.InheritsRebuild
+				? GetRebuildContent("base.__RebuildContent(shouldRunOnDisappearing, shouldRunOnAppearing);", needsOnAppearing: false)
+				: GetOwnRebuildMethods(type, calls: "", needsOnAppearing: false);
+
+			return ImmutableArray.Create(new RebuildModel(GetHintName(type, ""), Emit(type, new(context.TargetNode, []), "", methods, context.SemanticModel)));
 		}
 		catch (Exception exception) when (exception is not OperationCanceledException)
 		{
@@ -125,7 +132,7 @@ class RebuildOnHotReloadGenerator : IIncrementalGenerator
 		}
 
 		// C# lets only a constructor or an init accessor assign readonly fields, and code can call an init accessor only while it creates the object.
-		// UnsafeAccessor calls it on the page that is on screen
+		// Reflection calls it on the page that is on screen. An UnsafeAccessor would be an extern method, which .NET Hot Reload refuses to add, also in a new page
 		builder.Append($$"""
 			[global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
 			byte __HotReloadContent{{suffix}}
@@ -158,7 +165,6 @@ class RebuildOnHotReloadGenerator : IIncrementalGenerator
 
 	static string GetRebuildMethods(INamedTypeSymbol type, RebuildCopy copy, List<string> suffixes)
 	{
-		// Code can call an init accessor only while it creates the object. UnsafeAccessor could call it too, but .NET Hot Reload refuses an edit that adds an extern method, also in a new page
 		var className = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
 		var calls = suffixes.Select(suffix => $"typeof({className}).GetProperty(\"__HotReloadContent{suffix}\", global::System.Reflection.BindingFlags.Instance | global::System.Reflection.BindingFlags.NonPublic).SetMethod.Invoke(this, global::System.Reflection.BindingFlags.DoNotWrapExceptions, null, new object[] {{ (byte)0 }}, null);").ToList();
 		if (copy.BaseClass is INamedTypeSymbol baseClass)
@@ -166,20 +172,25 @@ class RebuildOnHotReloadGenerator : IIncrementalGenerator
 			calls.Insert(copy.Parts.Count(static part => part.RunsBeforeBaseClass), $"this.{RebuildAnalysis.GetNameOfRebuildMethod(baseClass)}();");
 		}
 
+		return GetOwnRebuildMethods(type, string.Join("\n", calls), copy.NeedsOnAppearing);
+	}
+
+	static string GetOwnRebuildMethods(INamedTypeSymbol type, string calls, bool needsOnAppearing)
+	{
 		if (type.IsSealed)
 		{
-			return GetRebuildContent(string.Join("\n", calls), copy.NeedsOnAppearing);
+			return GetRebuildContent(calls, needsOnAppearing);
 		}
 
 		// A derived class that only changes this Content calls the method first
 		var method = RebuildAnalysis.GetNameOfRebuildMethod(type);
 
 		return $$"""
-			{{GetRebuildContent($"this.{method}();", copy.NeedsOnAppearing)}}
+			{{GetRebuildContent($"this.{method}();", needsOnAppearing)}}
 			[global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
 			protected void {{method}}()
 			{
-			{{string.Join("\n", calls)}}
+			{{calls}}
 			}
 
 			""";

@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Globalization;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using NUnit.Framework;
 
 namespace CommunityToolkit.Maui.Markup.SourceGenerators.UnitTests;
@@ -323,6 +324,77 @@ class RebuildOnHotReloadGeneratorTests
 			Assert.That(files.Single().Text, Does.Contain("using Text = global::System.Text.StringBuilder;"));
 		});
 	}
+
+	// The edit that a developer makes while the app runs brings a problem. .NET Hot Reload refuses an edit that removes one of these members, and then every later edit in the app
+	static IEnumerable<TestCaseData> EditsThatBringAProblem()
+	{
+		foreach (var modifier in new[] { "", "sealed " })
+		{
+			yield return Edit("ConstructorParameterInTheUi", modifier + "partial class Page : ContentPage { public Page(string title) => Content = new Label(); }", "Content = new Label()", "Content = new Label().Text(title)");
+			yield return Edit("OtherWorkInTheMethodThatReturnsTheUi", modifier + "partial class Page : ContentPage { public Page() => Content = Create(); View Create() { return new Label(); } }", "return new Label();", "ToolbarItems.Add(new ToolbarItem()); return new Label();");
+			yield return Edit("SetBindingWithALambda", modifier + "partial class Page : ContentPage { public Page() { Content = new Label(); } }", "new Label();", "new Label(); Content.SetBinding(Label.TextProperty, static (string text) => text);");
+			yield return Edit("ContentCommentedOut", modifier + "partial class Page : ContentPage { public Page() { Content = new Label(); } }", "Content = new Label();", "/* Content = new Label(); */");
+		}
+
+		yield return Edit("ProblemInTheBasePage", "[RebuildOnHotReload] partial class BasePage : ContentPage { public BasePage(string title) => Content = new Label(); }\n[RebuildOnHotReload] partial class Page : BasePage { public Page() : base(\"a\") => Padding = 1; }", "Content = new Label()", "Content = new Label().Text(title)");
+		yield return Edit("ProblemInTheBasePageOfAPageWithItsOwnContent", "[RebuildOnHotReload] partial class BasePage : ContentPage { public BasePage(string title) => Content = new Label(); }\n[RebuildOnHotReload] partial class Page : BasePage { public Page() : base(\"a\") => Content = new Button(); }", "Content = new Label()", "Content = new Label().Text(title)");
+
+		static TestCaseData Edit(string name, string declarations, string oldCode, string newCode) =>
+			new TestCaseData(declarations.Contains("[RebuildOnHotReload]", StringComparison.Ordinal) ? declarations : Attribute(declarations), oldCode, newCode).SetArgDisplayNames(name, declarations.StartsWith("sealed", StringComparison.Ordinal) ? "Sealed" : "NotSealed");
+	}
+
+	[TestCaseSource(nameof(EditsThatBringAProblem))]
+	public void EditThatBringsAProblem_KeepsTheGeneratedMembers(string declarations, string oldCode, string newCode)
+	{
+		// Arrange
+		var before = Source(declarations);
+		var after = before.Replace(oldCode, newCode, StringComparison.Ordinal);
+
+		// Act
+		var (errorsBefore, filesBefore) = Generate([before]);
+		var (errorsAfter, filesAfter) = Generate([after]);
+
+		// Assert
+		Assert.Multiple(() =>
+		{
+			Assert.That(after, Is.Not.EqualTo(before));
+			Assert.That(errorsBefore, Is.Empty);
+			Assert.That(errorsAfter, Is.Empty);
+			Assert.That(GetMembers(filesBefore), Has.Some.Contains("__RebuildContent(bool"));
+			Assert.That(GetMembers(filesAfter), Is.EquivalentTo(GetMembers(filesBefore)));
+		});
+	}
+
+	[Test]
+	public void AttributeOnAStaticClass_GetsNoGeneratedCode()
+	{
+		// Arrange
+		var source = Source(Attribute("static partial class Page { }"));
+
+		// Act
+		var (errors, files) = Generate([source]);
+
+		// Assert
+		Assert.Multiple(() =>
+		{
+			Assert.That(errors, Is.Empty);
+			Assert.That(files, Is.Empty);
+		});
+	}
+
+	// Every member of every generated file, with its type and the interfaces of the type
+	static List<string> GetMembers(List<(string HintName, string Text)> files) =>
+	[
+		.. files.SelectMany(file => CSharpSyntaxTree.ParseText(file.Text, debugOptions).GetRoot().DescendantNodes().OfType<TypeDeclarationSyntax>())
+			.SelectMany(static type => type.Members.Where(static member => member is not BaseTypeDeclarationSyntax).Select(member => $"{type.Identifier.Text} {type.BaseList}: {GetSignature(member)}"))
+	];
+
+	static string GetSignature(MemberDeclarationSyntax member) => member switch
+	{
+		MethodDeclarationSyntax method => $"{method.Modifiers} {method.ReturnType} {method.Identifier.Text}{method.ParameterList}",
+		PropertyDeclarationSyntax property => $"{property.Modifiers} {property.Type} {property.Identifier.Text}",
+		_ => member.ToString()
+	};
 
 	static string Attribute(string declarations) => $"[RebuildOnHotReload] {declarations}";
 
