@@ -473,6 +473,41 @@ class RebuildOnHotReloadGeneratorTests
 	}
 
 	[Test]
+	public void PartialDerivedPageWithoutContent_CallsTheRebuildOfItsBasePage()
+	{
+		// Arrange
+		var source = Source("[RebuildOnHotReload] partial class BasePage : ContentPage { public BasePage() => Content = new Label(); }\n[RebuildOnHotReload] partial class Page : BasePage { public Page() => Title = \"a\"; }");
+
+		// Act
+		var (errors, files) = Generate([source]);
+
+		// Assert
+		Assert.Multiple(() =>
+		{
+			Assert.That(errors, Is.Empty);
+			Assert.That(files.Single(static file => file.HintName.Contains(".Page_", StringComparison.Ordinal)).Text, Does.Contain("base.__RebuildContent(shouldRunOnDisappearing, shouldRunOnAppearing);"));
+		});
+	}
+
+	// The base page has no __RebuildContent, so a call of it wouldn't compile
+	[Test]
+	public void PartialDerivedPageOfABasePageThatIsNotPartial_GetsNoGeneratedCode()
+	{
+		// Arrange
+		var source = Source("[RebuildOnHotReload] class BasePage : ContentPage { public BasePage() => Content = new Label(); }\n[RebuildOnHotReload] partial class Page : BasePage { public Page() => Title = \"a\"; }");
+
+		// Act
+		var (errors, files) = Generate([source]);
+
+		// Assert
+		Assert.Multiple(() =>
+		{
+			Assert.That(errors, Is.Empty);
+			Assert.That(files, Is.Empty);
+		});
+	}
+
+	[Test]
 	public void AttributeOnAStaticClass_GetsNoGeneratedCode()
 	{
 		// Arrange

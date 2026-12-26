@@ -283,6 +283,14 @@ class RebuildAnalysisTests
 			View Header => new Label();
 			public Page() => Content = new VerticalStackLayout { Header.TapGesture(() => Title = "a") };
 			""", """Content = new VerticalStackLayout { Header.TapGesture(() => Title = "a") };""");
+		yield return Copied("ForEachWithAReturnThatDoesNotEndTheConstructor", """
+			readonly Model _model = new();
+			public Page()
+			{
+				_model.Items.ToList().ForEach(name => { if (name.Length is 0) { return; } _model.Attach(name); });
+				Content = new Label();
+			}
+			""", "Content = new Label();");
 		yield return Copied("DebugOutputAndArgumentChecks", """
 			readonly Model _model = new();
 			public Page() => Content = CreateContent(_model);
@@ -682,6 +690,25 @@ class RebuildAnalysisTests
 			View? header;
 			View Header => header ??= new Label();
 			public Page() => Content = new VerticalStackLayout { Header.TapGesture(() => Title = "a") };
+			""");
+		yield return Failure("GestureOnAViewThatThePageGets", RebuildFailureReason.OtherWork, "_header.TapGesture(() => Title = \"a\")", [], """
+			readonly View _header;
+			public Page(View header)
+			{
+				_header = header;
+				Content = new VerticalStackLayout { _header.TapGesture(() => Title = "a") };
+			}
+			""");
+		yield return Failure("TimerWhoseHandlerReadsTheViewModel", RebuildFailureReason.ViewInHandler, "label.Text = _vm.Name", ["label"], """
+			readonly Model _vm = new();
+			public Page()
+			{
+				var label = new Label();
+				var timer = Dispatcher.CreateTimer();
+				timer.Tick += (_, _) => label.Text = _vm.Name;
+				timer.Start();
+				Content = label;
+			}
 			""");
 		yield return Failure("ToolbarItemNextToTheContent", RebuildFailureReason.OtherWork, "ToolbarItems.Add(new ToolbarItem())", [], """
 			public Page()
