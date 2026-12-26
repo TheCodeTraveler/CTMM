@@ -188,6 +188,8 @@ MCTM011 is an error for an async handler that is passed to an `On<Event>` method
 
 MCTM024 is a warning for a class with `[RebuildOnHotReload]` that gets no rebuild after a Hot Reload, with the reason. The analyzer and the source generator share the files in `src/CommunityToolkit.Maui.Markup.SourceGenerators/HotReload`, so what the generator skips is what the analyzer reports. Start with `RebuildAnalysis.cs`: its summary says what each of the other files does. A code fix is offered only when its result compiles and gets past the reason, and there is none when moving or changing code would change what the app does.
 
+The same analysis decides which pages run `OnDisappearing` and `OnAppearing` again around the rebuild: those whose `OnAppearing` uses a view that the rebuild creates again (`NeedsOnAppearing`). `RebuildOnAppearingTests` has one case for each way of using a view, and one for each `OnAppearing` that stays out. `CommunityToolkitMetadataUpdateHandler` decides which pages are on screen, and reads the attribute's arguments at run time.
+
 ### CommunityToolkit.Maui.Markup.UnitTests
 
 NUnit tests for the library and the source generators' output: `dotnet run -c Release --project src/CommunityToolkit.Maui.Markup.UnitTests`. `EventMethodTests` finds the `On<Event>` methods in the DLL and runs each one, so it tests a new event too. `Mocks/RecordingSynchronizationContext` records what an async handler throws.

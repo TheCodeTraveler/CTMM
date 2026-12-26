@@ -88,6 +88,43 @@ public class RebuildOnHotReloadCodeFixTests
 		await VerifyFixAsync(source, fixedSource, Expected("NotPartial", 0, "First", "First"), Expected("NotPartial", 1, "Second", "Second"));
 	}
 
+	// It would inherit the rebuild of its base page, but not a second run of its own OnAppearing
+	[Test]
+	public async Task NotPartialFix_ForAPageThatFillsTheViewOfItsBasePageInOnAppearing_RunsOnAppearingAgain()
+	{
+		// Arrange
+		const string basePage = """
+			[RebuildOnHotReload]
+			partial class BasePage : ContentPage
+			{
+				protected Label title = new();
+				public BasePage() => Content = title;
+			}
+			""";
+		var source = Source($$"""
+			{{basePage}}
+			[RebuildOnHotReload]
+			class {|#0:Page|} : BasePage
+			{
+				protected override void OnAppearing() => title.Text = "a";
+			}
+			""");
+		var fixedSource = Source($$"""
+			{{basePage}}
+			[RebuildOnHotReload]
+			partial class Page : BasePage
+			{
+				protected override void OnAppearing() => title.Text = "a";
+			}
+			""");
+
+		// Act
+		await VerifyCodeFixAsync(source, [Expected("NotPartial", 0, "Page", "Page")], fixedSource);
+
+		// Assert
+		Assert.That(await AssertGetsRebuildAsync(fixedSource), Does.Contain("this.OnAppearing();"));
+	}
+
 	[Test]
 	public async Task FileLocalFix_RemovesFile()
 	{
