@@ -9,3 +9,4 @@ MCTM007 | Usage    | Info     | Object initializer sets properties that have a M
 MCTM011 | Usage    | Error    | Async handler for an event that doesn't wait for it
 MCTM019 | Usage    | Error    | Shell call that makes .NET MAUI crash
 MCTM020 | Usage    | Warning  | Shell setting that .NET MAUI ignores
+MCTM022 | Usage    | Warning  | Call that does nothing on a platform

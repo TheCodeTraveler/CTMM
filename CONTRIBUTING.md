@@ -168,6 +168,8 @@ MCTM019 is an error for a Shell call that makes .NET MAUI crash: a `Shell...` me
 * **No diagnostic for a setting that a platform never has,** such as `ShellNavBarHasShadow` on Windows. Nothing the developer changes would make it work there, so the XML docs name the platforms instead.
 * **The code fixes** set the value on the object that works, limit the call with `OperatingSystem.Is...`, or remove it. They offer a move only when the code shows which object is meant.
 
+MCTM022 is a warning for a Markup call that .NET MAUI does nothing with on a platform: `IsOpen` of a `DatePicker` or a `TimePicker` on Mac Catalyst, and `IsOpen(false)` of a `Picker` there. `UnsupportedCall` lists these calls, each with the reason in a comment, so remove a row when .NET MAUI fixes it. `UnsupportedCallAnalyzer` reads the platform and the `OperatingSystem.Is...` checks as MCTM020 does (`PlatformChecks`), and its code fix limits the call in the same way (`CallLimiter`). A `Bind` isn't reported, because a binding also tells the view model what the user did. Only .NET MAUI's own controls are reported, because an app's subclass can make the call work with its own handler. A value that an `OperatingSystem.Is...` check makes `false` there isn't reported either.
+
 ### CommunityToolkit.Maui.Markup.UnitTests
 
 NUnit tests for the library and the source generators' output: `dotnet run -c Release --project src/CommunityToolkit.Maui.Markup.UnitTests`. `EventMethodTests` finds the `On<Event>` methods in the DLL and runs each one, so it tests a new event too. `Mocks/RecordingSynchronizationContext` records what an async handler throws.

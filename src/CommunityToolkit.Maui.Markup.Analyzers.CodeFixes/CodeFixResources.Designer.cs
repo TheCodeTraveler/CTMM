@@ -155,5 +155,14 @@ namespace CommunityToolkit.Maui.Markup.Analyzers {
                 return ResourceManager.GetString("FixAllShellCallsTitle", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Fix all calls that do nothing on a platform.
+        /// </summary>
+        internal static string FixAllUnsupportedCallsTitle {
+            get {
+                return ResourceManager.GetString("FixAllUnsupportedCallsTitle", resourceCulture);
+            }
+        }
     }
 }
