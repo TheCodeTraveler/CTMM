@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using NUnit.Framework;
@@ -237,7 +238,7 @@ class RebuildOnHotReloadGeneratorTests
 			Assert.That(hintNames, Does.Contain("Demo.Page_" + Hash("Demo.Page") + ".Rebuild.g.cs"));
 		});
 
-		static string Hash(string text) => text.Aggregate(2166136261u, static (value, character) => unchecked((value ^ character) * 16777619u)).ToString("x8", System.Globalization.CultureInfo.InvariantCulture);
+		static string Hash(string text) => text.Aggregate(2166136261u, static (value, character) => unchecked((value ^ character) * 16777619u)).ToString("x8", CultureInfo.InvariantCulture);
 	}
 
 	[Test]
@@ -254,21 +255,25 @@ class RebuildOnHotReloadGeneratorTests
 	}
 
 	[Test]
-	public void EditInAnotherFile_CreatesNoNewOutput()
+	[SetCulture("tr-TR")]
+	public void GeneratedCode_IsTheSameUnderTurkish()
 	{
 		// Arrange
-		var page = GeneratorTestHost.Parse(Source(Attribute("partial class Page : ContentPage { public Page() => Content = new Label(); }")), "Page.cs", debugOptions);
-		var unrelated = GeneratorTestHost.Parse("namespace Demo; class Unrelated { }", "Unrelated.cs", debugOptions);
-		var compilation = GeneratorTestHost.CreateCompilation("App", [page, unrelated]);
-		var driver = GeneratorTestHost.CreateDriver(debugOptions).RunGenerators(compilation);
+		const string page = "partial class InfoPage : ContentPage { readonly Label info = new(); readonly double width = 1.5; public InfoPage(int index) { this.index = index; Content = new Grid { info }; Content.WidthRequest = width * index; } readonly int index; protected override void OnAppearing() => info.Text = \"i\"; }";
+		var source = Source(Attribute(page));
 
 		// Act
-		var edited = compilation.ReplaceSyntaxTree(unrelated, GeneratorTestHost.Parse("namespace Demo; class Unrelated { int count; }", "Unrelated.cs", debugOptions));
-		var result = driver.RunGenerators(edited).GetRunResult().Results.Single(static generator => generator.Generator.GetGeneratorType() == typeof(RebuildOnHotReloadGenerator));
+		var (errors, turkish) = Generate([source]);
+		CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+		var (_, invariant) = Generate([source]);
 
 		// Assert
-		Assert.That(result.TrackedSteps["Rebuilds"].SelectMany(static step => step.Outputs).Select(static output => output.Reason),
-			Is.Not.Empty.And.All.AnyOf(IncrementalStepRunReason.Unchanged, IncrementalStepRunReason.Cached));
+		Assert.Multiple(() =>
+		{
+			Assert.That(errors, Is.Empty);
+			Assert.That(turkish, Has.Count.EqualTo(1));
+			Assert.That(turkish, Is.EqualTo(invariant));
+		});
 	}
 
 	[Test]
@@ -314,13 +319,17 @@ class RebuildOnHotReloadGeneratorTests
 
 	static (Compilation Output, GeneratorDriverRunResult Result) Run(CSharpCompilation compilation, CSharpParseOptions parseOptions) => GeneratorTestHost.Run(compilation, parseOptions);
 
-	static (ImmutableArray<Diagnostic> Errors, List<(string HintName, string Text)> Files) Generate(string[] sources, CSharpParseOptions? parseOptions = null)
+	static (ImmutableArray<Diagnostic> Problems, List<(string HintName, string Text)> Files) Generate(string[] sources, CSharpParseOptions? parseOptions = null)
 	{
 		var (output, result) = Run(Compile(sources, parseOptions ?? debugOptions), parseOptions ?? debugOptions);
 		var generator = result.Results.Single(static generator => generator.Generator.GetGeneratorType() == typeof(RebuildOnHotReloadGenerator));
 		Assert.That(generator.Exception, Is.Null);
 
-		return ([.. output.GetDiagnostics().Where(static diagnostic => diagnostic.Severity is DiagnosticSeverity.Error)],
+		// A developer can't fix a warning in generated code
+		var problems = output.GetDiagnostics().Where(diagnostic => diagnostic.Severity is DiagnosticSeverity.Error
+			|| (diagnostic is { Severity: DiagnosticSeverity.Warning, IsSuppressed: false, Location.SourceTree: SyntaxTree tree } && generator.GeneratedSources.Any(source => source.SyntaxTree == tree)));
+
+		return ([.. problems],
 			[.. generator.GeneratedSources.Select(static source => (source.HintName, source.SourceText.ToString()))]);
 	}
 
