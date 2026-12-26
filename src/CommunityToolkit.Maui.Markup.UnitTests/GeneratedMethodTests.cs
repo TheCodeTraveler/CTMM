@@ -39,6 +39,9 @@ class GeneratedMethodTests : BaseMarkupTestFixture
 		["RightToLeft.TextRight"] = (TextAlignment.Start, null)
 	};
 
+	// SelectedItem keeps only a value that is in the list
+	static readonly object listedItem = new();
+
 	static readonly string[] alignedControlNames = ["Editor", "Entry", "EntryCell", "Label", "Picker", "SearchBar"];
 
 	static IEnumerable<TestCaseData> GeneratedMethods => GetGeneratedMethods().Select(CreateTestCase);
@@ -358,6 +361,8 @@ class GeneratedMethodTests : BaseMarkupTestFixture
 			"EntryCell" => new DerivedEntryCell(),
 			nameof(Picker) => new DerivedPicker(),
 			nameof(SearchBar) => new DerivedSearchBar(),
+			nameof(DatePicker) => new DerivedDatePicker(),
+			nameof(TimePicker) => new DerivedTimePicker(),
 			nameof(Layout) or nameof(StackBase) => new DerivedVerticalStackLayout(),
 			nameof(StackLayout) => new DerivedStackLayout(),
 			nameof(FlexLayout) => new DerivedFlexLayout(),
@@ -391,6 +396,10 @@ class GeneratedMethodTests : BaseMarkupTestFixture
 		_ when type == typeof(LayoutOptions) => LayoutOptions.Center,
 		_ when type == typeof(ResourceDictionary) => new ResourceDictionary(),
 		_ when type == typeof(HandlerDisconnectPolicy) => HandlerDisconnectPolicy.Manual,
+		_ when type == typeof(DateTime?) => new DateTime(2050, 6, 7),
+		_ when type == typeof(TimeSpan?) => new TimeSpan(7, 30, 0),
+		_ when type == typeof(System.Collections.IList) => new[] { "text" },
+		_ when type == typeof(BindingBase) => Binding.Create(static (string item) => item.Length),
 		_ when type.IsEnum => Enum.GetValues(type).Cast<object>().First(value => !value.Equals(currentValue)),
 		_ when type == typeof(Thickness) => new Thickness(1, 2, 3, 4),
 		_ when type == typeof(Color) => Colors.Red,
@@ -410,7 +419,7 @@ class GeneratedMethodTests : BaseMarkupTestFixture
 		_ when type == typeof(ShellContent) => new ShellContent(),
 		_ when type == typeof(System.Collections.IEnumerable) => new[] { 1 },
 		_ when type == typeof(ICommand) => new Command(() => { }),
-		_ when type == typeof(object) => new object(),
+		_ when type == typeof(object) => listedItem,
 		_ => throw new NotSupportedException($"No value for {type}")
 	};
 
@@ -444,7 +453,15 @@ class GeneratedMethodTests : BaseMarkupTestFixture
 
 	sealed class DerivedEntry : Entry;
 
-	sealed class DerivedPicker : Picker;
+	// Enough items for SelectedIndex to be 7
+	sealed class DerivedPicker : Picker
+	{
+		public DerivedPicker() => ItemsSource = Enumerable.Range(0, 8).Select(static index => index is 7 ? listedItem : new object()).ToList();
+	}
+
+	sealed class DerivedDatePicker : DatePicker;
+
+	sealed class DerivedTimePicker : TimePicker;
 
 	sealed class DerivedSearchBar : SearchBar;
 

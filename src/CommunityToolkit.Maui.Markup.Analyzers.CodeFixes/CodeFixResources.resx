@@ -45,4 +45,7 @@
   <data name="FixAllShellCallsTitle" xml:space="preserve">
     <value>Fix all Shell calls</value>
   </data>
+  <data name="FixAllUnsupportedCallsTitle" xml:space="preserve">
+    <value>Fix all calls that do nothing on a platform</value>
+  </data>
 </root>
