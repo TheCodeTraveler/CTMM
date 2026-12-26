@@ -16,7 +16,7 @@ class RebuildOnHotReloadGenerator : IIncrementalGenerator
 	public void Initialize(IncrementalGeneratorInitializationContext context)
 	{
 		var models = context.SyntaxProvider.CreateSyntaxProvider(
-				static (node, _) => node is ConstructorDeclarationSyntax { Parent: ClassDeclarationSyntax } constructor && FindContentAssignments(constructor).Any(),
+				static (node, _) => node is ConstructorDeclarationSyntax { Parent: ClassDeclarationSyntax } constructor && GetStatements(constructor).Any(),
 				static (context, token) => CreateModel((ConstructorDeclarationSyntax)context.Node, context.SemanticModel, token))
 			.WithTrackingName("Rebuilds");
 
@@ -32,19 +32,27 @@ class RebuildOnHotReloadGenerator : IIncrementalGenerator
 		});
 	}
 
-	static IEnumerable<AssignmentExpressionSyntax> FindContentAssignments(ConstructorDeclarationSyntax constructor)
-	{
-		IEnumerable<ExpressionSyntax> expressions = constructor.ExpressionBody is ArrowExpressionClauseSyntax arrow
-			? [arrow.Expression]
-			: constructor.Body?.Statements.OfType<ExpressionStatementSyntax>().Select(static statement => statement.Expression) ?? [];
+	// Only statements that always run, so nothing inside an if or a loop
+	static IEnumerable<ExpressionSyntax> GetStatements(BaseMethodDeclarationSyntax method) => method.ExpressionBody is ArrowExpressionClauseSyntax arrow
+		? [arrow.Expression]
+		: method.Body?.Statements.OfType<ExpressionStatementSyntax>().Select(static statement => statement.Expression) ?? [];
 
-		return expressions.OfType<AssignmentExpressionSyntax>().Where(static assignment => assignment.IsKind(SyntaxKind.SimpleAssignmentExpression) && assignment.Left switch
+	static bool IsContentAssignment(ExpressionSyntax expression) => expression is AssignmentExpressionSyntax assignment
+		&& assignment.IsKind(SyntaxKind.SimpleAssignmentExpression)
+		&& assignment.Left switch
 		{
 			IdentifierNameSyntax name => name.Identifier.ValueText,
 			MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax or BaseExpressionSyntax } member => member.Name.Identifier.ValueText,
 			_ => ""
-		} is "Content");
-	}
+		} is "Content";
+
+	// A constructor sets Content itself, or calls a method of its own class that does, whatever its name and in any file of the class
+	static bool SetsContent(ExpressionSyntax statement, INamedTypeSymbol type, SemanticModel model, CancellationToken token) =>
+		IsContentAssignment(statement)
+		|| (statement is InvocationExpressionSyntax call
+			&& model.GetSymbolInfo(call, token).Symbol is IMethodSymbol { IsStatic: false } method
+			&& SymbolEqualityComparer.Default.Equals(method.ContainingType, type)
+			&& method.DeclaringSyntaxReferences.Select(reference => reference.GetSyntax(token)).OfType<MethodDeclarationSyntax>().SelectMany(GetStatements).Any(IsContentAssignment));
 
 	static RebuildModel? CreateModel(ConstructorDeclarationSyntax constructor, SemanticModel model, CancellationToken token)
 	{
@@ -52,30 +60,30 @@ class RebuildOnHotReloadGenerator : IIncrementalGenerator
 		if (model.GetDeclaredSymbol(page, token) is not INamedTypeSymbol type
 			|| model.Compilation.GetTypeByMetadataName(interfaceName) is not INamedTypeSymbol rebuildInterface
 			|| !type.AllInterfaces.Contains(rebuildInterface, SymbolEqualityComparer.Default)
-			|| type.FindImplementationForInterfaceMember(rebuildInterface.GetMembers("Build").Single()) is { ContainingType.TypeKind: not TypeKind.Interface }
-			|| FindContentAssignments(constructor).ToArray() is not [var assignment]
-			|| UsesConstructorVariables(assignment, constructor, model, token)
+			|| type.FindImplementationForInterfaceMember(rebuildInterface.GetMembers("RebuildContent").Single()) is { ContainingType.TypeKind: not TypeKind.Interface }
+			|| GetStatements(constructor).Where(statement => SetsContent(statement, type, model, token)).ToArray() is not [var statement]
+			|| UsesConstructorVariables(statement, constructor, model, token)
 			|| !page.AncestorsAndSelf().OfType<TypeDeclarationSyntax>().All(static declaration => declaration.Modifiers.Any(SyntaxKind.PartialKeyword)))
 		{
 			return null;
 		}
 
 		var hintName = type.ToDisplayString().Replace('<', '{').Replace('>', '}') + ".Rebuild.g.cs";
-		return new(hintName, Emit(page, assignment, model));
+		return new(hintName, Emit(page, statement, model));
 	}
 
-	static bool UsesConstructorVariables(AssignmentExpressionSyntax assignment, ConstructorDeclarationSyntax constructor, SemanticModel model, CancellationToken token) =>
-		assignment.DescendantNodes().OfType<IdentifierNameSyntax>()
+	static bool UsesConstructorVariables(ExpressionSyntax statement, ConstructorDeclarationSyntax constructor, SemanticModel model, CancellationToken token) =>
+		statement.DescendantNodes().OfType<IdentifierNameSyntax>()
 			.Select(name => model.GetSymbolInfo(name, token).Symbol)
 			.Where(static symbol => symbol is IParameterSymbol or ILocalSymbol or IMethodSymbol { MethodKind: MethodKind.LocalFunction })
 			.SelectMany(static symbol => symbol!.DeclaringSyntaxReferences)
-			.Any(reference => constructor.Span.Contains(reference.Span) && !assignment.Span.Contains(reference.Span));
+			.Any(reference => constructor.Span.Contains(reference.Span) && !statement.Span.Contains(reference.Span));
 
 	// Repeats the namespaces, usings and containing types, so that every name in the copied code means the same as in the constructor
-	static string Emit(ClassDeclarationSyntax page, AssignmentExpressionSyntax assignment, SemanticModel model)
+	static string Emit(ClassDeclarationSyntax page, ExpressionSyntax statement, SemanticModel model)
 	{
 		var builder = new StringBuilder("// <auto-generated/>\n#pragma warning disable\n");
-		builder.Append(model.GetNullableContext(assignment.SpanStart).AnnotationsEnabled() ? "#nullable enable\n" : "#nullable disable\n");
+		builder.Append(model.GetNullableContext(statement.SpanStart).AnnotationsEnabled() ? "#nullable enable\n" : "#nullable disable\n");
 
 		var ancestors = page.Ancestors().Reverse().ToArray();
 		var blocks = 0;
@@ -106,14 +114,14 @@ class RebuildOnHotReloadGenerator : IIncrementalGenerator
 			{
 			init
 			{
-			{{assignment}};
+			{{statement}};
 			}
 			}
 
 			[global::System.Runtime.CompilerServices.UnsafeAccessor(global::System.Runtime.CompilerServices.UnsafeAccessorKind.Method, Name = "set___MarkupContent")]
 			static extern void __RebuildContent({{page.Identifier}}{{page.TypeParameterList}} element, byte ignored);
 
-			void global::{{interfaceName}}.Build() => __RebuildContent(this, 0);
+			void global::{{interfaceName}}.RebuildContent() => __RebuildContent(this, 0);
 			}
 
 			""");
