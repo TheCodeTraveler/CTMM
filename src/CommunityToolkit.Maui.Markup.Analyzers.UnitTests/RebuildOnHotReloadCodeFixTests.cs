@@ -143,8 +143,8 @@ public class RebuildOnHotReloadCodeFixTests
 				public Page(string title, int count)
 				{
 					Title = title;
-					var text = title + count;
-					Content = new Label().Text({|#0:title|} + text + nameof(title));
+					var text = {|#0:title|} + count;
+					Content = new Label().Text(title + text + nameof(title));
 				}
 			}
 			""");
@@ -168,7 +168,7 @@ public class RebuildOnHotReloadCodeFixTests
 			""");
 
 		// Act & Assert
-		await VerifyFixAsync(source, fixedSource, Expected("ConstructorParameter", 0, "Page", "title"));
+		await VerifyFixAsync(source, fixedSource, Expected("KeepInField", 0, "Page", "title"));
 	}
 
 	[Test]
@@ -199,7 +199,7 @@ public class RebuildOnHotReloadCodeFixTests
 			""");
 
 		// Act & Assert
-		await VerifyFixAsync(source, fixedSource, Expected("ConstructorParameter", 0, "Page", "title"));
+		await VerifyFixAsync(source, fixedSource, Expected("KeepInField", 0, "Page", "title"));
 	}
 
 	[Test]
@@ -249,7 +249,7 @@ public class RebuildOnHotReloadCodeFixTests
 			""");
 
 		// Act & Assert
-		await VerifyFixAsync(source, fixedSource, Expected("ConstructorParameter", 0, "First", "title"), Expected("ConstructorParameter", 1, "Second", "title"));
+		await VerifyFixAsync(source, fixedSource, Expected("KeepInField", 0, "First", "title"), Expected("KeepInField", 1, "Second", "title"));
 	}
 
 	[TestCase("readonly object title = 1; public Page(string title) => Content = new Label().Text({|#0:title|});", TestName = "ParameterFix_WhenTheNameIsTaken_IsNotOffered")]
@@ -257,7 +257,7 @@ public class RebuildOnHotReloadCodeFixTests
 	public async Task ParameterFix_ThatWouldChangeWhatTheAppDoes_IsNotOffered(string members)
 	{
 		// Act & Assert
-		await VerifyNoCodeFixAsync(Source($"[RebuildOnHotReload] partial class Page : ContentPage {{ {members} }}"), Expected("ConstructorParameter", 0, "Page", "title"));
+		await VerifyNoCodeFixAsync(Source($"[RebuildOnHotReload] partial class Page : ContentPage {{ {members} }}"), Expected("KeepInField", 0, "Page", "title"));
 	}
 
 	[Test]
@@ -427,9 +427,7 @@ public class RebuildOnHotReloadCodeFixTests
 		await VerifyFixAsync(source, fixedSource, Expected("GetOnlyPropertyAssigned", 0, "Page", "Header"));
 	}
 
-	[TestCase("SharedLocal", "public Page() { var label = new Label(); Content = {|#0:label|}; label.Text = \"a\"; }", "label")]
-	[TestCase("ContentInsideOtherCode", "public Page() { try { {|#0:Content = new Label()|}; } catch (Exception) { } }", "")]
-	[TestCase("DifferentContent", "public Page() { Content = new Label(); {|#0:Content = new Button()|}; }", "")]
+	[TestCase("OtherWork", "public Page() { if (Width > 0) { {|#0:Focus()|}; Content = new Label(); } }", "Focus()")]
 	[TestCase("DifferentContent", "public Page(int count) => Content = new Label(); public Page(string name) => {|#0:Content = new Button()|};", "")]
 	public async Task ReasonWithoutASafeFix_GetsNone(string reason, string members, string detail)
 	{
