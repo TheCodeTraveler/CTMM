@@ -289,6 +289,53 @@ public class RebuildOnHotReloadCodeFixTests
 		await VerifyFixAsync(source, fixedSource, Expected("KeepInField", 0, "First", "title"), Expected("KeepInField", 1, "Second", "title"));
 	}
 
+	[TestCase("readonly string _name = string.Empty; int _count;", "", "_title")]
+	[TestCase("readonly string _name = string.Empty; int count;", "", "title")]
+	[TestCase("static int _count; const string _name = \"a\";", "", "title")]
+	[TestCase("readonly string _name = string.Empty;", "int clicks;", "title")]
+	[TestCase("int clicks;", "int _clicks;", "_title")]
+	public async Task ParameterFix_NamesTheFieldLikeTheClassAndOtherwiseLikeTheProject(string fieldsOfOtherClass, string fieldsOfPage, string expectedName)
+	{
+		// Arrange
+		var assignment = expectedName is "title" ? "this.title = title;" : $"{expectedName} = title;";
+		var pageFields = fieldsOfPage.Length is 0 ? "" : $"\n\t{fieldsOfPage}";
+		var newField = fieldsOfPage.Length is 0 ? $"\n\treadonly string {expectedName};\n" : $"\n\treadonly string {expectedName};";
+		var source = Source($$"""
+			class Settings
+			{
+				{{fieldsOfOtherClass}}
+			}
+
+			[RebuildOnHotReload]
+			partial class Page : ContentPage
+			{{{pageFields}}
+				public Page(string title)
+				{
+					Content = new Label().Text({|#0:title|});
+				}
+			}
+			""");
+		var fixedSource = Source($$"""
+			class Settings
+			{
+				{{fieldsOfOtherClass}}
+			}
+
+			[RebuildOnHotReload]
+			partial class Page : ContentPage
+			{{{pageFields}}{{newField}}
+				public Page(string title)
+				{
+					{{assignment}}
+					Content = new Label().Text(title);
+				}
+			}
+			""");
+
+		// Act & Assert
+		await VerifyFixAsync(source, fixedSource, Expected("KeepInField", 0, "Page", "title"));
+	}
+
 	[Test]
 	public async Task ParameterFix_WhenTheParameterChanges_IsNotOffered()
 	{

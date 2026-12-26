@@ -209,7 +209,8 @@ sealed class CodeSymbols(INamedTypeSymbol type, Compilation compilation, Cancell
 		return info.CandidateSymbols.OfType<IMethodSymbol>().FirstOrDefault(method => method.Parameters.Length == argumentCount) ?? info.CandidateSymbols.FirstOrDefault();
 	}
 
-	bool IsGenerated(ISymbol symbol)
+	/// <summary>Whether only generated files declare the symbol</summary>
+	public bool IsGenerated(ISymbol symbol)
 	{
 		var definition = ((symbol as IMethodSymbol)?.ReducedFrom ?? symbol).OriginalDefinition;
 

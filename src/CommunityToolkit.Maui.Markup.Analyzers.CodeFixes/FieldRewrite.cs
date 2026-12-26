@@ -233,12 +233,11 @@ sealed class FieldRewrite(INamedTypeSymbol type, Compilation compilation, Source
 		return rewrite.Display(isNeverNull ? local.Type.WithNullableAnnotation(NullableAnnotation.NotAnnotated) : local.Type);
 	}
 
-	// Named like the other fields of the class, and otherwise the next name that nothing in the class means
+	// Named like the other fields of the class or project, and otherwise the next name that nothing in the class means
 	string FindFreeName(string name)
 	{
 		var plain = name.TrimStart('_');
-		var usesUnderscore = type.GetMembers().OfType<IFieldSymbol>()
-			.Any(static field => field is { IsStatic: false, IsConst: false, IsImplicitlyDeclared: false } && field.Name.StartsWith("_", StringComparison.Ordinal));
+		var usesUnderscore = UsesUnderscore();
 		var preferred = usesUnderscore ? $"_{plain}" : name;
 		var other = usesUnderscore ? plain : $"_{plain}";
 
@@ -251,6 +250,28 @@ sealed class FieldRewrite(INamedTypeSymbol type, Compilation compilation, Source
 		takenNames.Add(candidate);
 		return candidate;
 	}
+
+	// In many projects a field without the underscore is a build error (IDE1006), so a class without fields follows the rest of the project
+	bool UsesUnderscore()
+	{
+		var fieldsOfClass = type.GetMembers().OfType<IFieldSymbol>().Where(IsWrittenInstanceField).ToList();
+		if (fieldsOfClass.Count > 0)
+		{
+			return fieldsOfClass.Any(StartsWithUnderscore);
+		}
+
+		var fieldsOfProject = compilation.GetSymbolsWithName(static _ => true, SymbolFilter.Member, cancellationToken)
+			.OfType<IFieldSymbol>()
+			.Where(field => field.DeclaredAccessibility is Accessibility.Private && IsWrittenInstanceField(field))
+			.ToList();
+
+		return fieldsOfProject.Count(StartsWithUnderscore) > fieldsOfProject.Count / 2;
+	}
+
+	bool IsWrittenInstanceField(IFieldSymbol field) =>
+		field is { IsStatic: false, IsConst: false, IsImplicitlyDeclared: false } && !symbols.IsGenerated(field);
+
+	static bool StartsWithUnderscore(IFieldSymbol field) => field.Name.StartsWith("_", StringComparison.Ordinal);
 
 	// A new field must not hide a member or a type that the class means by this name
 	bool IsFree(string name)
