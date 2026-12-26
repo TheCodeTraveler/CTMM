@@ -511,6 +511,55 @@ partial class RebuildOnHotReloadTests : BaseTestFixture
 	}
 
 	[Test]
+	public void EverythingThatBuildsTheUI_RunsAgain_AndTheRestOfTheConstructorDoesNot()
+	{
+		// Arrange
+		var viewModel = new object();
+		var page = new OrdinaryPage(viewModel, "News");
+		OpenWindow(page);
+		var (previousContent, previousStatus) = (page.Content, page.StatusLabel);
+
+		// Act
+		ApplyHotReload();
+		page.Subtitle = "Today";
+		var grid = (Grid)page.Content;
+
+		// Assert
+		Assert.Multiple(() =>
+		{
+			Assert.That(grid, Is.Not.SameAs(previousContent));
+			Assert.That(page.StatusLabel, Is.Not.SameAs(previousStatus));
+			Assert.That(grid.Children, Is.EqualTo(new IView[] { page.StatusLabel, page.SubtitleLabel }));
+			Assert.That(page.StatusLabel.GestureRecognizers, Has.Count.EqualTo(1));
+			Assert.That(page.StatusLabel.Text, Is.EqualTo("News"));
+			Assert.That(page.SubtitleLabel.Text, Is.EqualTo("Today"));
+			Assert.That(Grid.GetRow(page.SubtitleLabel), Is.EqualTo(1));
+			Assert.That(grid.Scale, Is.EqualTo(0.5));
+			Assert.That(page.ToolbarItems, Has.Count.EqualTo(1));
+			Assert.That(page.BindingContext, Is.SameAs(viewModel));
+		});
+	}
+
+	[Test]
+	public void DerivedPageThatChangesTheContentOfItsBasePage_GetsBothAgain()
+	{
+		// Arrange
+		var page = new DerivedPageThatAddsToTheContent();
+		OpenWindow(page);
+		var previousContent = page.Content;
+
+		// Act
+		ApplyHotReload();
+
+		// Assert
+		Assert.Multiple(() =>
+		{
+			Assert.That(page.Content, Is.Not.SameAs(previousContent));
+			Assert.That(((Label)page.Content).Text, Is.EqualTo("base and derived"));
+		});
+	}
+
+	[Test]
 	public void ViewThatAReturningPageUsesAgain_IsRebuiltOnce()
 	{
 		// Arrange
@@ -823,6 +872,59 @@ partial class RebuildOnHotReloadTests : BaseTestFixture
 		}
 
 		public Label TitleLabel => titleLabel;
+	}
+
+	[RebuildOnHotReload]
+	sealed partial class DerivedPageThatAddsToTheContent : BaseRebuildablePage
+	{
+		public DerivedPageThatAddsToTheContent() => ((Label)Content).Text += " and derived";
+	}
+
+	// Written like the pages of apps: views in fields, gestures, events, a toolbar and a constructor that calls another one
+	[RebuildOnHotReload]
+	sealed partial class OrdinaryPage : ContentPage
+	{
+		readonly Label statusLabel = new();
+		readonly string status;
+
+		public OrdinaryPage(object viewModel, string status) : this(viewModel)
+		{
+			this.status = status;
+			var tapGesture = new TapGestureRecognizer();
+			tapGesture.Tapped += OnTapped;
+			statusLabel.Text = status;
+			statusLabel.GestureRecognizers.Add(tapGesture);
+			Content.Scale = 0.5;
+		}
+
+		OrdinaryPage(object viewModel)
+		{
+			status = "";
+			BindingContext = viewModel;
+			ToolbarItems.Add(new ToolbarItem { Text = "Refresh" });
+
+			var subtitleLabel = new Label();
+			SubtitleLabel = subtitleLabel;
+			PropertyChanged += (_, args) => subtitleLabel.Text = Subtitle;
+			Content = new Grid { statusLabel, subtitleLabel };
+			Grid.SetRow(subtitleLabel, 1);
+		}
+
+		public Label StatusLabel => statusLabel;
+
+		public Label SubtitleLabel { get; private set; }
+
+		public string Subtitle
+		{
+			get;
+			set
+			{
+				field = value;
+				OnPropertyChanged();
+			}
+		} = "";
+
+		void OnTapped(object? sender, TappedEventArgs args) => Subtitle = status;
 	}
 
 	sealed class PlatformApplicationStub(IServiceProvider services) : IPlatformApplication

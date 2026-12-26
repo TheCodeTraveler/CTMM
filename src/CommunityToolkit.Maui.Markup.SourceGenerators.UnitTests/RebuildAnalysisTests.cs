@@ -419,6 +419,10 @@ class RebuildAnalysisTests
 			public Page() : this(new Label()) { Padding = 5; }
 			public Page(Label label) { var text = "a"; _label = new Label { Text = text }; Content = _label; }
 			""", """var text = "a";""", """_label = new Label { Text = text };""", "Content = _label;");
+		yield return Copied("PrivateConstructorThatOnlyAnotherCalls", """
+			public Page(string title) : this() { var label = (Label)Content; label.Scale = 2; }
+			Page() { var label = new Label(); Content = label; }
+			""", "var label = new Label();", "Content = label;", "var label = (Label)Content;", "label.Scale = 2;");
 		yield return Copied("ConstructorWithoutContentNextToOne", """
 			public Page(int count) { Title = "a"; }
 			public Page() { Content = new Label(); }
@@ -584,6 +588,11 @@ class RebuildAnalysisTests
 		yield return Failure("ConstructorsWithDifferentContent", RebuildFailureReason.DifferentContent, "Content = new Button();", [], """
 			public Page(int count) { var grid = new Label(); Content = grid; }
 			public Page(string name) { Content = new Button(); }
+			""");
+		yield return Failure("PrivateConstructorThatTheClassAlsoCalls", RebuildFailureReason.DifferentContent, "Content = new Label(); }", [], """
+			public Page(string title) : this() { Content.Scale = 2; }
+			Page() { Content = new Label(); }
+			public static Page Create() => new();
 			""");
 		yield return Failure("TwoMethodsThatSetContent", RebuildFailureReason.NoContent, "Page : ContentPage", [], """
 			void Build() => Content = new Label();

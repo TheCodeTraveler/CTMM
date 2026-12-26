@@ -125,7 +125,23 @@ sealed class RebuildAnalysis
 
 		return constructors.Count is 0
 			? [initializers]
-			: [.. constructors.Select(constructor => AddInitializers(initializers, [.. GetCalledConstructors(constructor).Reverse().SelectMany(called => statements[called])]))];
+			: [.. constructors.Where(constructor => !IsOnlyCalledByConstructors(constructor)).Select(constructor => AddInitializers(initializers, [.. GetCalledConstructors(constructor).Reverse().SelectMany(called => statements[called])]))];
+	}
+
+	// Page(string title) : this() { ... } always runs both, when nothing else can call a private Page()
+	bool IsOnlyCalledByConstructors(ConstructorDeclarationSyntax constructor)
+	{
+		if (symbols.GetDeclaredSymbol(constructor) is not IMethodSymbol { DeclaredAccessibility: Accessibility.Private } privateConstructor)
+		{
+			return false;
+		}
+
+		var callers = symbols.GetClassDeclarations()
+			.SelectMany(static declaration => declaration.DescendantNodes())
+			.Where(node => node is ConstructorInitializerSyntax or BaseObjectCreationExpressionSyntax && SymbolEqualityComparer.Default.Equals(symbols.GetSymbol(node)?.OriginalDefinition, privateConstructor.OriginalDefinition))
+			.ToList();
+
+		return callers.Count > 0 && callers.All(static caller => caller is ConstructorInitializerSyntax);
 	}
 
 	static IEnumerable<SyntaxNode> GetStatements(ConstructorDeclarationSyntax constructor) => constructor.ExpressionBody is ArrowExpressionClauseSyntax arrow
