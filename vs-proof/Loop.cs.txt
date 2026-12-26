@@ -1,0 +1,17 @@
+using System.Runtime.CompilerServices;
+
+static class Loop
+{
+	static readonly string log = Environment.GetEnvironmentVariable("VS_PROOF_LOG") ?? Path.Combine(Path.GetTempPath(), "vs-proof.log");
+	static string last = "";
+	static Timer? timer;
+
+	[ModuleInitializer]
+	internal static void Start() => timer = new Timer(static _ =>
+	{
+		if (Bare.GetText() is var now && now != last)
+		{
+			File.AppendAllText(log, $"@@ TEMPLATE {last = now}\n");
+		}
+	}, null, 3000, 250);
+}
