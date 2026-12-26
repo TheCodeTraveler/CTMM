@@ -75,6 +75,7 @@ When a feature needs a newer OS version than the library's minimum for that plat
 * Never use the null-forgiving operator (`!`) in documentation: docs pages, XML docs, the wiki, READMEs and release notes, code samples included. Use the element's name (`SaveButton.IsEnabled = false`), a type pattern (`sender is Button button`) or a null check. In code, avoid it too. Full rules: [CONTRIBUTING.md](CONTRIBUTING.md#documentation).
 * Comments say why, never what. Name things well, or extract a method, instead.
 * Use `Ordinal` or `Invariant` casing, comparison and formatting for machine strings, and test Turkish (`tr-TR`). Full rules: [.github/instructions/culture.instructions.md](.github/instructions/culture.instructions.md).
+* Source generators follow the C# team's guidelines and our own rules: find code through a marker attribute with `ForAttributeWithMetadataName`, never by scanning classes for an interface or a base type; pass only comparable values (`record`s, `EquatableArray<T>`) through the pipeline, never symbols, syntax nodes, locations or compilations; write plain text, without `NormalizeWhitespace`; report diagnostics in a separate analyzer; and test that an unrelated edit reuses every cached output. Don't copy an existing generator without checking it: [#621](https://github.com/CommunityToolkit/Maui.Markup/issues/621) lists the ones that don't follow the rules yet. Full rules: [.github/instructions/source-generators.instructions.md](.github/instructions/source-generators.instructions.md).
 
 ## Realistic scenarios
 
@@ -113,6 +114,7 @@ When a feature needs a newer OS version than the library's minimum for that plat
 * [.github/instructions/codestyle.instructions.md](.github/instructions/codestyle.instructions.md): C# style
 * [.github/instructions/async.instructions.md](.github/instructions/async.instructions.md): asynchronous code
 * [.github/instructions/culture.instructions.md](.github/instructions/culture.instructions.md): culture-safe code and Turkish tests
+* [.github/instructions/source-generators.instructions.md](.github/instructions/source-generators.instructions.md): source generators (the C# team's guidelines and our own rules)
 * [.github/instructions/mobile-memory-leaks.instructions.md](.github/instructions/mobile-memory-leaks.instructions.md): memory leaks on mobile
 * [.github/instructions/sample-pages.instructions.md](.github/instructions/sample-pages.instructions.md): Sample page headers
 * [.github/instructions/docs.instructions.md](.github/instructions/docs.instructions.md): the docs PR: pages, format, samples, text, review

@@ -526,6 +526,18 @@ Always test Turkish (`tr-TR`), Azerbaijani (`az-Latn-AZ`) and a comma-decimal cu
 * Before every push that touches strings, numbers or cultures, run all three test projects once more under Turkish. On macOS or Linux: `LANG=tr_TR.UTF-8 LC_ALL=tr_TR.UTF-8 dotnet run -c Release --project <test project>` for `src/CommunityToolkit.Maui.Markup.UnitTests`, `.SourceGenerators.UnitTests` and `.Analyzers.UnitTests`. There is no CLI culture switch; inside a test use NUnit `[SetCulture("tr-TR")]` and `[SetUICulture("tr-TR")]` (`BaseTestFixture` restores both cultures).
 * See [.github/instructions/culture.instructions.md](.github/instructions/culture.instructions.md).
 
+### Source generators
+
+A source generator runs in the developer's IDE and in every build of their app, so a slow one slows down every app that uses the toolkit. New generators, and the parts of existing ones that you change, follow the C# team's [Incremental Generators Cookbook](https://github.com/dotnet/roslyn/blob/main/docs/features/incremental-generators.cookbook.md) and our own rules:
+
+* **Find code through a marker attribute** with `ForAttributeWithMetadataName`. Never search the app for classes that implement an interface or derive from a base class: that check runs for every class after every edit.
+* **Pass comparable values:** `record`s with text, `bool`s, numbers and `EquatableArray<T>`. No symbols, syntax nodes, locations or compilations.
+* **Write plain text.** Don't build `SyntaxNode`s, and don't call `NormalizeWhitespace`.
+* **Report problems in a separate analyzer,** with a code fix.
+* **Prove it with tests:** the output compiles, and an unrelated edit reuses every cached output.
+
+Generators that don't follow these rules yet are listed in [#621](https://github.com/CommunityToolkit/Maui.Markup/issues/621). See [.github/instructions/source-generators.instructions.md](.github/instructions/source-generators.instructions.md) for all rules and the reasons.
+
 ### Obsolete APIs
 
 * When you obsolete an API, name its replacement in the `[Obsolete]` message and say that it will be removed in the next .NET major release.
