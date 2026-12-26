@@ -57,15 +57,15 @@ jobs:
 
       - name: Test CommunityToolkit.Maui.Markup.UnitTests
         if: ${{ !cancelled() && steps.format.outcome == 'success' }}
-        run: dotnet test --project src/CommunityToolkit.Maui.Markup.UnitTests
+        run: dotnet test src/CommunityToolkit.Maui.Markup.UnitTests
 
       - name: Test CommunityToolkit.Maui.Markup.SourceGenerators.UnitTests
         if: ${{ !cancelled() && steps.format.outcome == 'success' }}
-        run: dotnet test --project src/CommunityToolkit.Maui.Markup.SourceGenerators.UnitTests
+        run: dotnet test src/CommunityToolkit.Maui.Markup.SourceGenerators.UnitTests
 
       - name: Test CommunityToolkit.Maui.Markup.Analyzers.UnitTests
         if: ${{ !cancelled() && steps.format.outcome == 'success' }}
-        run: dotnet test --project src/CommunityToolkit.Maui.Markup.Analyzers.UnitTests
+        run: dotnet test src/CommunityToolkit.Maui.Markup.Analyzers.UnitTests
 
       - name: Format again (must change nothing)
         if: ${{ !cancelled() && steps.format.outcome == 'success' }}
