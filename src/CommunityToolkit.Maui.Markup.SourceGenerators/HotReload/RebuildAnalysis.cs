@@ -213,7 +213,6 @@ sealed class RebuildAnalysis
 			{
 				AssignmentExpressionSyntax { Parent: not InitializerExpressionSyntax } assignment => assignment.IsKind(SyntaxKind.SimpleAssignmentExpression) && IsContent(assignment.Left),
 				InvocationExpressionSyntax { Parent: ExpressionStatementSyntax or ArrowExpressionClauseSyntax } call => CallsContentSetter(call),
-				InvocationExpressionSyntax call when call == node => CallsContentSetter(call),
 				_ => false
 			});
 
@@ -395,7 +394,7 @@ sealed class RebuildAnalysis
 		var parameters = model.GetDeclaredSymbol(constructor, token)?.Parameters ?? [];
 		foreach (var name in nodes.SelectMany(static node => node.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>()))
 		{
-			if (GetSymbol(name) is not IParameterSymbol parameter || !parameters.Contains(parameter, SymbolEqualityComparer.Default) || IsInsideNameOf(name)
+			if (name.Parent is NameColonSyntax || GetSymbol(name) is not IParameterSymbol parameter || !parameters.Contains(parameter, SymbolEqualityComparer.Default) || IsInsideNameOf(name)
 				|| members.ContainsKey(parameter) || unkeptParameters.Any(unkept => SymbolEqualityComparer.Default.Equals(unkept.Parameter, parameter)))
 			{
 				continue;
@@ -595,7 +594,8 @@ sealed class RebuildAnalysis
 				? model.GetSymbolInfo(name, token).Symbol
 				: identifier.Parent is SyntaxNode declaration ? model.GetDeclaredSymbol(declaration, token) : null;
 
-			if (name is not null && symbol is IParameterSymbol && parameterMembers.TryGetValue(symbol, out var member))
+			// The name of a named argument stays, also when it names a parameter of this constructor
+			if (name is { Parent: not NameColonSyntax } && symbol is IParameterSymbol && parameterMembers.TryGetValue(symbol, out var member))
 			{
 				return member;
 			}

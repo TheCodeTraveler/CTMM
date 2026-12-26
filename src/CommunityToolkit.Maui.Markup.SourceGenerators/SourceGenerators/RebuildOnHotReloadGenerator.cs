@@ -35,14 +35,14 @@ class RebuildOnHotReloadGenerator : IIncrementalGenerator
 	{
 		// Hot Reload is off in Release apps. The attribute is [Conditional("DEBUG")], so the code and the attribute are there together
 		if (context.TargetNode.SyntaxTree.Options is not CSharpParseOptions options || !options.PreprocessorSymbolNames.Contains("DEBUG")
-			|| context.TargetSymbol is not INamedTypeSymbol type || !IsFirstAttributedDeclaration(type, context.TargetNode, token))
+			|| context.TargetSymbol is not INamedTypeSymbol type)
 		{
 			return null;
 		}
 
 		try
 		{
-			return RebuildAnalysis.Analyze(type, context.SemanticModel.Compilation, token).Copy is RebuildCopy copy
+			return IsFirstAttributedDeclaration(type, context.TargetNode, token) && RebuildAnalysis.Analyze(type, context.SemanticModel.Compilation, token).Copy is RebuildCopy copy
 				? new(GetHintName(type), Emit(type, copy, context.SemanticModel.Compilation.GetSemanticModel(copy.Context.SyntaxTree)))
 				: null;
 		}
