@@ -541,6 +541,28 @@ partial class RebuildOnHotReloadTests : BaseTestFixture
 	}
 
 	[Test]
+	public void MethodThatAddsResourcesAndSetsContent_RunsAgain()
+	{
+		// Arrange
+		var page = new PageWithResources();
+		OpenWindow(page);
+		var previousStyle = page.TitleLabel.Style;
+
+		// Act
+		ApplyHotReload();
+
+		// Assert
+		Assert.Multiple(() =>
+		{
+			Assert.That(page.TitleLabel.Style, Is.Not.SameAs(previousStyle));
+			Assert.That(page.TitleLabel.Style, Is.SameAs(page.Resources["Title"]));
+			Assert.That(page.TitleLabel.FontSize, Is.EqualTo(32));
+			Assert.That(page.Content, Is.SameAs(page.TitleLabel));
+			Assert.That(page.TitleLabel.Scale, Is.EqualTo(2));
+		});
+	}
+
+	[Test]
 	public void DerivedPageThatChangesTheContentOfItsBasePage_GetsBothAgain()
 	{
 		// Arrange
@@ -878,6 +900,25 @@ partial class RebuildOnHotReloadTests : BaseTestFixture
 	sealed partial class DerivedPageThatAddsToTheContent : BaseRebuildablePage
 	{
 		public DerivedPageThatAddsToTheContent() => ((Label)Content).Text += " and derived";
+	}
+
+	[RebuildOnHotReload]
+	sealed partial class PageWithResources : ContentPage
+	{
+		public PageWithResources()
+		{
+			InitializeComponent();
+			TitleLabel.Scale = 2;
+		}
+
+		public Label TitleLabel { get; private set; }
+
+		[System.Diagnostics.CodeAnalysis.MemberNotNull(nameof(TitleLabel))]
+		void InitializeComponent()
+		{
+			Resources.Add("Title", new Style(typeof(Label)) { Setters = { new Setter { Property = Label.FontSizeProperty, Value = 32d } } });
+			Content = TitleLabel = new Label { Style = (Style)Resources["Title"] };
+		}
 	}
 
 	// Written like the pages of apps: views in fields, gestures, events, a toolbar and a constructor that calls another one

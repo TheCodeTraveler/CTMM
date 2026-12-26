@@ -17,6 +17,9 @@ sealed class CopyWriter(CodeSymbols symbols, ImmutableDictionary<ISymbol, string
 
 	public static string GetTokenText(string statement) => string.Join(" ", SyntaxFactory.ParseTokens(statement).Select(static token => token.Text));
 
+	/// <summary>A method that sets Content runs again as a whole, and Resources.Add throws when the key is already there</summary>
+	public static string WriteRemovalOfResource(string key) => $"this.Resources.Remove({SymbolDisplay.FormatLiteral(key, quote: true)});";
+
 	/// <param name="node">A statement, the expression of an expression-bodied constructor, the declaration of a field or property, or a method to call</param>
 	public string Write(SyntaxNode node) => node switch
 	{

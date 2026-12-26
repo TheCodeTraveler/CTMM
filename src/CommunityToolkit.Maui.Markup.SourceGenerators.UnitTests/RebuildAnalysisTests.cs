@@ -39,6 +39,11 @@ class RebuildAnalysisTests
 		"""
 		class Model { public string Search { get; set; } = ""; public Label? StatusLabel { get; set; } public Border? EnginePage { get; set; } public List<View> Views { get; } = []; public Action<string>? ShowStatus { get; set; } public object? Popup { get; set; } public int Count { get; set; } public string Name => ""; public ObservableCollection<string> Items { get; } = []; public event EventHandler? Changed; public void Load() => Changed?.Invoke(this, EventArgs.Empty); public Task<string> GetAsync() => Task.FromResult(""); public void Attach(object item) { } public ICommand? Command { get; set; } }
 		interface ILogger { void Log(string text); }
+		static class AppExtensions
+		{
+			public static T Apply<T>(this T view, Action<T> action) where T : View { action(view); return view; }
+			public static T OnTapped<T>(this T view, Action<T> action) where T : View { view.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(() => action(view)) }); return view; }
+		}
 		""";
 
 	static IEnumerable<TestCaseData> CopiedStatements()
@@ -299,6 +304,28 @@ class RebuildAnalysisTests
 			static T AddHint<T>(T view, string text) where T : View => view;
 			View BuildInput() { var input = new Entry(); AddHint(input, "c").Placeholder("d"); return input; }
 			""", "this._grid = new();", "var entry = new Entry();", "_vm.Attach(entry.Row(1));", "AddHint(entry, \"a\").Placeholder(\"b\");", "GetGrid().Add(new Label());", "Content = new VerticalStackLayout { Children = { _grid, entry, BuildInput() } };");
+		yield return Copied("ViewsThatInvokeAndTheAppsOwnMethodsAssign", """
+			Label? _icon, _title, _tapped;
+			public Page()
+			{
+				Content = new VerticalStackLayout { Children = { new Label().Invoke(it => _icon = it), new Label().Apply(it => _title = it), new Label().OnTapped(it => { _tapped = it; _vm.Load(); }) } };
+				_icon.Scale = 2;
+				VisualStateManager.SetVisualStateGroups(_title, []);
+				_tapped?.Focus();
+			}
+			readonly Model _vm = new();
+			""", "Content = new VerticalStackLayout { Children = { new Label().Invoke(it => _icon = it), new Label().Apply(it => _title = it), new Label().OnTapped(it => { _tapped = it; _vm.Load(); }) } };", "_icon.Scale = 2;", "VisualStateManager.SetVisualStateGroups(_title, []);");
+		yield return Copied("ResourcesInTheMethodThatSetsContent", """
+			public Page() => InitializeComponent();
+			void InitializeComponent()
+			{
+				const string key = "Header\"Style";
+				Resources.Add(key, new Style(typeof(Label)));
+				Resources.Add(new Style(typeof(Button)));
+				this.Resources.Add("Spacing", 10d);
+				Content = new Label();
+			}
+			""", "this.Resources.Remove(\"Header\\\"Style\");", "this.Resources.Remove(\"Spacing\");", "InitializeComponent();");
 		yield return Copied("PageEventThatOnlyChangesCopiedViews", """
 			public DateTime Date { get; set; }
 			readonly Label _status = new();

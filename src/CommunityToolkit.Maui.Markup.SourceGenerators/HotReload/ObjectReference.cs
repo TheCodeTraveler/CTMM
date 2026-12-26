@@ -12,6 +12,7 @@ readonly record struct ObjectReference(ImmutableArray<string> Places, bool IsNew
 {
 	public const string Page = "this";
 	public const string Content = "this.Content";
+	public const string Resources = "this.Resources";
 
 	public static ObjectReference New { get; } = new([], true);
 	public static ObjectReference Unknown { get; } = new([], false);
@@ -185,15 +186,23 @@ sealed class ObjectReferenceFinder(CodeSymbols symbols, KeptValues keptValues)
 			? invokedObject
 			: null;
 
-	/// <summary>Whether Markup's Invoke runs the lambda while the view is built</summary>
-	public static bool IsInvokedAtOnce(AnonymousFunctionExpressionSyntax lambda, out ExpressionSyntax? invokedObject)
+	/// <summary>Whether the lambda runs while the view is built: Markup's Invoke runs it, and so does the Apply or Do that apps write themselves</summary>
+	public bool IsInvokedAtOnce(AnonymousFunctionExpressionSyntax lambda, out ExpressionSyntax? invokedObject)
 	{
-		invokedObject = lambda.Parent is ArgumentSyntax { Parent.Parent: InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Invoke" } access } }
-			? access.Expression
-			: null;
+		invokedObject = lambda.Parent is ArgumentSyntax { Parent.Parent: InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax access } call }
+			&& (access.Name.Identifier.ValueText is "Invoke" || GivesReceiverToAction(call))
+				? access.Expression
+				: null;
 
 		return invokedObject is not null;
 	}
+
+	// static T Apply<T>(this T view, Action<T> action), but OnTapped with the same parameters runs the action later
+	bool GivesReceiverToAction(InvocationExpressionSyntax call) =>
+		symbols.GetSymbol(call) is IMethodSymbol { IsExtensionMethod: true } method
+		&& !method.Name.StartsWith("On", StringComparison.Ordinal)
+		&& (method.ReducedFrom ?? method).OriginalDefinition.Parameters is [{ Type: ITypeParameterSymbol receiver }, { Type: INamedTypeSymbol { Name: "Action", TypeArguments: [ITypeParameterSymbol argument] } }]
+		&& SymbolEqualityComparer.Default.Equals(receiver, argument);
 
 	ObjectReference FindUncached(ILocalSymbol local)
 	{

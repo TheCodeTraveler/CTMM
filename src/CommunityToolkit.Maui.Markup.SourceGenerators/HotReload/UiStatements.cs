@@ -157,7 +157,7 @@ sealed class UiStatements
 	bool IsNullOrGivenToPage(ExpressionSyntax value) => ObjectReferenceFinder.GetInnerExpression(value) switch
 	{
 		BinaryExpressionSyntax binary when binary.IsKind(SyntaxKind.CoalesceExpression) && binary.Right is ThrowExpressionSyntax => IsNullOrGivenToPage(binary.Left),
-		SimpleNameSyntax or MemberAccessExpressionSyntax => symbols.GetSymbol(ObjectReferenceFinder.GetInnerExpression(value)) is IParameterSymbol or { IsStatic: true },
+		SimpleNameSyntax or MemberAccessExpressionSyntax => symbols.GetSymbol(ObjectReferenceFinder.GetInnerExpression(value)) is { IsStatic: true } or IParameterSymbol { ContainingSymbol: IMethodSymbol { MethodKind: MethodKind.Constructor } },
 		var inner => inner.IsKind(SyntaxKind.NullLiteralExpression)
 	};
 

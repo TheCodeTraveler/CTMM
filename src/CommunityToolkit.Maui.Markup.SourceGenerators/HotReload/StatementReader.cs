@@ -5,7 +5,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace CommunityToolkit.Maui.Markup.SourceGenerators;
 
-/// <summary>Reads what a statement does as soon as it runs. That includes the methods and properties of the class that it uses, and the lambdas of Markup's Invoke</summary>
+/// <summary>Reads what a statement does as soon as it runs. That includes the methods and properties of the class that it uses, and lambdas such as the one of Markup's Invoke</summary>
 sealed class StatementReader : CSharpSyntaxWalker
 {
 	static readonly string[] beginningsOfAddingMethods = ["Add", "TryAdd", "Insert", "Push", "Enqueue", "Append", "Register", "Subscribe"];
@@ -196,6 +196,7 @@ sealed class StatementReader : CSharpSyntaxWalker
 		if (!TryReadCalledCode(node) && FindKindOfCall(node, isResultUsed) is ChangeKind kind)
 		{
 			AddChange(kind, references.FindReceiver(node), node, given, isPageSetting: IsPageSetting(node));
+			AddResourceKey(node);
 		}
 
 		// vm.Attach(label.Row(1)); hands over the label
@@ -308,7 +309,7 @@ sealed class StatementReader : CSharpSyntaxWalker
 		// MainThread.BeginInvokeOnMainThread(() => Content = grid); in a method that builds the UI
 		var buildsContent = facts.Node is MethodDeclarationSyntax && FindContentAssignments(lambda, references).Any();
 
-		if (buildsContent || ObjectReferenceFinder.IsInvokedAtOnce(lambda, out _))
+		if (buildsContent || references.IsInvokedAtOnce(lambda, out _))
 		{
 			ReadCode(lambda.Body);
 		}
@@ -497,6 +498,17 @@ sealed class StatementReader : CSharpSyntaxWalker
 		IMethodSymbol { ReturnsVoid: false } method => method.ReturnType is not INamedTypeSymbol { Name: "Task" or "ValueTask", IsGenericType: false },
 		_ => false
 	};
+
+	// Resources.Add("TitleStyle", new Style(typeof(Label)));
+	void AddResourceKey(InvocationExpressionSyntax call)
+	{
+		if (symbols.GetSymbol(call) is IMethodSymbol { Name: "Add", ContainingType.Name: "ResourceDictionary", Parameters.Length: 2 }
+			&& references.FindReceiver(call).Places is [ObjectReference.Resources, ..]
+			&& symbols.GetConstantValue(call.ArgumentList.Arguments[0].Expression) is string key)
+		{
+			facts.AddedResourceKeys.Add(key);
+		}
+	}
 
 	// Null for a call that only gets a value, such as Math.Min(width, 300)
 	ChangeKind? FindKindOfCall(InvocationExpressionSyntax call, bool isResultUsed)

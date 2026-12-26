@@ -86,6 +86,9 @@ sealed class StatementFacts(SyntaxNode node)
 	/// <summary>The lambdas of the statement that run later</summary>
 	public List<LaterCode> LaterCode { get; } = [];
 
+	/// <summary>The keys that the statement adds to the Resources of the page. Adding a key again throws</summary>
+	public List<string> AddedResourceKeys { get; } = [];
+
 	public bool SetsContent { get; set; }
 
 	/// <summary>The constructor can end here</summary>

@@ -45,6 +45,8 @@ sealed class CodeSymbols(INamedTypeSymbol type, Compilation compilation, Cancell
 
 	public ISymbol? GetDeclaredSymbol(SyntaxNode node) => GetModel(node).GetDeclaredSymbol(node, token);
 
+	public object? GetConstantValue(ExpressionSyntax expression) => GetModel(expression).GetConstantValue(expression, token).Value;
+
 	public ITypeSymbol? GetDeclaredType(TypeSyntax node) => GetModel(node).GetTypeInfo(node, token).Type;
 
 	public ValueKind GetKind(ExpressionSyntax expression) => GetKind(FindType(expression));

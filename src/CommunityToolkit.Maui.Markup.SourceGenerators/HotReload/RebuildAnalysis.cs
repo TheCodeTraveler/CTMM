@@ -327,15 +327,15 @@ sealed class RebuildAnalysis
 		foreach (var statement in ui.Copied)
 		{
 			var context = statement.Constructor ?? (statement.Node is MethodDeclarationSyntax ? parts.LastOrDefault()?.Context ?? GetAttributedDeclaration() : statement.Node);
-			var code = writer.Write(statement.Node);
+			ImmutableArray<string> code = [.. statement.AddedResourceKeys.Select(CopyWriter.WriteRemovalOfResource), writer.Write(statement.Node)];
 
 			if (parts.LastOrDefault() is RebuildCode last && CanShareMember(last.Context, context))
 			{
-				parts[parts.Count - 1] = new(context, last.Statements.Add(code));
+				parts[parts.Count - 1] = new(context, last.Statements.AddRange(code));
 			}
 			else
 			{
-				parts.Add(new(context, [code]));
+				parts.Add(new(context, code));
 			}
 		}
 
