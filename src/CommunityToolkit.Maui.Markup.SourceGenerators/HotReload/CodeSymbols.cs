@@ -1,0 +1,195 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace CommunityToolkit.Maui.Markup.SourceGenerators;
+
+/// <summary>Finds the symbols and types in the code of a class and its base classes</summary>
+/// <remarks>
+/// A source generator doesn't see what other generators add, such as the commands of the MVVM Toolkit and the names in XAML, but an analyzer does.
+/// So members from generated files count as unknown here. Otherwise the two would judge the same constructor differently.
+/// </remarks>
+sealed class CodeSymbols(INamedTypeSymbol type, Compilation compilation, CancellationToken token)
+{
+	static readonly string[] generatedFileEndings = [".g.cs", ".g.i.cs", ".generated.cs", ".designer.cs"];
+
+	readonly Dictionary<SyntaxTree, SemanticModel> models = [];
+	readonly Dictionary<SyntaxTree, bool> generatedFiles = [];
+
+	public INamedTypeSymbol Type => type;
+
+	public string NameOfType { get; } = type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat);
+
+	public static bool IsMauiSymbol(ISymbol symbol) => symbol.ContainingType is INamedTypeSymbol containingType && ValueKinds.IsInMauiAssembly(containingType);
+
+	public SemanticModel GetModel(SyntaxNode node)
+	{
+		if (!models.TryGetValue(node.SyntaxTree, out var model))
+		{
+#pragma warning disable RS1030 // The code can come from any file of the class, or of a base class
+			models[node.SyntaxTree] = model = compilation.GetSemanticModel(node.SyntaxTree);
+#pragma warning restore RS1030
+		}
+
+		return model;
+	}
+
+	/// <summary>Returns null when only generated code declares the symbol, and the likeliest symbol when an argument doesn't resolve</summary>
+	public ISymbol? GetSymbol(SyntaxNode node)
+	{
+		var info = GetModel(node).GetSymbolInfo(node, token);
+		var symbol = info.Symbol ?? FindCandidate(node, info);
+
+		return symbol is null || IsGenerated(symbol) ? null : symbol;
+	}
+
+	public ISymbol? GetDeclaredSymbol(SyntaxNode node) => GetModel(node).GetDeclaredSymbol(node, token);
+
+	public ITypeSymbol? GetDeclaredType(TypeSyntax node) => GetModel(node).GetTypeInfo(node, token).Type;
+
+	public ValueKind GetKind(ExpressionSyntax expression) => GetKind(FindType(expression));
+
+	public ValueKind GetKind(ISymbol symbol) => symbol switch
+	{
+		ILocalSymbol local => GetKind(FindType(local)),
+		IParameterSymbol parameter => GetKind(parameter.Type),
+		IFieldSymbol field => GetKind(field.Type),
+		IPropertySymbol property => GetKind(property.Type),
+		_ => ValueKind.State
+	};
+
+	/// <summary>Whether the class or one of its base classes declares the member</summary>
+	public bool IsOwnMember(ISymbol member) =>
+		GetTypeAndBaseTypes().Any(current => SymbolEqualityComparer.Default.Equals(current.OriginalDefinition, member.ContainingType?.OriginalDefinition));
+
+	public IEnumerable<INamedTypeSymbol> GetTypeAndBaseTypes()
+	{
+		for (var current = type; current is not null; current = current.BaseType)
+		{
+			yield return current;
+		}
+	}
+
+	/// <summary>The declarations that the developer wrote, always in the same order</summary>
+	public IEnumerable<T> GetDeclarations<T>(IEnumerable<ISymbol> symbols) where T : SyntaxNode => symbols
+		.SelectMany(static symbol => (symbol is IMethodSymbol { PartialImplementationPart: IMethodSymbol implementation } ? implementation : symbol).DeclaringSyntaxReferences)
+		.Where(reference => !IsGeneratedFile(reference.SyntaxTree))
+		.Select(reference => reference.GetSyntax(token))
+		.OfType<T>()
+		.OrderBy(static declaration => declaration.SyntaxTree.FilePath, StringComparer.Ordinal)
+		.ThenBy(static declaration => declaration.SpanStart);
+
+	public IEnumerable<ClassDeclarationSyntax> GetClassDeclarations() => GetDeclarations<ClassDeclarationSyntax>([type.OriginalDefinition]);
+
+	/// <summary>The method that a virtual call runs on an object of this class</summary>
+	public IMethodSymbol GetImplementation(IMethodSymbol method) => GetTypeAndBaseTypes()
+		.SelectMany(current => current.GetMembers(method.Name).OfType<IMethodSymbol>())
+		.FirstOrDefault(candidate => GetOverriddenMethods(candidate).Contains(method.OriginalDefinition, SymbolEqualityComparer.Default)) ?? method;
+
+	public static IEnumerable<IMethodSymbol> GetOverriddenMethods(IMethodSymbol method)
+	{
+		for (var current = method.OverriddenMethod; current is not null; current = current.OverriddenMethod)
+		{
+			yield return current.OriginalDefinition;
+		}
+	}
+
+	ValueKind GetKind(ITypeSymbol? found) => found is null || IsGenerated(found) ? ValueKind.State : ValueKinds.GetKind(found);
+
+	ITypeSymbol? FindType(ILocalSymbol local)
+	{
+		if (local.Type is not IErrorTypeSymbol)
+		{
+			return local.Type;
+		}
+
+		return local.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax(token) is VariableDeclaratorSyntax { Initializer.Value: ExpressionSyntax value }
+			? FindType(value)
+			: null;
+	}
+
+	ITypeSymbol? FindType(ExpressionSyntax expression) => expression switch
+	{
+		ParenthesizedExpressionSyntax parenthesized => FindType(parenthesized.Expression),
+		PostfixUnaryExpressionSyntax suppression when suppression.IsKind(SyntaxKind.SuppressNullableWarningExpression) => FindType(suppression.Operand),
+		AssignmentExpressionSyntax assignment => FindType(assignment.Right),
+		CastExpressionSyntax cast => GetDeclaredType(cast.Type),
+		ObjectCreationExpressionSyntax creation => GetDeclaredType(creation.Type),
+		InvocationExpressionSyntax call => FindReturnType(call),
+		IdentifierNameSyntax name when GetSymbol(name) is not ISymbol => null,
+		IdentifierNameSyntax name when GetSymbol(name) is ILocalSymbol local => FindType(local),
+		MemberAccessExpressionSyntax access => FindMemberType(access),
+		_ => GetModel(expression).GetTypeInfo(expression, token) is var info && info.Type is ITypeSymbol known and not IErrorTypeSymbol ? known : info.ConvertedType
+	};
+
+	// A fluent method returns the object that it was called on. That also gives the type when an argument doesn't resolve
+	ITypeSymbol? FindReturnType(InvocationExpressionSyntax call)
+	{
+		var isResolved = GetModel(call).GetSymbolInfo(call, token).Symbol is not null;
+		var method = GetSymbol(call) as IMethodSymbol;
+		if (method is not null && (isResolved || method.OriginalDefinition.ReturnType is not ITypeParameterSymbol) && method.ReturnType is not IErrorTypeSymbol)
+		{
+			return method.ReturnType;
+		}
+
+		return call.Expression is MemberAccessExpressionSyntax access ? FindType(access.Expression) : null;
+	}
+
+	ITypeSymbol? FindMemberType(MemberAccessExpressionSyntax access)
+	{
+		var member = GetSymbol(access);
+		if (member is null && FindType(access.Expression) is ITypeSymbol owner)
+		{
+			member = GetMembersWithInherited(owner, access.Name.Identifier.ValueText).FirstOrDefault(candidate => !IsGenerated(candidate));
+		}
+
+		return member switch
+		{
+			IPropertySymbol property => property.Type,
+			IFieldSymbol field => field.Type,
+			_ => null
+		};
+	}
+
+	static IEnumerable<ISymbol> GetMembersWithInherited(ITypeSymbol owner, string name)
+	{
+		for (var current = owner; current is not null; current = current.BaseType)
+		{
+			foreach (var member in current.GetMembers(name))
+			{
+				yield return member;
+			}
+		}
+	}
+
+	static ISymbol? FindCandidate(SyntaxNode node, SymbolInfo info)
+	{
+		if (node is not InvocationExpressionSyntax call)
+		{
+			return info.CandidateSymbols.FirstOrDefault();
+		}
+
+		var argumentCount = call.ArgumentList.Arguments.Count;
+		return info.CandidateSymbols.OfType<IMethodSymbol>().FirstOrDefault(method => method.Parameters.Length == argumentCount) ?? info.CandidateSymbols.FirstOrDefault();
+	}
+
+	bool IsGenerated(ISymbol symbol)
+	{
+		var definition = ((symbol as IMethodSymbol)?.ReducedFrom ?? symbol).OriginalDefinition;
+
+		return !definition.DeclaringSyntaxReferences.IsEmpty && definition.DeclaringSyntaxReferences.All(reference => IsGeneratedFile(reference.SyntaxTree));
+	}
+
+	bool IsGeneratedFile(SyntaxTree tree)
+	{
+		if (!generatedFiles.TryGetValue(tree, out var isGenerated))
+		{
+			generatedFiles[tree] = isGenerated =
+				generatedFileEndings.Any(ending => tree.FilePath.EndsWith(ending, StringComparison.OrdinalIgnoreCase))
+				|| tree.GetRoot(token).GetLeadingTrivia().Any(static trivia =>
+					trivia.IsKind(SyntaxKind.SingleLineCommentTrivia) && trivia.ToString().IndexOf("<auto-generated", StringComparison.OrdinalIgnoreCase) >= 0);
+		}
+
+		return isGenerated;
+	}
+}

@@ -1,0 +1,62 @@
+using System.Collections.Immutable;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace CommunityToolkit.Maui.Markup.SourceGenerators;
+
+enum RebuildFailureReason
+{
+	NotPartial,
+	FileLocalClass,
+	/// <summary>The UI uses a constructor parameter or a local that the copy can't reach</summary>
+	KeepInField,
+	/// <summary>.NET MAUI replaces these calls when it builds the app, but not in generated code, where they throw</summary>
+	SetBindingWithLambda,
+	/// <summary>C# assigns a get-only property in a constructor only, so the copy wouldn't compile</summary>
+	GetOnlyPropertyAssigned,
+	/// <summary>This class only changes the Content that its base class sets</summary>
+	BaseClassWithoutAttribute,
+	/// <summary>A lambda that isn't copied uses a local view, so it would keep the old view</summary>
+	ViewInHandler,
+	/// <summary>The code that builds the UI also does something that must not happen again</summary>
+	OtherWork,
+	/// <summary>Constructors that don't call each other build different UI</summary>
+	DifferentContent,
+	NoContent
+}
+
+/// <summary>Why a class with the attribute gets no rebuild</summary>
+/// <param name="Reason">What stops the rebuild</param>
+/// <param name="Location">Where to report it, always inside a declaration of the class</param>
+/// <param name="MessageArguments">The class name, then the name or the code that the reason is about, when there is one</param>
+sealed record RebuildFailure(RebuildFailureReason Reason, Location Location, ImmutableArray<string> MessageArguments)
+{
+	/// <summary>The constructor that builds the UI</summary>
+	public ConstructorDeclarationSyntax? Constructor { get; init; }
+
+	/// <summary>
+	/// The code that the copy needs, in the order in which it runs: top-level statements of the constructor, or the expression of an expression-bodied one,
+	/// declarations of fields and properties that create views, and the method that builds the UI when no constructor does
+	/// </summary>
+	public ImmutableArray<SyntaxNode> CopiedNodes { get; init; } = [];
+
+	/// <summary>The parameters and locals that need a field for <see cref="RebuildFailureReason.KeepInField"/> and <see cref="RebuildFailureReason.SetBindingWithLambda"/>, or the local view of <see cref="RebuildFailureReason.ViewInHandler"/></summary>
+	public ImmutableArray<ISymbol> Symbols { get; init; } = [];
+
+	/// <summary>The member access that the copy uses for each parameter and local that a member keeps already</summary>
+	public ImmutableDictionary<ISymbol, string> KeptValues { get; init; } = ImmutableDictionary<ISymbol, string>.Empty;
+
+	/// <summary>The class that needs the attribute, for <see cref="RebuildFailureReason.BaseClassWithoutAttribute"/></summary>
+	public INamedTypeSymbol? BaseClass { get; init; }
+}
+
+/// <summary>Code of one file of the class, ready for an init accessor</summary>
+/// <param name="Context">A node in that file, whose usings, namespaces and containing types the code needs</param>
+sealed record RebuildCode(SyntaxNode Context, ImmutableArray<string> Statements);
+
+/// <param name="Parts">The code of each constructor and file, in the order in which it runs. Each part gets a member of its own, because two constructors can have locals with the same name</param>
+/// <param name="BaseClass">The class whose rebuild runs first, when this class only changes the Content that the base class sets</param>
+sealed record RebuildCopy(ImmutableArray<RebuildCode> Parts, INamedTypeSymbol? BaseClass);
+
+/// <summary>Both properties are null when there is nothing to generate and nothing to report: the class uses the rebuild of its base class</summary>
+sealed record RebuildResult(RebuildCopy? Copy, RebuildFailure? Failure);

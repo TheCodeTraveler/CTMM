@@ -1,0 +1,199 @@
+using System.Collections.Immutable;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace CommunityToolkit.Maui.Markup.SourceGenerators;
+
+/// <summary>The object that an expression refers to</summary>
+/// <param name="Places">Where the object is, and every object that it is reached through: <c>grid.Children</c> and <c>grid</c>. Empty when that is unknown</param>
+/// <param name="IsNew">The code around it created the object, so nothing else uses it yet</param>
+readonly record struct ObjectReference(ImmutableArray<string> Places, bool IsNew)
+{
+	public const string Page = "this";
+	public const string Content = "this.Content";
+
+	public static ObjectReference New { get; } = new([], true);
+	public static ObjectReference Unknown { get; } = new([], false);
+
+	public static ObjectReference To(string place) => new([place], false);
+
+	public ObjectReference GetMember(string name) => Places.IsEmpty ? this : this with { Places = Places.Insert(0, $"{Places[0]}.{name}") };
+
+	public ObjectReference Combine(ObjectReference other) => new([.. Places, .. other.Places], IsNew && other.IsNew);
+}
+
+/// <summary>Finds the object that an expression refers to, also through locals such as <c>var grid = (Grid)Content;</c></summary>
+sealed class ObjectReferenceFinder(CodeSymbols symbols, KeptValues keptValues)
+{
+	readonly Dictionary<ISymbol, string> localPlaces = new(SymbolEqualityComparer.Default);
+	readonly Dictionary<ISymbol, ObjectReference> references = new(SymbolEqualityComparer.Default);
+
+	/// <summary>The place of the local or parameter itself. Two locals of different methods can have the same name, so it has a number</summary>
+	public string GetPlace(ISymbol localOrParameter)
+	{
+		if (!localPlaces.TryGetValue(localOrParameter, out var place))
+		{
+			localPlaces[localOrParameter] = place = FormattableString.Invariant($"{localOrParameter.Name}#{localPlaces.Count}");
+		}
+
+		return place;
+	}
+
+	public static string GetPlaceOfMember(ISymbol member) => $"{ObjectReference.Page}.{member.Name}";
+
+	/// <summary>Whether the local is only another name for an object that exists already, so that declaring it again creates nothing</summary>
+	public bool IsOtherName(ILocalSymbol local) => !Find(local).Places.Contains(GetPlace(local));
+
+	public bool IsContent(ExpressionSyntax target) => Find(target).Places is [ObjectReference.Content, ..];
+
+	public ObjectReference Find(ExpressionSyntax expression) => expression switch
+	{
+		ParenthesizedExpressionSyntax parenthesized => Find(parenthesized.Expression),
+		CastExpressionSyntax cast => Find(cast.Expression),
+		BinaryExpressionSyntax conversion when conversion.IsKind(SyntaxKind.AsExpression) => Find(conversion.Left),
+		PostfixUnaryExpressionSyntax suppression when suppression.IsKind(SyntaxKind.SuppressNullableWarningExpression) => Find(suppression.Operand),
+		AwaitExpressionSyntax awaited => Find(awaited.Expression),
+		AssignmentExpressionSyntax assignment => Find(assignment.Right),
+		ConditionalExpressionSyntax conditional => Find(conditional.WhenTrue).Combine(Find(conditional.WhenFalse)),
+		ThisExpressionSyntax or BaseExpressionSyntax => ObjectReference.To(ObjectReference.Page),
+		SimpleNameSyntax name => FindName(name),
+		MemberAccessExpressionSyntax access => FindMember(access),
+		ConditionalAccessExpressionSyntax access => Find(access.Expression),
+		ElementAccessExpressionSyntax access => Find(access.Expression),
+		InvocationExpressionSyntax call => FindResult(call),
+		_ => ObjectReference.New
+	};
+
+	public ObjectReference Find(ILocalSymbol local)
+	{
+		if (!references.TryGetValue(local, out var reference))
+		{
+			// Ends the search for code that doesn't compile, such as var label = label;
+			references[local] = ObjectReference.To(GetPlace(local));
+			references[local] = reference = FindUncached(local);
+		}
+
+		return reference;
+	}
+
+	/// <summary>The object that a call changes or asks: the page itself for a method of the class</summary>
+	public ObjectReference FindReceiver(InvocationExpressionSyntax call) => call.Expression switch
+	{
+		MemberAccessExpressionSyntax access when !IsType(access.Expression) => Find(access.Expression),
+		MemberBindingExpressionSyntax when call.FirstAncestorOrSelf<ConditionalAccessExpressionSyntax>() is ConditionalAccessExpressionSyntax access => Find(access.Expression),
+		SimpleNameSyntax name when symbols.GetSymbol(name) is null || (symbols.GetSymbol(name) is IMethodSymbol { IsStatic: false } method && symbols.IsOwnMember(method)) => ObjectReference.To(ObjectReference.Page),
+		SimpleNameSyntax name when symbols.GetSymbol(name) is ILocalSymbol or IParameterSymbol or IFieldSymbol or IPropertySymbol => Find(name),
+		_ => ObjectReference.Unknown
+	};
+
+	public bool IsType(ExpressionSyntax expression) => symbols.GetSymbol(expression) is INamespaceOrTypeSymbol;
+
+	ObjectReference FindName(SimpleNameSyntax name) => symbols.GetSymbol(name) switch
+	{
+		ILocalSymbol local => Find(local),
+		IParameterSymbol parameter => Find(parameter),
+		IFieldSymbol or IPropertySymbol or IEventSymbol => FindOwnMember(name),
+		IRangeVariableSymbol => ObjectReference.New,
+		// Another generator adds the member
+		null => ObjectReference.To(ObjectReference.Page).GetMember(name.Identifier.ValueText),
+		_ => ObjectReference.Unknown
+	};
+
+	ObjectReference FindOwnMember(SimpleNameSyntax name)
+	{
+		var member = symbols.GetSymbol(name);
+
+		return member is { IsStatic: true }
+			? ObjectReference.To(GetPlaceOfStaticMember(member))
+			: ObjectReference.To(ObjectReference.Page).GetMember(name.Identifier.ValueText);
+	}
+
+	ObjectReference FindMember(MemberAccessExpressionSyntax access)
+	{
+		if (symbols.GetSymbol(access) is ISymbol { IsStatic: true } and (IFieldSymbol or IPropertySymbol or IEventSymbol) && symbols.GetSymbol(access) is ISymbol member)
+		{
+			return ObjectReference.To(GetPlaceOfStaticMember(member));
+		}
+
+		return IsType(access.Expression) ? ObjectReference.Unknown : Find(access.Expression).GetMember(access.Name.Identifier.ValueText);
+	}
+
+	static string GetPlaceOfStaticMember(ISymbol member) => $"static {member.OriginalDefinition.ToDisplayString()}";
+
+	// On<iOS>() belongs to the page, grid.Children.First() to the grid. A static method can return anything
+	ObjectReference FindResult(InvocationExpressionSyntax call) => FindReceiver(call);
+
+	ObjectReference Find(IParameterSymbol parameter)
+	{
+		if (keptValues.FindMember(parameter) is ISymbol member)
+		{
+			return ObjectReference.To(GetPlaceOfMember(member));
+		}
+
+		if (FindInvokedObject(parameter) is ExpressionSyntax invokedObject)
+		{
+			return Find(invokedObject);
+		}
+
+		var isGivenView = parameter.ContainingSymbol is IMethodSymbol { MethodKind: not MethodKind.Constructor } && symbols.GetKind(parameter) is ValueKind.View or ValueKind.Template;
+		var isLambdaParameter = parameter.ContainingSymbol is IMethodSymbol { MethodKind: MethodKind.AnonymousFunction };
+
+		return isGivenView || isLambdaParameter ? ObjectReference.New : ObjectReference.To(GetPlace(parameter));
+	}
+
+	// new Button().Invoke(button => button.Clicked += ...)
+	ExpressionSyntax? FindInvokedObject(IParameterSymbol parameter) =>
+		symbols.GetDeclarations<ParameterSyntax>([parameter]).FirstOrDefault()?.FirstAncestorOrSelf<AnonymousFunctionExpressionSyntax>() is AnonymousFunctionExpressionSyntax lambda
+		&& IsInvokedAtOnce(lambda, out var invokedObject)
+			? invokedObject
+			: null;
+
+	/// <summary>Whether Markup's Invoke runs the lambda while the view is built</summary>
+	public static bool IsInvokedAtOnce(AnonymousFunctionExpressionSyntax lambda, out ExpressionSyntax? invokedObject)
+	{
+		invokedObject = lambda.Parent is ArgumentSyntax { Parent.Parent: InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Invoke" } access } }
+			? access.Expression
+			: null;
+
+		return invokedObject is not null;
+	}
+
+	ObjectReference FindUncached(ILocalSymbol local)
+	{
+		var self = ObjectReference.To(GetPlace(local));
+
+		switch (symbols.GetDeclarations<SyntaxNode>([local]).FirstOrDefault())
+		{
+			case VariableDeclaratorSyntax { Initializer.Value: ExpressionSyntax value } when IsReference(value):
+				return AddOtherName(self, local, Find(value));
+			case VariableDeclaratorSyntax { Initializer.Value: InvocationExpressionSyntax call }:
+				// Changing var first = grid.Children.First(); changes the grid too
+				return self.Combine(Find(call));
+			case ForEachStatementSyntax loop:
+				return AddOtherName(self, local, Find(loop.Expression));
+			case SingleVariableDesignationSyntax { Parent: DeclarationPatternSyntax { Parent: IsPatternExpressionSyntax check } }:
+				return AddOtherName(self, local, Find(check.Expression));
+			default:
+				return self;
+		}
+	}
+
+	// A property such as Grid Header => new Grid(); creates a view each time, so a view local also counts as an object of its own
+	ObjectReference AddOtherName(ObjectReference self, ILocalSymbol local, ObjectReference other) =>
+		other.Places.IsEmpty || symbols.GetKind(local) is ValueKind.View or ValueKind.Template
+			? self.Combine(other)
+			: other;
+
+	static bool IsReference(ExpressionSyntax value) => value switch
+	{
+		ParenthesizedExpressionSyntax parenthesized => IsReference(parenthesized.Expression),
+		CastExpressionSyntax cast => IsReference(cast.Expression),
+		BinaryExpressionSyntax conversion when conversion.IsKind(SyntaxKind.AsExpression) => IsReference(conversion.Left),
+		PostfixUnaryExpressionSyntax suppression when suppression.IsKind(SyntaxKind.SuppressNullableWarningExpression) => IsReference(suppression.Operand),
+		AssignmentExpressionSyntax assignment => IsReference(assignment.Right),
+		ConditionalAccessExpressionSyntax { WhenNotNull: MemberBindingExpressionSyntax } => true,
+		ThisExpressionSyntax or SimpleNameSyntax or MemberAccessExpressionSyntax or ElementAccessExpressionSyntax => true,
+		_ => false
+	};
+}

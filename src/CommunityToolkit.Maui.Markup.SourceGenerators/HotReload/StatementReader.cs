@@ -1,0 +1,677 @@
+using System.Collections.Immutable;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace CommunityToolkit.Maui.Markup.SourceGenerators;
+
+/// <summary>Reads what a statement does as soon as it runs. That includes the methods and properties of the class that it uses, and the lambdas of Markup's Invoke</summary>
+sealed class StatementReader : CSharpSyntaxWalker
+{
+	static readonly string[] beginningsOfAddingMethods = ["Add", "TryAdd", "Insert", "Push", "Enqueue", "Append", "Register", "Subscribe"];
+
+	readonly StatementFacts facts;
+	readonly CodeSymbols symbols;
+	readonly ObjectReferenceFinder references;
+	readonly bool isLaterCode;
+
+	// A method is read once for each statement, which also ends the reading of methods that call each other
+	readonly HashSet<ISymbol> readMembers = new(SymbolEqualityComparer.Default);
+
+	SyntaxNode? unusedResult;
+
+	// The call in the statement whose method is being read
+	SyntaxNode? currentCall;
+
+	StatementReader(StatementFacts facts, CodeSymbols symbols, ObjectReferenceFinder references, bool isLaterCode)
+	{
+		this.facts = facts;
+		this.symbols = symbols;
+		this.references = references;
+		this.isLaterCode = isLaterCode;
+	}
+
+	public static StatementFacts ReadStatement(SyntaxNode statement, CodeSymbols symbols, ObjectReferenceFinder references)
+	{
+		var facts = new StatementFacts(statement);
+		new StatementReader(facts, symbols, references, isLaterCode: false).ReadCode(statement);
+
+		foreach (var name in statement.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>())
+		{
+			if (symbols.GetSymbol(name) is ISymbol symbol && IsValueOfConstructor(symbol) && !IsInsideNameOf(name) && !facts.UsedValues.ContainsKey(symbol))
+			{
+				facts.UsedValues.Add(symbol, name);
+			}
+		}
+
+		return facts;
+	}
+
+	/// <summary>Reads the initializer like an assignment at the start of the constructor</summary>
+	public static StatementFacts ReadInitializer(SyntaxNode declaration, ISymbol member, ExpressionSyntax value, CodeSymbols symbols, ObjectReferenceFinder references)
+	{
+		var facts = new StatementFacts(declaration);
+		new StatementReader(facts, symbols, references, isLaterCode: false).Visit(value);
+		facts.Assignments.Add(new(ObjectReferenceFinder.GetPlaceOfMember(member), symbols.GetKind(member), value, member));
+
+		return facts;
+	}
+
+	/// <summary>Reads the method like a statement that calls it</summary>
+	public static StatementFacts ReadMethod(MethodDeclarationSyntax method, IMethodSymbol symbol, CodeSymbols symbols, ObjectReferenceFinder references)
+	{
+		var facts = new StatementFacts(method);
+		new StatementReader(facts, symbols, references, isLaterCode: false).ReadMethodOfClass(symbol, method);
+		facts.SetsContent = true;
+		facts.Changes.Clear();
+
+		return facts;
+	}
+
+	/// <summary>The assignments of Content in the code, also in lambdas. Content = null; doesn't count</summary>
+	public static IEnumerable<AssignmentExpressionSyntax> FindContentAssignments(SyntaxNode code, ObjectReferenceFinder references) => code.DescendantNodesAndSelf()
+		.OfType<AssignmentExpressionSyntax>()
+		.Where(assignment => assignment.Parent is not InitializerExpressionSyntax && assignment.IsKind(SyntaxKind.SimpleAssignmentExpression)
+			&& references.IsContent(assignment.Left) && !assignment.Right.IsKind(SyntaxKind.NullLiteralExpression));
+
+	/// <summary>nameof is a constant, so it uses nothing at run time</summary>
+	public static bool IsInsideNameOf(SyntaxNode node) => node.Ancestors().Any(static ancestor => ancestor is InvocationExpressionSyntax call && IsNameOf(call));
+
+	public static bool IsNameOf(InvocationExpressionSyntax call) => call is { Expression: IdentifierNameSyntax { Identifier.Text: "nameof" }, ArgumentList.Arguments.Count: 1 };
+
+	public override void VisitExpressionStatement(ExpressionStatementSyntax node) => ReadExpression(node.Expression);
+
+	public override void VisitReturnStatement(ReturnStatementSyntax node)
+	{
+		facts.HasReturn |= currentCall is null;
+		base.VisitReturnStatement(node);
+	}
+
+	public override void VisitVariableDeclarator(VariableDeclaratorSyntax node)
+	{
+		AddDeclaredLocal(node);
+		base.VisitVariableDeclarator(node);
+	}
+
+	public override void VisitSingleVariableDesignation(SingleVariableDesignationSyntax node) => AddDeclaredLocal(node);
+
+	public override void VisitForEachStatement(ForEachStatementSyntax node)
+	{
+		AddDeclaredLocal(node);
+		base.VisitForEachStatement(node);
+	}
+
+	// Its code runs where it is called
+	public override void VisitLocalFunctionStatement(LocalFunctionStatementSyntax node) => AddDeclaredLocal(node);
+
+	public override void VisitSimpleLambdaExpression(SimpleLambdaExpressionSyntax node) => ReadLambda(node);
+
+	public override void VisitParenthesizedLambdaExpression(ParenthesizedLambdaExpressionSyntax node) => ReadLambda(node);
+
+	public override void VisitAnonymousMethodExpression(AnonymousMethodExpressionSyntax node) => ReadLambda(node);
+
+	public override void VisitNameColon(NameColonSyntax node)
+	{
+	}
+
+	public override void VisitAssignmentExpression(AssignmentExpressionSyntax node)
+	{
+		if (node.Parent is InitializerExpressionSyntax)
+		{
+			// new Label { Text = text } sets a property of the new object
+			Visit(node.Right);
+		}
+		else if (node.IsKind(SyntaxKind.SimpleAssignmentExpression) || node.IsKind(SyntaxKind.CoalesceAssignmentExpression))
+		{
+			var given = VisitAndGetGivenValues(node.Right);
+			ReadTarget(node.Left, GetAssignedValue(node), given, node);
+		}
+		else if (IsEventSubscription(node))
+		{
+			ReadSubscription(node);
+		}
+		else
+		{
+			Visit(node.Right);
+			ReadCounting(node.Left, node);
+		}
+	}
+
+	public override void VisitPrefixUnaryExpression(PrefixUnaryExpressionSyntax node)
+	{
+		if (node.IsKind(SyntaxKind.PreIncrementExpression) || node.IsKind(SyntaxKind.PreDecrementExpression))
+		{
+			ReadCounting(node.Operand, node);
+		}
+		else
+		{
+			base.VisitPrefixUnaryExpression(node);
+		}
+	}
+
+	public override void VisitPostfixUnaryExpression(PostfixUnaryExpressionSyntax node)
+	{
+		if (node.IsKind(SyntaxKind.PostIncrementExpression) || node.IsKind(SyntaxKind.PostDecrementExpression))
+		{
+			ReadCounting(node.Operand, node);
+		}
+		else
+		{
+			base.VisitPostfixUnaryExpression(node);
+		}
+	}
+
+	public override void VisitArgument(ArgumentSyntax node)
+	{
+		if (node.RefKindKeyword.IsKind(SyntaxKind.OutKeyword) && node.Expression is not DeclarationExpressionSyntax)
+		{
+			ReadTarget(node.Expression, value: null, given: [], node);
+		}
+		else
+		{
+			base.VisitArgument(node);
+		}
+	}
+
+	public override void VisitInvocationExpression(InvocationExpressionSyntax node)
+	{
+		if (IsNameOf(node))
+		{
+			return;
+		}
+
+		var isResultUsed = node != unusedResult;
+		var given = VisitAndGetGivenValues(node.ArgumentList);
+
+		if (node.Expression is MemberAccessExpressionSyntax access)
+		{
+			Visit(access.Expression);
+		}
+		else if (symbols.GetSymbol(node.Expression) is ILocalSymbol or IFieldSymbol or IPropertySymbol)
+		{
+			Visit(node.Expression);
+		}
+
+		if (!TryReadCalledCode(node) && FindKindOfCall(node, isResultUsed) is ChangeKind kind)
+		{
+			AddChange(kind, references.FindReceiver(node), node, given, isPageSetting: IsPageSetting(node));
+		}
+	}
+
+	public override void VisitObjectCreationExpression(ObjectCreationExpressionSyntax node)
+	{
+		var isResultUsed = node != unusedResult;
+		var start = facts.GivenValues.Count;
+		base.VisitObjectCreationExpression(node);
+
+		if (!isResultUsed)
+		{
+			AddChange(ChangeKind.Calls, ObjectReference.Unknown, node, GetGivenValues(start));
+		}
+	}
+
+	public override void VisitIdentifierName(IdentifierNameSyntax node)
+	{
+		switch (symbols.GetSymbol(node))
+		{
+			case null:
+				facts.ReadPlaces.Add($"{ObjectReference.Page}.{node.Identifier.ValueText}");
+				break;
+			case ISymbol { IsStatic: false } member and (IFieldSymbol or IPropertySymbol) when symbols.IsOwnMember(member):
+				ReadMember(member, node);
+				break;
+		}
+
+		AddGivenValue(node);
+	}
+
+	public override void VisitMemberAccessExpression(MemberAccessExpressionSyntax node)
+	{
+		if (node.Expression is ThisExpressionSyntax or BaseExpressionSyntax)
+		{
+			if (symbols.GetSymbol(node) is ISymbol member and (IFieldSymbol or IPropertySymbol))
+			{
+				ReadMember(member, node);
+			}
+		}
+		else if (!references.IsType(node.Expression))
+		{
+			var reference = references.Find(node);
+			if (!reference.Places.IsEmpty)
+			{
+				facts.ReadPlaces.Add(reference.Places[0]);
+			}
+
+			Visit(node.Expression);
+		}
+
+		AddGivenValue(node);
+	}
+
+	static bool IsValueOfConstructor(ISymbol symbol) =>
+		symbol is ILocalSymbol or IMethodSymbol { MethodKind: MethodKind.LocalFunction } or IParameterSymbol { ContainingSymbol: IMethodSymbol { MethodKind: MethodKind.Constructor } };
+
+	void AddChange(ChangeKind kind, ObjectReference target, SyntaxNode site, ImmutableArray<ObjectReference> given, LaterCode? handler = null, string? assignedPlace = null, bool isPageSetting = false) =>
+		facts.Changes.Add(new(kind, target, site, currentCall ?? site) { Given = given, Handler = handler, AssignedPlace = assignedPlace, IsPageSetting = isPageSetting });
+
+	void AddDeclaredLocal(SyntaxNode declaration)
+	{
+		if (symbols.GetDeclaredSymbol(declaration) is ISymbol local)
+		{
+			facts.DeclaredLocals.Add(local);
+		}
+	}
+
+	void ReadCode(SyntaxNode code)
+	{
+		if (code is ExpressionSyntax expression)
+		{
+			ReadExpression(expression);
+		}
+		else
+		{
+			Visit(code);
+		}
+	}
+
+	void ReadExpression(ExpressionSyntax expression)
+	{
+		var call = expression;
+		while (GetInnerExpression(call) is ExpressionSyntax inner)
+		{
+			call = inner;
+		}
+
+		unusedResult = call;
+		Visit(expression);
+
+		// await label.FadeTo(0);  _ = LoadAsync();  label?.Focus();
+		static ExpressionSyntax? GetInnerExpression(ExpressionSyntax expression) => expression switch
+		{
+			AwaitExpressionSyntax awaited => awaited.Expression,
+			ParenthesizedExpressionSyntax parenthesized => parenthesized.Expression,
+			AssignmentExpressionSyntax { Left: IdentifierNameSyntax { Identifier.ValueText: "_" } } discard => discard.Right,
+			ConditionalAccessExpressionSyntax access => access.WhenNotNull,
+			_ => null
+		};
+	}
+
+	void ReadLambda(AnonymousFunctionExpressionSyntax lambda)
+	{
+		// MainThread.BeginInvokeOnMainThread(() => Content = grid); in a method that builds the UI
+		var buildsContent = facts.Node is MethodDeclarationSyntax && FindContentAssignments(lambda, references).Any();
+
+		if (buildsContent || ObjectReferenceFinder.IsInvokedAtOnce(lambda, out _))
+		{
+			ReadCode(lambda.Body);
+		}
+		else if (!isLaterCode && lambda.FirstAncestorOrSelf<ConstructorDeclarationSyntax>() is not null)
+		{
+			facts.LaterCode.Add(ReadLater(lambda, lambda.Body));
+		}
+	}
+
+	LaterCode ReadLater(SyntaxNode function, SyntaxNode? body)
+	{
+		var laterFacts = new StatementFacts(function);
+		if (body is not null)
+		{
+			new StatementReader(laterFacts, symbols, references, isLaterCode: true).ReadCode(body);
+		}
+
+		var locals = ImmutableDictionary.CreateBuilder<ISymbol, IdentifierNameSyntax>(SymbolEqualityComparer.Default);
+		AddLocalsUsedIn(function, locals);
+
+		return new(locals.ToImmutable(), [.. laterFacts.Changes]);
+	}
+
+	void AddLocalsUsedIn(SyntaxNode code, ImmutableDictionary<ISymbol, IdentifierNameSyntax>.Builder locals)
+	{
+		foreach (var name in code.DescendantNodes().OfType<IdentifierNameSyntax>())
+		{
+			if (symbols.GetSymbol(name) is ISymbol local and (ILocalSymbol or IMethodSymbol { MethodKind: MethodKind.LocalFunction }) && !locals.ContainsKey(local) && !IsInsideNameOf(name))
+			{
+				locals.Add(local, name);
+
+				if (FindLocalFunction(local) is SyntaxNode function)
+				{
+					AddLocalsUsedIn(function, locals);
+				}
+			}
+		}
+	}
+
+	// A local function, or a lambda that a local holds
+	SyntaxNode? FindLocalFunction(ISymbol local) => symbols.GetDeclarations<SyntaxNode>([local]).FirstOrDefault() switch
+	{
+		LocalFunctionStatementSyntax function => function,
+		VariableDeclaratorSyntax { Initializer.Value: AnonymousFunctionExpressionSyntax lambda } => lambda,
+		_ => null
+	};
+
+	static SyntaxNode? GetBody(SyntaxNode? function) => function switch
+	{
+		LocalFunctionStatementSyntax local => (SyntaxNode?)local.Body ?? local.ExpressionBody?.Expression,
+		AnonymousFunctionExpressionSyntax lambda => lambda.Body,
+		BaseMethodDeclarationSyntax method => (SyntaxNode?)method.Body ?? method.ExpressionBody?.Expression,
+		AccessorDeclarationSyntax accessor => (SyntaxNode?)accessor.Body ?? accessor.ExpressionBody?.Expression,
+		ArrowExpressionClauseSyntax arrow => arrow.Expression,
+		_ => null
+	};
+
+	ImmutableArray<ObjectReference> VisitAndGetGivenValues(SyntaxNode node)
+	{
+		var start = facts.GivenValues.Count;
+		Visit(node);
+
+		return GetGivenValues(start);
+	}
+
+	ImmutableArray<ObjectReference> GetGivenValues(int start) => [.. facts.GivenValues.Skip(start).Select(static value => value.Reference)];
+
+	void AddGivenValue(ExpressionSyntax expression)
+	{
+		if (!IsGiven(expression))
+		{
+			return;
+		}
+
+		// vm.Changed += label.Update; hands over the label
+		var isMethodOfObject = expression is MemberAccessExpressionSyntax && symbols.GetSymbol(expression) is IMethodSymbol;
+		var kind = symbols.GetKind(isMethodOfObject ? ((MemberAccessExpressionSyntax)expression).Expression : expression);
+
+		if (kind is not ValueKind.Value)
+		{
+			facts.GivenValues.Add(new(references.Find(expression), kind));
+		}
+	}
+
+	static bool IsGiven(ExpressionSyntax expression)
+	{
+		SyntaxNode value = expression;
+		while (value.Parent is ParenthesizedExpressionSyntax or CastExpressionSyntax or ConditionalExpressionSyntax or PostfixUnaryExpressionSyntax
+			|| value.Parent is BinaryExpressionSyntax binary && (binary.IsKind(SyntaxKind.AsExpression) || binary.IsKind(SyntaxKind.CoalesceExpression)))
+		{
+			if (value.Parent is ConditionalExpressionSyntax conditional && conditional.Condition == value)
+			{
+				return false;
+			}
+
+			value = value.Parent;
+		}
+
+		return value.Parent switch
+		{
+			AssignmentExpressionSyntax assignment => assignment.Right == value,
+			ArgumentSyntax or InitializerExpressionSyntax or ExpressionElementSyntax or SpreadElementSyntax or AnonymousObjectMemberDeclaratorSyntax => true,
+			_ => false
+		};
+	}
+
+	void ReadMember(ISymbol member, ExpressionSyntax site)
+	{
+		facts.ReadPlaces.Add(ObjectReferenceFinder.GetPlaceOfMember(member));
+
+		if (member is IPropertySymbol { GetMethod: IMethodSymbol getter })
+		{
+			ReadMethodOfClass(getter, site);
+		}
+	}
+
+	// Returns false for a method without source, or of another class
+	bool TryReadCalledCode(InvocationExpressionSyntax call)
+	{
+		var callee = symbols.GetSymbol(call.Expression is SimpleNameSyntax ? call.Expression : call) ?? symbols.GetSymbol(call);
+		if (callee is ILocalSymbol or IMethodSymbol { MethodKind: MethodKind.LocalFunction } && FindLocalFunction(callee) is SyntaxNode function)
+		{
+			ReadCalledCode(callee, GetBody(function), call);
+			return true;
+		}
+
+		if (callee is not IMethodSymbol { MethodKind: MethodKind.Ordinary } method || !symbols.IsOwnMember(method)
+			|| call.Expression is MemberAccessExpressionSyntax { Expression: not (ThisExpressionSyntax or BaseExpressionSyntax) } access && !references.IsType(access.Expression))
+		{
+			return false;
+		}
+
+		var isBaseCall = call.Expression is MemberAccessExpressionSyntax { Expression: BaseExpressionSyntax };
+		return ReadMethodOfClass(isBaseCall ? method : symbols.GetImplementation(method), call);
+	}
+
+	bool ReadMethodOfClass(IMethodSymbol method, SyntaxNode call)
+	{
+		if (GetBody(symbols.GetDeclarations<SyntaxNode>([method.OriginalDefinition]).FirstOrDefault()) is not SyntaxNode body)
+		{
+			return false;
+		}
+
+		ReadCalledCode(method.OriginalDefinition, body, call);
+		return true;
+	}
+
+	void ReadCalledCode(ISymbol member, SyntaxNode? body, SyntaxNode call)
+	{
+		if (body is null || !readMembers.Add(member))
+		{
+			return;
+		}
+
+		var hasSetContentBefore = facts.SetsContent;
+		var firstChange = facts.Changes.Count;
+		var callAround = currentCall;
+		facts.SetsContent = false;
+		currentCall ??= call;
+
+		ReadCode(body);
+
+		currentCall = callAround;
+		if (facts.SetsContent)
+		{
+			for (var index = firstChange; index < facts.Changes.Count; index++)
+			{
+				facts.Changes[index] = facts.Changes[index] with { IsInContentMethod = true };
+			}
+		}
+
+		facts.SetsContent |= hasSetContentBefore;
+	}
+
+	// Null for a call that only gets a value, such as Math.Min(width, 300)
+	ChangeKind? FindKindOfCall(InvocationExpressionSyntax call, bool isResultUsed)
+	{
+		// The result of an awaited call comes from loading data, asking the user or an animation
+		if (isResultUsed && call.Parent is not AwaitExpressionSyntax)
+		{
+			return call.Expression is MemberAccessExpressionSyntax receiver && !references.IsType(receiver.Expression) && !IsMethodOfDotNet(call) && symbols.GetKind(receiver.Expression) is ValueKind.View
+				? ChangeKind.CallsForResult
+				: null;
+		}
+
+		var isStatic = call.Expression is MemberAccessExpressionSyntax access && references.IsType(access.Expression);
+		return !isStatic && beginningsOfAddingMethods.Any(beginning => GetNameOfMethod(call).StartsWith(beginning, StringComparison.Ordinal))
+			? ChangeKind.Adds
+			: ChangeKind.Calls;
+	}
+
+	// grid.Children.First() changes nothing
+	bool IsMethodOfDotNet(InvocationExpressionSyntax call) =>
+		symbols.GetSymbol(call)?.ContainingNamespace?.ToDisplayString() is string name && (name is "System" || name.StartsWith("System.", StringComparison.Ordinal));
+
+	static string GetNameOfMethod(InvocationExpressionSyntax call) => call.Expression switch
+	{
+		SimpleNameSyntax name => name.Identifier.ValueText,
+		MemberAccessExpressionSyntax access => access.Name.Identifier.ValueText,
+		MemberBindingExpressionSyntax binding => binding.Name.Identifier.ValueText,
+		_ => ""
+	};
+
+	// Shell.SetNavBarIsVisible(this, false);  On<iOS>().SetUseSafeArea(true);  this.Bind(TitleProperty, "Name");
+	bool IsPageSetting(InvocationExpressionSyntax call)
+	{
+		var name = GetNameOfMethod(call);
+		var isOfMaui = symbols.GetSymbol(call) is not ISymbol method || CodeSymbols.IsMauiSymbol(method);
+		var isOfPage = references.FindReceiver(call).Places is [ObjectReference.Page];
+		var isOfMauiType = call.Expression is MemberAccessExpressionSyntax access && references.IsType(access.Expression);
+
+		return isOfMaui && (isOfPage || isOfMauiType) && (name.StartsWith("Set", StringComparison.Ordinal) || name is "Bind" or "DynamicResource");
+	}
+
+	static ExpressionSyntax GetAssignedValue(AssignmentExpressionSyntax assignment) =>
+		assignment.Right is AssignmentExpressionSyntax inner && inner.IsKind(SyntaxKind.SimpleAssignmentExpression) ? GetAssignedValue(inner) : assignment.Right;
+
+	void ReadTarget(ExpressionSyntax target, ExpressionSyntax? value, ImmutableArray<ObjectReference> given, SyntaxNode site)
+	{
+		switch (target)
+		{
+			case TupleExpressionSyntax tuple:
+				foreach (var element in tuple.Arguments)
+				{
+					ReadTarget(element.Expression, value: null, given, site);
+				}
+
+				break;
+			case DeclarationExpressionSyntax declaration:
+				Visit(declaration);
+				break;
+			case ElementAccessExpressionSyntax element:
+				Visit(element.Expression);
+				Visit(element.ArgumentList);
+				AddAssignment(target, references.Find(element.Expression), place: null, value, given, site);
+				break;
+			case MemberAccessExpressionSyntax { Expression: not (ThisExpressionSyntax or BaseExpressionSyntax) } access when !references.IsType(access.Expression):
+				Visit(access.Expression);
+				AddAssignment(target, references.Find(access.Expression), references.Find(access).Places.FirstOrDefault(), value, given, site);
+				break;
+			case SimpleNameSyntax when symbols.GetSymbol(target) is ILocalSymbol or IParameterSymbol:
+				AddAssignmentOfLocal(target, value);
+				break;
+			case SimpleNameSyntax { Identifier.ValueText: "_" }:
+				break;
+			case SimpleNameSyntax or MemberAccessExpressionSyntax:
+				var member = references.Find(target);
+				var owner = symbols.GetSymbol(target) is { IsStatic: true } ? member : ObjectReference.To(ObjectReference.Page);
+				AddAssignment(target, owner, member.Places.FirstOrDefault(), value, given, site);
+				ReadAssignedMember(target, value);
+				break;
+		}
+	}
+
+	void AddAssignmentOfLocal(ExpressionSyntax target, ExpressionSyntax? value)
+	{
+		if (symbols.GetSymbol(target) is ISymbol local)
+		{
+			facts.Assignments.Add(new(references.GetPlace(local), GetAssignedKind(target, value), value, local));
+		}
+	}
+
+	void AddAssignment(ExpressionSyntax target, ObjectReference owner, string? place, ExpressionSyntax? value, ImmutableArray<ObjectReference> given, SyntaxNode site)
+	{
+		var kind = GetAssignedKind(target, value);
+		if (place is not null)
+		{
+			facts.Assignments.Add(new(place, kind, value, symbols.GetSymbol(target)));
+		}
+
+		var createsState = kind is ValueKind.State && value is not null && CreatesObject(value);
+		AddChange(createsState ? ChangeKind.CreatesState : ChangeKind.SetsValue, owner, site, given, value is null ? null : FindHandler(value), place);
+	}
+
+	void ReadAssignedMember(ExpressionSyntax target, ExpressionSyntax? value)
+	{
+		if (references.IsContent(target) && value?.IsKind(SyntaxKind.NullLiteralExpression) is not true)
+		{
+			facts.SetsContent = true;
+		}
+
+		if (symbols.GetSymbol(target) is IPropertySymbol { IsStatic: false, SetMethod: IMethodSymbol setter } && target is not MemberAccessExpressionSyntax { Expression: BaseExpressionSyntax })
+		{
+			ReadMethodOfClass(setter, target);
+		}
+	}
+
+	// object header = new Label(); holds a view
+	ValueKind GetAssignedKind(ExpressionSyntax target, ExpressionSyntax? value)
+	{
+		var kind = symbols.GetSymbol(target) is ISymbol symbol ? symbols.GetKind(symbol) : symbols.GetKind(target);
+
+		return kind is ValueKind.State && value is not null ? symbols.GetKind(value) : kind;
+	}
+
+	static bool CreatesObject(ExpressionSyntax value) => value switch
+	{
+		BaseObjectCreationExpressionSyntax or InvocationExpressionSyntax or CollectionExpressionSyntax or ArrayCreationExpressionSyntax or ImplicitArrayCreationExpressionSyntax or AwaitExpressionSyntax => true,
+		ParenthesizedExpressionSyntax parenthesized => CreatesObject(parenthesized.Expression),
+		CastExpressionSyntax cast => CreatesObject(cast.Expression),
+		PostfixUnaryExpressionSyntax suppression => CreatesObject(suppression.Operand),
+		BinaryExpressionSyntax binary => CreatesObject(binary.Left) || CreatesObject(binary.Right),
+		ConditionalExpressionSyntax conditional => CreatesObject(conditional.WhenTrue) || CreatesObject(conditional.WhenFalse),
+		_ => false
+	};
+
+	bool IsEventSubscription(AssignmentExpressionSyntax node)
+	{
+		if (!node.IsKind(SyntaxKind.AddAssignmentExpression) && !node.IsKind(SyntaxKind.SubtractAssignmentExpression))
+		{
+			return false;
+		}
+
+		return symbols.GetSymbol(node.Left) switch
+		{
+			IEventSymbol => true,
+			// Another generator adds the member
+			null => node.Right is AnonymousFunctionExpressionSyntax || symbols.GetSymbol(node.Right) is IMethodSymbol,
+			_ => false
+		};
+	}
+
+	void ReadSubscription(AssignmentExpressionSyntax node)
+	{
+		var owner = node.Left is MemberAccessExpressionSyntax access && !references.IsType(access.Expression) ? references.Find(access.Expression)
+			: node.Left is MemberAccessExpressionSyntax ? ObjectReference.Unknown
+			: ObjectReference.To(ObjectReference.Page);
+
+		if (node.Left is MemberAccessExpressionSyntax eventOfObject)
+		{
+			Visit(eventOfObject.Expression);
+		}
+
+		var given = VisitAndGetGivenValues(node.Right);
+		if (node.IsKind(SyntaxKind.AddAssignmentExpression))
+		{
+			AddChange(ChangeKind.Subscribes, owner, node, given, FindHandler(node.Right));
+		}
+	}
+
+	LaterCode? FindHandler(ExpressionSyntax handler)
+	{
+		var function = handler as AnonymousFunctionExpressionSyntax ?? (symbols.GetSymbol(handler) is ISymbol local ? FindLocalFunction(local) : null);
+		if (function is null || isLaterCode)
+		{
+			return null;
+		}
+
+		var laterCode = ReadLater(function, GetBody(function));
+		if (function != handler)
+		{
+			// SizeChanged += UpdateLayout; uses what the local function uses
+			facts.LaterCode.Add(laterCode);
+		}
+
+		return laterCode;
+	}
+
+	void ReadCounting(ExpressionSyntax target, SyntaxNode site)
+	{
+		Visit(target);
+
+		if (symbols.GetSymbol(target) is ILocalSymbol or IParameterSymbol)
+		{
+			AddAssignmentOfLocal(target, value: null);
+		}
+		else
+		{
+			var owner = target is MemberAccessExpressionSyntax access && !references.IsType(access.Expression) ? references.Find(access.Expression) : ObjectReference.Unknown;
+			AddChange(ChangeKind.Counts, owner, site, given: []);
+		}
+	}
+}
