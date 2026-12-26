@@ -11,5 +11,5 @@ public interface IRebuildOnHotReload
 {
 	/// <summary>Creates the UI and assigns it, for example to <see cref="ContentPage.Content"/></summary>
 	/// <remarks>Call it from the constructor too, so that the first build and every rebuild run the same code</remarks>
-	void Build();
+	void Build() { }
 }
