@@ -21,7 +21,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: Mac Catalyst, os: xcode-27, tfm: net11.0-maccatalyst, registrar: partial-static }
+          - { name: Windows, os: windows-latest, tfm: net11.0-windows10.0.19041.0, registrar: '' }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - if: runner.os == 'macOS'
