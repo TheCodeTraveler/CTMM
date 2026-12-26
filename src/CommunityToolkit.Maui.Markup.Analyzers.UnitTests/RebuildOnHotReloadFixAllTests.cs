@@ -87,6 +87,23 @@ public class RebuildOnHotReloadFixAllTests
 					Content = new VerticalStackLayout { Children = { (Header = new Label().Text(title)), picker } };
 				}
 			}
+			"""),
+		("Split.cs", """
+			[RebuildOnHotReload]
+			partial class SplitPage : ContentPage
+			{
+				int count;
+			}
+			"""),
+		("Split.Constructor.cs", """
+			class SplitPage
+			{
+				public SplitPage(string title, int size)
+				{
+					count = size;
+					Content = new Label().Text(title + size);
+				}
+			}
 			""")
 	];
 
@@ -222,7 +239,7 @@ public class RebuildOnHotReloadFixAllTests
 			{
 				Assert.That(diagnostics, Is.Empty);
 				Assert.That(output.GetDiagnostics(cancellationToken).Where(static diagnostic => diagnostic.Severity is DiagnosticSeverity.Error), Is.Empty);
-				Assert.That(classes, Has.Count.EqualTo(6));
+				Assert.That(classes, Has.Count.EqualTo(7));
 				Assert.That(classes.Where(static type => !type.AllInterfaces.Any(static implemented => implemented.Name is "__IRebuildOnHotReload")).Select(static type => type.Name), Is.Empty);
 			});
 		}
