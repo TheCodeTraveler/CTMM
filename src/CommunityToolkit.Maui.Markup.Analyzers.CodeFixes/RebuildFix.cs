@@ -23,7 +23,7 @@ sealed record RebuildFix(string Title, string EquivalenceKey, Solution ChangedSo
 		{
 			RebuildFailureReason.NotPartial when TryAddPartial(type, changes, cancellationToken) => (CodeFixResources.AddPartialTitle, RebuildOnHotReloadCodeFixProvider.AddPartialEquivalenceKey),
 			RebuildFailureReason.FileLocalClass when TryRemoveFile(type, changes, cancellationToken) => (CodeFixResources.RemoveFileTitle, RebuildOnHotReloadCodeFixProvider.RemoveFileEquivalenceKey),
-			RebuildFailureReason.ConstructorParameter when ConstructorRewrite.TryKeepParameters(compilation, failure, changes, cancellationToken) => (CodeFixResources.KeepParameterInFieldTitle, RebuildOnHotReloadCodeFixProvider.KeepParameterEquivalenceKey),
+			RebuildFailureReason.KeepInField when ConstructorRewrite.TryKeepParameters(compilation, failure, changes, cancellationToken) => (CodeFixResources.KeepParameterInFieldTitle, RebuildOnHotReloadCodeFixProvider.KeepParameterEquivalenceKey),
 			RebuildFailureReason.SetBindingWithLambda when ConstructorRewrite.TryMoveIntoMethod(compilation, failure, changes, cancellationToken) => (CodeFixResources.MoveContentIntoMethodTitle, RebuildOnHotReloadCodeFixProvider.MoveIntoMethodEquivalenceKey),
 			RebuildFailureReason.GetOnlyPropertyAssigned when TryAddPrivateSetter(type, failure.MessageArguments[1], changes, cancellationToken) => (CodeFixResources.AddPrivateSetterTitle, RebuildOnHotReloadCodeFixProvider.AddPrivateSetterEquivalenceKey),
 			_ => ("", "")

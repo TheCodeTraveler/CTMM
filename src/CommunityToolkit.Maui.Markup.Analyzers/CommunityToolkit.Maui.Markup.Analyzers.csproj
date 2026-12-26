@@ -18,7 +18,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Include="..\CommunityToolkit.Maui.Markup.SourceGenerators\HotReload\RebuildAnalysis.cs" Link="RebuildAnalysis.cs" />
+    <Compile Include="..\CommunityToolkit.Maui.Markup.SourceGenerators\HotReload\*.cs" LinkBase="HotReload" />
   </ItemGroup>
 
   <ItemGroup>

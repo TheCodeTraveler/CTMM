@@ -56,7 +56,7 @@ sealed class ConstructorRewrite
 	public static bool TryKeepParameters(Compilation compilation, RebuildFailure failure, SourceChanges changes, CancellationToken cancellationToken)
 	{
 		if (TryCreate(compilation, failure, changes, cancellationToken) is not ConstructorRewrite rewrite
-			|| failure.Statement is not SyntaxNode statement)
+			|| failure.Symbols.Any(static value => value is not IParameterSymbol))
 		{
 			return false;
 		}
@@ -74,7 +74,7 @@ sealed class ConstructorRewrite
 		}
 
 		// The local declarations that the statement needs can use the parameters too
-		var replaced = failure.CopiedNodes.SelectMany(node => rewrite.FindReplacements(node, replacements)).ToList();
+		var replaced = GetStatements(failure).SelectMany(node => rewrite.FindReplacements(node, replacements)).ToList();
 
 		rewrite.AddFields(parameters);
 		rewrite.AddAssignments(parameters, replaced);
@@ -83,10 +83,14 @@ sealed class ConstructorRewrite
 
 	public static bool TryMoveIntoMethod(Compilation compilation, RebuildFailure failure, SourceChanges changes, CancellationToken cancellationToken)
 	{
+		var statements = GetStatements(failure);
+		var declarations = statements.Take(statements.Count - 1).ToList();
 		if (TryCreate(compilation, failure, changes, cancellationToken) is not ConstructorRewrite rewrite
-			|| failure.Statement is not SyntaxNode statement
+			|| statements.LastOrDefault() is not SyntaxNode statement
+			|| declarations.Any(static declaration => declaration is not (LocalDeclarationStatementSyntax or LocalFunctionStatementSyntax))
+			|| failure.Symbols.Concat(failure.KeptValues.Keys).Any(static value => value is not IParameterSymbol)
 			// Moving such a line would break its #if or #region
-			|| failure.CopiedNodes.Any(static node => node.GetLeadingTrivia().Any(static trivia => trivia.IsDirective)))
+			|| statements.Any(static node => node.GetLeadingTrivia().Any(static trivia => trivia.IsDirective)))
 		{
 			return false;
 		}
@@ -98,7 +102,7 @@ sealed class ConstructorRewrite
 		}
 
 		var replacements = new Dictionary<ISymbol, string>(SymbolEqualityComparer.Default);
-		foreach (var kept in failure.KeptParameters)
+		foreach (var kept in failure.KeptValues)
 		{
 			replacements[kept.Key] = kept.Value;
 		}
@@ -109,9 +113,12 @@ sealed class ConstructorRewrite
 		}
 
 		rewrite.AddFields(parameters);
-		rewrite.MoveIntoMethod(statement, [.. failure.CopiedNodes.Where(node => node != statement).OrderBy(static node => node.SpanStart)], parameters, replacements);
+		rewrite.MoveIntoMethod(statement, declarations, parameters, replacements);
 		return true;
 	}
+
+	// The declarations of fields and properties stay where they are
+	static List<SyntaxNode> GetStatements(RebuildFailure failure) => [.. failure.CopiedNodes.Where(node => node.FirstAncestorOrSelf<ConstructorDeclarationSyntax>() == failure.Constructor)];
 
 	// A field needs a free name, and one that is set at the start of the constructor would keep the old value of a parameter that changes
 	bool CanKeep(List<IParameterSymbol> parameters) =>

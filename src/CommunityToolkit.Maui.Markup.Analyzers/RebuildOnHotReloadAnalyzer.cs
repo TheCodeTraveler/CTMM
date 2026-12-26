@@ -19,11 +19,12 @@ public sealed class RebuildOnHotReloadAnalyzer : DiagnosticAnalyzer
 
 	static readonly DiagnosticDescriptor notPartialRule = new(DiagnosticId, title, Localize(nameof(Resources.RebuildNotPartialMessageFormat)), category, DiagnosticSeverity.Warning, isEnabledByDefault: true, description: description, helpLinkUri: helpLink);
 	static readonly DiagnosticDescriptor fileLocalClassRule = new(DiagnosticId, title, Localize(nameof(Resources.RebuildFileLocalClassMessageFormat)), category, DiagnosticSeverity.Warning, isEnabledByDefault: true, description: description, helpLinkUri: helpLink);
-	static readonly DiagnosticDescriptor constructorParameterRule = new(DiagnosticId, title, Localize(nameof(Resources.RebuildConstructorParameterMessageFormat)), category, DiagnosticSeverity.Warning, isEnabledByDefault: true, description: description, helpLinkUri: helpLink);
-	static readonly DiagnosticDescriptor sharedLocalRule = new(DiagnosticId, title, Localize(nameof(Resources.RebuildSharedLocalMessageFormat)), category, DiagnosticSeverity.Warning, isEnabledByDefault: true, description: description, helpLinkUri: helpLink);
+	static readonly DiagnosticDescriptor keepInFieldRule = new(DiagnosticId, title, Localize(nameof(Resources.RebuildKeepInFieldMessageFormat)), category, DiagnosticSeverity.Warning, isEnabledByDefault: true, description: description, helpLinkUri: helpLink);
 	static readonly DiagnosticDescriptor setBindingWithLambdaRule = new(DiagnosticId, title, Localize(nameof(Resources.RebuildSetBindingWithLambdaMessageFormat)), category, DiagnosticSeverity.Warning, isEnabledByDefault: true, description: description, helpLinkUri: helpLink);
 	static readonly DiagnosticDescriptor getOnlyPropertyAssignedRule = new(DiagnosticId, title, Localize(nameof(Resources.RebuildGetOnlyPropertyAssignedMessageFormat)), category, DiagnosticSeverity.Warning, isEnabledByDefault: true, description: description, helpLinkUri: helpLink);
-	static readonly DiagnosticDescriptor contentInsideOtherCodeRule = new(DiagnosticId, title, Localize(nameof(Resources.RebuildContentInsideOtherCodeMessageFormat)), category, DiagnosticSeverity.Warning, isEnabledByDefault: true, description: description, helpLinkUri: helpLink);
+	static readonly DiagnosticDescriptor baseClassWithoutAttributeRule = new(DiagnosticId, title, Localize(nameof(Resources.RebuildBaseClassWithoutAttributeMessageFormat)), category, DiagnosticSeverity.Warning, isEnabledByDefault: true, description: description, helpLinkUri: helpLink);
+	static readonly DiagnosticDescriptor viewInHandlerRule = new(DiagnosticId, title, Localize(nameof(Resources.RebuildViewInHandlerMessageFormat)), category, DiagnosticSeverity.Warning, isEnabledByDefault: true, description: description, helpLinkUri: helpLink);
+	static readonly DiagnosticDescriptor otherWorkRule = new(DiagnosticId, title, Localize(nameof(Resources.RebuildOtherWorkMessageFormat)), category, DiagnosticSeverity.Warning, isEnabledByDefault: true, description: description, helpLinkUri: helpLink);
 	static readonly DiagnosticDescriptor differentContentRule = new(DiagnosticId, title, Localize(nameof(Resources.RebuildDifferentContentMessageFormat)), category, DiagnosticSeverity.Warning, isEnabledByDefault: true, description: description, helpLinkUri: helpLink);
 	static readonly DiagnosticDescriptor noContentRule = new(DiagnosticId, title, Localize(nameof(Resources.RebuildNoContentMessageFormat)), category, DiagnosticSeverity.Warning, isEnabledByDefault: true, description: description, helpLinkUri: helpLink);
 
@@ -31,11 +32,12 @@ public sealed class RebuildOnHotReloadAnalyzer : DiagnosticAnalyzer
 	[
 		notPartialRule,
 		fileLocalClassRule,
-		constructorParameterRule,
-		sharedLocalRule,
+		keepInFieldRule,
 		setBindingWithLambdaRule,
 		getOnlyPropertyAssignedRule,
-		contentInsideOtherCodeRule,
+		baseClassWithoutAttributeRule,
+		viewInHandlerRule,
+		otherWorkRule,
 		differentContentRule,
 		noContentRule
 	];
@@ -67,11 +69,12 @@ public sealed class RebuildOnHotReloadAnalyzer : DiagnosticAnalyzer
 	{
 		RebuildFailureReason.NotPartial => notPartialRule,
 		RebuildFailureReason.FileLocalClass => fileLocalClassRule,
-		RebuildFailureReason.ConstructorParameter => constructorParameterRule,
-		RebuildFailureReason.SharedLocal => sharedLocalRule,
+		RebuildFailureReason.KeepInField => keepInFieldRule,
 		RebuildFailureReason.SetBindingWithLambda => setBindingWithLambdaRule,
 		RebuildFailureReason.GetOnlyPropertyAssigned => getOnlyPropertyAssignedRule,
-		RebuildFailureReason.ContentInsideOtherCode => contentInsideOtherCodeRule,
+		RebuildFailureReason.BaseClassWithoutAttribute => baseClassWithoutAttributeRule,
+		RebuildFailureReason.ViewInHandler => viewInHandlerRule,
+		RebuildFailureReason.OtherWork => otherWorkRule,
 		RebuildFailureReason.DifferentContent => differentContentRule,
 		RebuildFailureReason.NoContent => noContentRule,
 		_ => throw new ArgumentOutOfRangeException(nameof(reason), reason, null)
