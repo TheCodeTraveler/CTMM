@@ -33,7 +33,14 @@ sealed record RebuildFailure(
 	ImmutableArray<string> MessageArguments,
 	ConstructorDeclarationSyntax? Constructor,
 	SyntaxNode? Statement,
-	ImmutableArray<ISymbol> Symbols);
+	ImmutableArray<ISymbol> Symbols)
+{
+	/// <summary>The statement and the local declarations that it needs, for <see cref="RebuildFailureReason.ConstructorParameter"/> and <see cref="RebuildFailureReason.SetBindingWithLambda"/></summary>
+	public ImmutableArray<SyntaxNode> CopiedNodes { get; init; } = [];
+
+	/// <summary>The member access that the copy uses for each constructor parameter that a readonly member keeps, for <see cref="RebuildFailureReason.SetBindingWithLambda"/></summary>
+	public ImmutableDictionary<ISymbol, string> KeptParameters { get; init; } = ImmutableDictionary<ISymbol, string>.Empty;
+}
 
 /// <param name="Context">A node in the file that holds the copied code, whose usings, namespaces and containing types the copy needs</param>
 /// <param name="Statements">The local declarations and then the statement, ready for an init accessor</param>
@@ -132,12 +139,16 @@ sealed class RebuildAnalysis
 		return new(copy, null);
 	}
 
-	RebuildResult Fail(RebuildFailureReason reason, Location location, ConstructorDeclarationSyntax? constructor = null, SyntaxNode? statement = null, string? detail = null, ImmutableArray<ISymbol> symbols = default)
+	RebuildResult Fail(RebuildFailureReason reason, Location location, ConstructorDeclarationSyntax? constructor = null, SyntaxNode? statement = null, string? detail = null, ImmutableArray<ISymbol> symbols = default, ImmutableArray<SyntaxNode> copiedNodes = default, ImmutableDictionary<ISymbol, string>? keptParameters = null)
 	{
 		var className = type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat);
 		ImmutableArray<string> arguments = detail is null ? [className] : [className, detail];
 
-		return new(null, new(reason, location, arguments, constructor, statement, symbols.IsDefault ? [] : symbols));
+		return new(null, new(reason, location, arguments, constructor, statement, symbols.IsDefault ? [] : symbols)
+		{
+			CopiedNodes = copiedNodes.IsDefault ? [] : copiedNodes,
+			KeptParameters = keptParameters ?? ImmutableDictionary<ISymbol, string>.Empty
+		});
 	}
 
 	RebuildResult FailForDifferentContent((ConstructorDeclarationSyntax Constructor, SyntaxNode Statement) second)
@@ -410,19 +421,21 @@ sealed class RebuildAnalysis
 			}
 		}
 
+		// Comes before the check of the parameters, because moving the UI into a method also keeps them
+		if (nodes.SelectMany(static node => node.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>()).FirstOrDefault(IsMauiBindingWithLambda) is InvocationExpressionSyntax call)
+		{
+			return Fail(RebuildFailureReason.SetBindingWithLambda, call.GetLocation(), constructor, statement, symbols: [.. unkeptParameters.Select(static unkept => (ISymbol)unkept.Parameter)],
+				copiedNodes: [.. nodes], keptParameters: members.ToImmutableDictionary(SymbolEqualityComparer.Default));
+		}
+
 		if (unkeptParameters.Count > 0)
 		{
 			var (parameter, location) = unkeptParameters[0];
-			return Fail(RebuildFailureReason.ConstructorParameter, location, constructor, statement, parameter.Name, [.. unkeptParameters.Select(static unkept => (ISymbol)unkept.Parameter)]);
+			return Fail(RebuildFailureReason.ConstructorParameter, location, constructor, statement, parameter.Name, [.. unkeptParameters.Select(static unkept => (ISymbol)unkept.Parameter)], copiedNodes: [.. nodes]);
 		}
 
 		foreach (var node in nodes)
 		{
-			if (node.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().FirstOrDefault(IsMauiBindingWithLambda) is InvocationExpressionSyntax call)
-			{
-				return Fail(RebuildFailureReason.SetBindingWithLambda, call.GetLocation(), constructor, statement);
-			}
-
 			if (node.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>().FirstOrDefault(IsAssignedGetOnlyProperty) is IdentifierNameSyntax property)
 			{
 				return Fail(RebuildFailureReason.GetOnlyPropertyAssigned, property.GetLocation(), constructor, statement, property.Identifier.ValueText);

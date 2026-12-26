@@ -101,5 +101,50 @@ namespace CommunityToolkit.Maui.Markup.Analyzers {
                 return ResourceManager.GetString("UseMarkupMethodsTitle", resourceCulture);
             }
         }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Make the class partial.
+        /// </summary>
+        internal static string AddPartialTitle {
+            get {
+                return ResourceManager.GetString("AddPartialTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Remove 'file'.
+        /// </summary>
+        internal static string RemoveFileTitle {
+            get {
+                return ResourceManager.GetString("RemoveFileTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Keep the constructor parameter in a readonly field.
+        /// </summary>
+        internal static string KeepParameterInFieldTitle {
+            get {
+                return ResourceManager.GetString("KeepParameterInFieldTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Move the UI into a method.
+        /// </summary>
+        internal static string MoveContentIntoMethodTitle {
+            get {
+                return ResourceManager.GetString("MoveContentIntoMethodTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Add a private setter.
+        /// </summary>
+        internal static string AddPrivateSetterTitle {
+            get {
+                return ResourceManager.GetString("AddPrivateSetterTitle", resourceCulture);
+            }
+        }
     }
 }

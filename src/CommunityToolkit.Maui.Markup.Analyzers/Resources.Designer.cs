@@ -284,5 +284,104 @@ namespace CommunityToolkit.Maui.Markup.Analyzers {
                 return ResourceManager.GetString("ObjectInitializerDescription", resourceCulture);
             }
         }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Page or view with [RebuildOnHotReload] isn't rebuilt.
+        /// </summary>
+        internal static string RebuildTitle {
+            get {
+                return ResourceManager.GetString("RebuildTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to After a .NET Hot Reload, Markup sets Content again on a page or view that has [RebuildOnHotReload]. For that, the class is partial and its constructor has one statement that sets Content, or calls a method that does..
+        /// </summary>
+        internal static string RebuildDescription {
+            get {
+                return ResourceManager.GetString("RebuildDescription", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to '{0}' isn't rebuilt after a Hot Reload, because '{1}' isn't partial. Make '{1}' partial..
+        /// </summary>
+        internal static string RebuildNotPartialMessageFormat {
+            get {
+                return ResourceManager.GetString("RebuildNotPartialMessageFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to '{0}' isn't rebuilt after a Hot Reload, because it is a file-local class or is inside one. Remove 'file'..
+        /// </summary>
+        internal static string RebuildFileLocalClassMessageFormat {
+            get {
+                return ResourceManager.GetString("RebuildFileLocalClassMessageFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to '{0}' isn't rebuilt after a Hot Reload, because its UI uses the constructor parameter '{1}'. Keep '{1}' in a readonly field..
+        /// </summary>
+        internal static string RebuildConstructorParameterMessageFormat {
+            get {
+                return ResourceManager.GetString("RebuildConstructorParameterMessageFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to '{0}' isn't rebuilt after a Hot Reload, because the UI and other statements of the constructor share the local '{1}'. Create '{1}' inside the Content statement, or move everything that belongs to the UI into a method that the constructor calls..
+        /// </summary>
+        internal static string RebuildSharedLocalMessageFormat {
+            get {
+                return ResourceManager.GetString("RebuildSharedLocalMessageFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to '{0}' isn't rebuilt after a Hot Reload, because its UI calls .NET MAUI's SetBinding or Binding.Create with a lambda, which would throw when it runs again. Use Markup's Bind, or move the UI into a method..
+        /// </summary>
+        internal static string RebuildSetBindingWithLambdaMessageFormat {
+            get {
+                return ResourceManager.GetString("RebuildSetBindingWithLambdaMessageFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to '{0}' isn't rebuilt after a Hot Reload, because its UI assigns the get-only property '{1}', which only a constructor can do. Give '{1}' a private setter..
+        /// </summary>
+        internal static string RebuildGetOnlyPropertyAssignedMessageFormat {
+            get {
+                return ResourceManager.GetString("RebuildGetOnlyPropertyAssignedMessageFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to '{0}' isn't rebuilt after a Hot Reload, because Content is set inside a loop, a try, or an if or switch that also does something else. Keep only Content in it, or move it into a method that the constructor calls. Everything in that method runs again, the other work included..
+        /// </summary>
+        internal static string RebuildContentInsideOtherCodeMessageFormat {
+            get {
+                return ResourceManager.GetString("RebuildContentInsideOtherCodeMessageFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to '{0}' isn't rebuilt after a Hot Reload, because several statements or constructors set different content, and Markup can't know which constructor ran. Set Content in one place, or call one constructor from the other..
+        /// </summary>
+        internal static string RebuildDifferentContentMessageFormat {
+            get {
+                return ResourceManager.GetString("RebuildDifferentContentMessageFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to '{0}' isn't rebuilt after a Hot Reload, because its constructor doesn't set Content. Set Content in the constructor, or put [RebuildOnHotReload] on the class that does..
+        /// </summary>
+        internal static string RebuildNoContentMessageFormat {
+            get {
+                return ResourceManager.GetString("RebuildNoContentMessageFormat", resourceCulture);
+            }
+        }
     }
 }
