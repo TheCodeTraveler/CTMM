@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using CommunityToolkit.Maui.Markup.SourceGenerators;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -117,7 +118,7 @@ sealed record RebuildFix(string Title, string EquivalenceKey, Solution ChangedSo
 			|| statements.Any(static node => node.GetLeadingTrivia().Any(static trivia => trivia.IsDirective))
 			// A return would end the method instead of the constructor
 			|| statements.Any(static node => node.DescendantNodesAndSelf(static child => child is not (AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax)).OfType<ReturnStatementSyntax>().Any())
-			|| !CanRunAfterTheOthers(statements, constructor))
+			|| !CanRunAfterTheOthers(statements, constructor, failure.ReadersOfCopiedMembers))
 		{
 			return false;
 		}
@@ -139,18 +140,19 @@ sealed record RebuildFix(string Title, string EquivalenceKey, Solution ChangedSo
 
 		fields.AddFields();
 		fields.AddAssignments(constructor);
-		fields.GetRewrite(constructor).MoveIntoMethod(statements, fields.GetAssignments(constructor), replacements);
+		fields.GetRewrite(constructor).MoveIntoMethod(statements, fields.GetAssignments(constructor), replacements, fields.GetAssignedMembers(statements));
 		return true;
 	}
 
 	// The statements run at the place of the last one, so those in between must not depend on when that is
-	static bool CanRunAfterTheOthers(List<SyntaxNode> statements, ConstructorDeclarationSyntax constructor) =>
+	static bool CanRunAfterTheOthers(List<SyntaxNode> statements, ConstructorDeclarationSyntax constructor, ImmutableArray<SyntaxNode> readersOfCopiedMembers) =>
 		constructor.Body is not BlockSyntax body
 		|| body.Statements
 			.SkipWhile(statement => statement != statements[0])
 			.TakeWhile(statement => statement != statements[statements.Count - 1])
 			.Where(statement => !statements.Contains(statement))
-			.All(static statement => statement is LocalDeclarationStatementSyntax or ExpressionStatementSyntax { Expression: AssignmentExpressionSyntax { RawKind: (int)SyntaxKind.SimpleAssignmentExpression } });
+			.All(statement => !readersOfCopiedMembers.Contains(statement)
+				&& statement is LocalDeclarationStatementSyntax or ExpressionStatementSyntax { Expression: AssignmentExpressionSyntax { RawKind: (int)SyntaxKind.SimpleAssignmentExpression } });
 
 	static async Task<bool> HasNewErrorsAsync(Solution solution, Solution changedSolution, CancellationToken cancellationToken)
 	{

@@ -52,14 +52,32 @@ sealed class ConstructorRewrite
 		}
 
 		var block = string.Join(newLine, declarations.Select(declaration => memberIndentation + declaration));
-		if (Declaration.Members.OfType<FieldDeclarationSyntax>().LastOrDefault() is FieldDeclarationSyntax lastField)
+		var fieldsOfClass = Declaration.Members.OfType<FieldDeclarationSyntax>().ToList();
+		var lastField = fieldsOfClass.LastOrDefault(static field => !field.Modifiers.Any(SyntaxKind.StaticKeyword) && !field.Modifiers.Any(SyntaxKind.ConstKeyword)) ?? fieldsOfClass.LastOrDefault();
+		if (lastField is not null && !IsUnderOtherCondition(lastField))
 		{
-			changes.Add(Declaration.SyntaxTree, new TextSpan(lastField.Span.End, 0), newLine + block);
+			AddLinesAfter(lastField.GetLastToken(), block);
 		}
 		else
 		{
-			changes.Add(Declaration.SyntaxTree, new TextSpan(Declaration.OpenBraceToken.Span.End, 0), newLine + block + newLine);
+			AddLinesAfter(Declaration.OpenBraceToken, block + newLine);
 		}
+	}
+
+	// In #if DEBUG, a Release build would have the assignment without the field
+	bool IsUnderOtherCondition(FieldDeclarationSyntax field)
+	{
+		var span = field.SpanStart < Constructor.SpanStart ? TextSpan.FromBounds(field.SpanStart, Constructor.SpanStart) : TextSpan.FromBounds(Constructor.Span.End, field.Span.End);
+
+		return Declaration.DescendantTrivia(span, descendIntoTrivia: false).Any(trivia => span.Contains(trivia.Span) && trivia.GetStructure() is ConditionalDirectiveTriviaSyntax or ElseDirectiveTriviaSyntax or EndIfDirectiveTriviaSyntax);
+	}
+
+	// A comment at the end of the line belongs to the token
+	void AddLinesAfter(SyntaxToken token, string lines)
+	{
+		var isLastOnLine = token.TrailingTrivia.Any(SyntaxKind.EndOfLineTrivia);
+
+		changes.Add(Constructor.SyntaxTree, new TextSpan(isLastOnLine ? token.FullSpan.End : token.Span.End, 0), isLastOnLine ? lines + newLine : newLine + lines);
 	}
 
 	/// <summary>Adds a line after a statement of the constructor</summary>
@@ -105,9 +123,14 @@ sealed class ConstructorRewrite
 		if (assignments.Count > 0 && Constructor.Body is BlockSyntax body)
 		{
 			var isOneLine = body.Statements.Count > 0 && text.Lines.GetLineFromPosition(body.OpenBraceToken.SpanStart).LineNumber == text.Lines.GetLineFromPosition(body.Statements[0].SpanStart).LineNumber;
-			var separator = isOneLine ? " " : newLine + bodyIndentation;
-
-			changes.Add(Constructor.SyntaxTree, new TextSpan(body.OpenBraceToken.Span.End, 0), string.Concat(assignments.Select(assignment => separator + assignment)));
+			if (isOneLine)
+			{
+				changes.Add(Constructor.SyntaxTree, new TextSpan(body.OpenBraceToken.Span.End, 0), string.Concat(assignments.Select(static assignment => $" {assignment}")));
+			}
+			else
+			{
+				AddLinesAfter(body.OpenBraceToken, string.Join(newLine, assignments.Select(assignment => bodyIndentation + assignment)));
+			}
 		}
 	}
 
@@ -117,7 +140,8 @@ sealed class ConstructorRewrite
 	/// </summary>
 	/// <param name="statements">Top-level statements of the constructor, or the expression of an expression-bodied one, in their order</param>
 	/// <param name="assignments">Statements to add at the start of the constructor</param>
-	public void MoveIntoMethod(IReadOnlyList<SyntaxNode> statements, IReadOnlyList<string> assignments, Dictionary<ISymbol, string> replacements)
+	/// <param name="assignedMembers">The members that the constructor assigned and the method assigns now. Without the attribute, the compiler warns that the constructor leaves them null</param>
+	public void MoveIntoMethod(IReadOnlyList<SyntaxNode> statements, IReadOnlyList<string> assignments, Dictionary<ISymbol, string> replacements, IReadOnlyCollection<string> assignedMembers)
 	{
 		var name = GetFreeMethodName();
 		var bodyIndentation = memberIndentation + indentationUnit;
@@ -131,7 +155,13 @@ sealed class ConstructorRewrite
 		var call = content is null && statement is StatementSyntax ? $"{name}();" : $"{name}()";
 
 		var returnType = content is null ? "void" : GetReturnType(content);
-		var method = new StringBuilder().Append(newLine).Append(newLine).Append(memberIndentation).Append($"{returnType} {name}()");
+		var method = new StringBuilder().Append(newLine).Append(newLine).Append(memberIndentation);
+		if (assignedMembers.Count > 0)
+		{
+			method.Append($"[{GetNameOfMemberNotNull()}({string.Join(", ", assignedMembers.Select(static member => $"nameof({Escape(member)})"))})]").Append(newLine).Append(memberIndentation);
+		}
+
+		method.Append($"{returnType} {name}()");
 
 		if (earlier.Count is 0 && moved is ExpressionSyntax)
 		{
@@ -142,12 +172,17 @@ sealed class ConstructorRewrite
 			method.Append(newLine).Append(memberIndentation).Append('{').Append(newLine);
 			foreach (var node in earlier)
 			{
-				if (node != earlier[0] && node.GetLeadingTrivia().Any(static trivia => trivia.IsKind(SyntaxKind.EndOfLineTrivia)))
+				if (node != earlier[0] && HasBlankLineBefore(node))
 				{
 					method.Append(newLine);
 				}
 
 				method.Append(bodyIndentation).Append(Move(node, bodyIndentation, replacements)).Append(newLine);
+			}
+
+			if (earlier.Count > 0 && HasBlankLineBefore(statement))
+			{
+				method.Append(newLine);
 			}
 
 			method.Append(bodyIndentation);
@@ -175,6 +210,16 @@ sealed class ConstructorRewrite
 		}
 
 		AddAssignments(assignments, [(moved.Span, call)]);
+	}
+
+	static bool HasBlankLineBefore(SyntaxNode node) => node.GetLeadingTrivia().Any(static trivia => trivia.IsKind(SyntaxKind.EndOfLineTrivia));
+
+	string GetNameOfMemberNotNull()
+	{
+		const string attribute = "Attribute";
+		var name = Model.Compilation.GetTypeByMetadataName("System.Diagnostics.CodeAnalysis.MemberNotNullAttribute") is INamedTypeSymbol type ? Display(type) : "System.Diagnostics.CodeAnalysis.MemberNotNullAttribute";
+
+		return name.EndsWith(attribute, StringComparison.Ordinal) ? name.Substring(0, name.Length - attribute.Length) : name;
 	}
 
 	static bool IsContent(ExpressionSyntax target) =>
@@ -210,7 +255,7 @@ sealed class ConstructorRewrite
 	{
 		var isTopLevel = node is StatementSyntax && node.Parent == Constructor.Body;
 		var comments = withComments && isTopLevel ? node.GetLeadingTrivia().ToFullString().TrimStart() : "";
-		var trailing = isTopLevel ? node.GetTrailingTrivia().ToFullString().TrimEnd() : "";
+		var trailing = withComments && isTopLevel ? node.GetTrailingTrivia().ToFullString().TrimEnd() : "";
 		var start = node.SpanStart - comments.Length;
 		var span = TextSpan.FromBounds(start, node.Span.End);
 		var oldIndentation = GetIndentation(node.FirstAncestorOrSelf<StatementSyntax>()?.SpanStart ?? Constructor.SpanStart);

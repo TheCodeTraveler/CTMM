@@ -385,7 +385,7 @@ namespace CommunityToolkit.Maui.Markup.Analyzers {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to '{0}' isn't rebuilt after a Hot Reload, because no constructor sets Content, and there isn't exactly one method without parameters that does. Set Content in the constructor, or put [RebuildOnHotReload] on the class that does..
+        ///   Looks up a localized string similar to '{0}' isn't rebuilt after a Hot Reload, because neither a constructor nor exactly one void method without parameters sets its Content. An override such as OnAppearing doesn't count. Set Content there. A class without Content, such as a Grid or a Shell, can't be rebuilt itself: put [RebuildOnHotReload] on the pages or views with Content instead..
         /// </summary>
         internal static string RebuildNoContentMessageFormat {
             get {

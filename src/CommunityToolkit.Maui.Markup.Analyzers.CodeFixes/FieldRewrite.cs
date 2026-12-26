@@ -120,6 +120,7 @@ sealed class FieldRewrite(INamedTypeSymbol type, Compilation compilation, Source
 			|| declaration.FirstAncestorOrSelf<ConstructorDeclarationSyntax>() is not { Body: BlockSyntax body } constructor
 			|| declaration.FirstAncestorOrSelf<StatementSyntax>(statement => statement.Parent == body) is not StatementSyntax statement
 			|| !CanBeField(local.Type)
+			|| !RunsForEveryObject(constructor)
 			|| IsAssigned(local, constructor))
 		{
 			return null;
@@ -142,6 +143,7 @@ sealed class FieldRewrite(INamedTypeSymbol type, Compilation compilation, Source
 			|| statement.Modifiers.Count > 0
 			|| statement.UsingKeyword.IsKind(SyntaxKind.UsingKeyword)
 			|| declarator.FirstAncestorOrSelf<ConstructorDeclarationSyntax>() is not ConstructorDeclarationSyntax constructor
+			|| !RunsForEveryObject(constructor)
 			|| !CanBeField(local.Type))
 		{
 			return false;
@@ -164,6 +166,25 @@ sealed class FieldRewrite(INamedTypeSymbol type, Compilation compilation, Source
 
 		return true;
 	}
+
+	// Another constructor that doesn't call this one would leave the field null
+	bool RunsForEveryObject(ConstructorDeclarationSyntax constructor) => symbols.GetDeclarations<ConstructorDeclarationSyntax>(type.InstanceConstructors)
+		.All(other => other == constructor || other.Initializer?.IsKind(SyntaxKind.ThisConstructorInitializer) is true);
+
+	/// <summary>The non-nullable fields and properties of the class without an initializer that the code assigns</summary>
+	public IReadOnlyList<string> GetAssignedMembers(IEnumerable<SyntaxNode> code) =>
+	[
+		.. code.SelectMany(static node => node.DescendantNodesAndSelf(static child => child is not AnonymousFunctionExpressionSyntax))
+			.OfType<IdentifierNameSyntax>()
+			.Where(KeptValues.IsWritten)
+			.Select(symbols.GetSymbol)
+			.OfType<ISymbol>()
+			.Where(member => member is { IsStatic: false } and (IFieldSymbol { Type: { IsReferenceType: true, NullableAnnotation: NullableAnnotation.NotAnnotated } } or IPropertySymbol { Type: { IsReferenceType: true, NullableAnnotation: NullableAnnotation.NotAnnotated } })
+				&& SymbolEqualityComparer.Default.Equals(member.ContainingType, type)
+				&& member.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax(cancellationToken) is VariableDeclaratorSyntax { Initializer: null } or PropertyDeclarationSyntax { Initializer: null, AccessorList.Accessors: [{ Body: null, ExpressionBody: null }, ..] })
+			.Select(static member => member.Name)
+			.Distinct(StringComparer.Ordinal)
+	];
 
 	// The field gets the value once, so a later assignment would leave it with the old one
 	bool IsAssigned(ISymbol value, ConstructorDeclarationSyntax constructor) => constructor.DescendantNodes().OfType<IdentifierNameSyntax>()

@@ -54,6 +54,16 @@ sealed class UiStatements
 		.Concat(placesOfBaseClass)
 		.Append(ObjectReference.Content);
 
+	public IEnumerable<StatementFacts> ReadersOfCopiedMembers
+	{
+		get
+		{
+			var assignedPlaces = new HashSet<string>(Copied.SelectMany(static statement => statement.Assignments).Select(static assignment => assignment.Place));
+
+			return NotCopied.Where(statement => statement.ReadPlaces.Overlaps(assignedPlaces));
+		}
+	}
+
 	/// <summary>Whether the copy creates the object again, or an object that it is reached through</summary>
 	public bool IsCopied(ObjectReference reference) => reference.Places.Any(copiedPlaces.Contains);
 

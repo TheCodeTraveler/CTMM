@@ -40,6 +40,9 @@ sealed record RebuildFailure(RebuildFailureReason Reason, Location Location, Imm
 	/// </summary>
 	public ImmutableArray<SyntaxNode> CopiedNodes { get; init; } = [];
 
+	/// <summary>The other statements that read a member which the copied code assigns: <c>Title = titleLabel.Text;</c></summary>
+	public ImmutableArray<SyntaxNode> ReadersOfCopiedMembers { get; init; } = [];
+
 	/// <summary>The parameters and locals that need a field for <see cref="RebuildFailureReason.KeepInField"/> and <see cref="RebuildFailureReason.SetBindingWithLambda"/>, or the local view of <see cref="RebuildFailureReason.ViewInHandler"/></summary>
 	public ImmutableArray<ISymbol> Symbols { get; init; } = [];
 
