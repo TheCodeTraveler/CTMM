@@ -5,6 +5,15 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace CommunityToolkit.Maui.Markup.SourceGenerators;
 
+enum LambdaReading
+{
+	/// <summary>A lambda that runs later becomes a <see cref="LaterCode"/> of the statement</summary>
+	Separate,
+	/// <summary>Lambdas count like the code around them, and so do methods that are handed over: <c>Task.Run(ShowFriends);</c></summary>
+	Included,
+	Skipped
+}
+
 /// <summary>Reads what a statement does as soon as it runs. That includes the methods and properties of the class that it uses, and lambdas such as the one of Markup's Invoke</summary>
 sealed class StatementReader : CSharpSyntaxWalker
 {
@@ -14,7 +23,7 @@ sealed class StatementReader : CSharpSyntaxWalker
 	readonly StatementFacts facts;
 	readonly CodeSymbols symbols;
 	readonly ObjectReferenceFinder references;
-	readonly bool isLaterCode;
+	readonly LambdaReading lambdaReading;
 
 	// A method is read once for each statement, which also ends the reading of methods that call each other
 	readonly HashSet<ISymbol> readMembers = new(SymbolEqualityComparer.Default);
@@ -24,18 +33,18 @@ sealed class StatementReader : CSharpSyntaxWalker
 	// The call in the statement whose method is being read
 	SyntaxNode? currentCall;
 
-	StatementReader(StatementFacts facts, CodeSymbols symbols, ObjectReferenceFinder references, bool isLaterCode)
+	StatementReader(StatementFacts facts, CodeSymbols symbols, ObjectReferenceFinder references, LambdaReading lambdaReading)
 	{
 		this.facts = facts;
 		this.symbols = symbols;
 		this.references = references;
-		this.isLaterCode = isLaterCode;
+		this.lambdaReading = lambdaReading;
 	}
 
 	public static StatementFacts ReadStatement(SyntaxNode statement, CodeSymbols symbols, ObjectReferenceFinder references)
 	{
 		var facts = new StatementFacts(statement);
-		new StatementReader(facts, symbols, references, isLaterCode: false).ReadCode(statement);
+		new StatementReader(facts, symbols, references, LambdaReading.Separate).ReadCode(statement);
 
 		foreach (var name in statement.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>())
 		{
@@ -52,7 +61,7 @@ sealed class StatementReader : CSharpSyntaxWalker
 	public static StatementFacts ReadInitializer(SyntaxNode declaration, ISymbol member, ExpressionSyntax value, CodeSymbols symbols, ObjectReferenceFinder references)
 	{
 		var facts = new StatementFacts(declaration);
-		new StatementReader(facts, symbols, references, isLaterCode: false).Visit(value);
+		new StatementReader(facts, symbols, references, LambdaReading.Separate).Visit(value);
 		facts.Assignments.Add(new(ObjectReferenceFinder.GetPlaceOfMember(member), symbols.GetKind(member), value, member));
 
 		return facts;
@@ -62,9 +71,21 @@ sealed class StatementReader : CSharpSyntaxWalker
 	public static StatementFacts ReadMethod(MethodDeclarationSyntax method, IMethodSymbol symbol, CodeSymbols symbols, ObjectReferenceFinder references)
 	{
 		var facts = new StatementFacts(method);
-		new StatementReader(facts, symbols, references, isLaterCode: false).ReadMethodOfClass(symbol, method);
+		new StatementReader(facts, symbols, references, LambdaReading.Separate).ReadMethodOfClass(symbol, method);
 		facts.SetsContent = true;
 		facts.Changes.Clear();
+
+		return facts;
+	}
+
+	/// <summary>Reads everything that the method leads to, also in lambdas and in the methods that it hands over</summary>
+	/// <param name="methodsToSkip">Methods whose code doesn't count</param>
+	public static StatementFacts ReadMethodWithLambdas(MethodDeclarationSyntax method, IMethodSymbol symbol, IEnumerable<IMethodSymbol> methodsToSkip, CodeSymbols symbols, ObjectReferenceFinder references)
+	{
+		var facts = new StatementFacts(method);
+		var reader = new StatementReader(facts, symbols, references, LambdaReading.Included);
+		reader.readMembers.UnionWith(methodsToSkip);
+		reader.ReadMethodOfClass(symbol, method);
 
 		return facts;
 	}
@@ -228,6 +249,9 @@ sealed class StatementReader : CSharpSyntaxWalker
 			case ISymbol { IsStatic: false } member and (IFieldSymbol or IPropertySymbol) when symbols.IsOwnMember(member):
 				ReadMember(member, node);
 				break;
+			case IMethodSymbol { MethodKind: MethodKind.Ordinary or MethodKind.LocalFunction } method when lambdaReading is LambdaReading.Included:
+				ReadHandedOverMethod(method, node);
+				break;
 		}
 
 		AddGivenValue(node);
@@ -237,9 +261,14 @@ sealed class StatementReader : CSharpSyntaxWalker
 	{
 		if (node.Expression is ThisExpressionSyntax or BaseExpressionSyntax)
 		{
-			if (symbols.GetSymbol(node) is ISymbol member and (IFieldSymbol or IPropertySymbol))
+			switch (symbols.GetSymbol(node))
 			{
-				ReadMember(member, node);
+				case ISymbol member and (IFieldSymbol or IPropertySymbol):
+					ReadMember(member, node);
+					break;
+				case IMethodSymbol method when lambdaReading is LambdaReading.Included:
+					ReadHandedOverMethod(method, node);
+					break;
 			}
 		}
 		else if (!references.IsType(node.Expression))
@@ -309,11 +338,11 @@ sealed class StatementReader : CSharpSyntaxWalker
 		// MainThread.BeginInvokeOnMainThread(() => Content = grid); in a method that builds the UI
 		var buildsContent = facts.Node is MethodDeclarationSyntax && FindContentAssignments(lambda, references).Any();
 
-		if (buildsContent || references.IsInvokedAtOnce(lambda, out _))
+		if (lambdaReading is LambdaReading.Included || buildsContent || references.IsInvokedAtOnce(lambda, out _))
 		{
 			ReadCode(lambda.Body);
 		}
-		else if (!isLaterCode && lambda.FirstAncestorOrSelf<ConstructorDeclarationSyntax>() is not null)
+		else if (lambdaReading is LambdaReading.Separate && lambda.FirstAncestorOrSelf<ConstructorDeclarationSyntax>() is not null)
 		{
 			facts.LaterCode.Add(ReadLater(lambda, lambda.Body));
 		}
@@ -324,7 +353,7 @@ sealed class StatementReader : CSharpSyntaxWalker
 		var laterFacts = new StatementFacts(function);
 		if (body is not null)
 		{
-			new StatementReader(laterFacts, symbols, references, isLaterCode: true).ReadCode(body);
+			new StatementReader(laterFacts, symbols, references, LambdaReading.Skipped).ReadCode(body);
 		}
 
 		var locals = ImmutableDictionary.CreateBuilder<ISymbol, IdentifierNameSyntax>(SymbolEqualityComparer.Default);
@@ -426,6 +455,18 @@ sealed class StatementReader : CSharpSyntaxWalker
 		}
 	}
 
+	void ReadHandedOverMethod(IMethodSymbol method, ExpressionSyntax site)
+	{
+		if (FindLocalFunction(method) is SyntaxNode function)
+		{
+			ReadCalledCode(method, GetBody(function), site, isResultOfBodyUsed: false);
+		}
+		else if (symbols.IsOwnMember(method))
+		{
+			ReadMethodOfClass(symbols.GetImplementation(method), site);
+		}
+	}
+
 	// Returns false for a method without source, or of another class
 	bool TryReadCalledCode(InvocationExpressionSyntax call)
 	{
@@ -462,6 +503,11 @@ sealed class StatementReader : CSharpSyntaxWalker
 		if (body is null || !readMembers.Add(member))
 		{
 			return;
+		}
+
+		if (member is IMethodSymbol { MethodKind: MethodKind.Ordinary } method)
+		{
+			facts.CalledMethods.Add(method);
 		}
 
 		var hasSetContentBefore = facts.SetsContent;
@@ -631,7 +677,7 @@ sealed class StatementReader : CSharpSyntaxWalker
 		return kind is ValueKind.State && value is not null ? symbols.GetKind(value) : kind;
 	}
 
-	static bool CreatesObject(ExpressionSyntax value) => value switch
+	public static bool CreatesObject(ExpressionSyntax value) => value switch
 	{
 		BaseObjectCreationExpressionSyntax or InvocationExpressionSyntax or CollectionExpressionSyntax or ArrayCreationExpressionSyntax or ImplicitArrayCreationExpressionSyntax or AwaitExpressionSyntax => true,
 		ParenthesizedExpressionSyntax parenthesized => CreatesObject(parenthesized.Expression),
@@ -679,7 +725,7 @@ sealed class StatementReader : CSharpSyntaxWalker
 	LaterCode? FindHandler(ExpressionSyntax handler)
 	{
 		var function = handler as AnonymousFunctionExpressionSyntax ?? (symbols.GetSymbol(handler) is ISymbol local ? FindLocalFunction(local) : null);
-		if (function is null || isLaterCode)
+		if (function is null || lambdaReading is not LambdaReading.Separate)
 		{
 			return null;
 		}

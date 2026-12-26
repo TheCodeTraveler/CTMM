@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -12,6 +13,7 @@ sealed class UiStatements
 	readonly CodeSymbols symbols;
 	readonly ObjectReferenceFinder references;
 	readonly KeptValues keptValues;
+	readonly ImmutableArray<string> placesOfBaseClass;
 
 	readonly HashSet<StatementFacts> copied = [];
 	readonly HashSet<ISymbol> usedValues = new(SymbolEqualityComparer.Default);
@@ -23,12 +25,13 @@ sealed class UiStatements
 
 	/// <param name="statements">What runs when the page is created, in this order</param>
 	/// <param name="placesOfBaseClass">The members that the rebuild of the base class creates again</param>
-	public UiStatements(IReadOnlyList<StatementFacts> statements, IEnumerable<string> placesOfBaseClass, CodeSymbols symbols, ObjectReferenceFinder references, KeptValues keptValues)
+	public UiStatements(IReadOnlyList<StatementFacts> statements, ImmutableArray<string> placesOfBaseClass, CodeSymbols symbols, ObjectReferenceFinder references, KeptValues keptValues)
 	{
 		this.statements = statements;
 		this.symbols = symbols;
 		this.references = references;
 		this.keptValues = keptValues;
+		this.placesOfBaseClass = placesOfBaseClass;
 		copiedPlaces.UnionWith(placesOfBaseClass);
 		copiedViews.UnionWith(copiedPlaces);
 
@@ -39,8 +42,13 @@ sealed class UiStatements
 
 	public IEnumerable<StatementFacts> NotCopied => statements.Where(statement => !copied.Contains(statement));
 
-	/// <summary>Fields and properties whose views the copy creates again</summary>
-	public IEnumerable<string> CreatedMembers => copiedPlaces.Where(static place => place.StartsWith($"{ObjectReference.Page}.", StringComparison.Ordinal));
+	/// <summary>Content, and the fields and properties that hold another object after the copy ran. A number or text that it assigns again is still the same</summary>
+	public IEnumerable<string> ReplacedMembers => Copied.SelectMany(static statement => statement.Assignments)
+		.Where(HoldsNewObject)
+		.Select(static assignment => assignment.Place)
+		.Where(static place => place.StartsWith($"{ObjectReference.Page}.", StringComparison.Ordinal))
+		.Concat(placesOfBaseClass)
+		.Append(ObjectReference.Content);
 
 	/// <summary>Whether the copy creates the object again, or an object that it is reached through</summary>
 	public bool IsCopied(ObjectReference reference) => reference.Places.Any(copiedPlaces.Contains);
@@ -145,9 +153,17 @@ sealed class UiStatements
 
 	bool CreatesMemberThatUiReads(StatementFacts statement) => statement.Assignments.Any(assignment => readPlaces.Contains(assignment.Place) && IsCreatedByCopy(assignment, statement));
 
-	bool IsCreatedByCopy(Assignment assignment, StatementFacts statement) => assignment.Kind switch
+	bool HoldsNewObject(Assignment assignment) => assignment.Kind switch
 	{
 		ValueKind.View or ValueKind.Template => assignment.Value is null || !IsNullOrGivenToPage(assignment.Value),
+		// A method that builds the UI can also create the collection that OnAppearing fills
+		ValueKind.State => assignment.Value is ExpressionSyntax value && StatementReader.CreatesObject(value),
+		_ => false
+	};
+
+	bool IsCreatedByCopy(Assignment assignment, StatementFacts statement) => assignment.Kind switch
+	{
+		ValueKind.View or ValueKind.Template => HoldsNewObject(assignment),
 		// An edit can change readonly double spacing = 10;
 		ValueKind.Value => statement.Constructor is null && assignment is { Target: IFieldSymbol { IsReadOnly: true }, Value: ExpressionSyntax value } && IsSameEachTime(value),
 		_ => false

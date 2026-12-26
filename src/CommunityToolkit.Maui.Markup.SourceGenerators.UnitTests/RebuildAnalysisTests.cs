@@ -847,7 +847,7 @@ class RebuildAnalysisTests
 			Assert.That(result.Copy?.BaseClass?.Name, Is.EqualTo("BasePage"));
 			Assert.That(output.GetDiagnostics().Where(static diagnostic => diagnostic.Severity is DiagnosticSeverity.Error), Is.Empty);
 			Assert.That(sources["Demo.BasePage"], Does.Match(@"protected void __RebuildContent_Demo_BasePage_T__[0-9a-f]{8}\(\)\n\{\n__SetHotReloadContent\(this, 0\);"));
-			Assert.That(sources["Demo.Page"], Does.Match(@"RebuildContent\(\)\n\{\nthis\.__RebuildContent_Demo_BasePage_T__[0-9a-f]{8}\(\);\n__SetHotReloadContent\(this, 0\);"));
+			Assert.That(sources["Demo.Page"], Does.Match(@"RebuildContent\(bool shouldRunOnDisappearing, bool shouldRunOnAppearing\)\n\{\nthis\.__RebuildContent_Demo_BasePage_T__[0-9a-f]{8}\(\);\n__SetHotReloadContent\(this, 0\);"));
 			Assert.That(sources["Demo.Page"], Does.Not.Contain("protected void"));
 		});
 	}

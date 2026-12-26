@@ -86,6 +86,9 @@ sealed class StatementFacts(SyntaxNode node)
 	/// <summary>The lambdas of the statement that run later</summary>
 	public List<LaterCode> LaterCode { get; } = [];
 
+	/// <summary>The methods of the class that the statement runs, with those that they call</summary>
+	public HashSet<IMethodSymbol> CalledMethods { get; } = new(SymbolEqualityComparer.Default);
+
 	/// <summary>The keys that the statement adds to the Resources of the page. Adding a key again throws</summary>
 	public List<string> AddedResourceKeys { get; } = [];
 

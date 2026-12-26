@@ -55,8 +55,9 @@ sealed record RebuildFailure(RebuildFailureReason Reason, Location Location, Imm
 sealed record RebuildCode(SyntaxNode Context, ImmutableArray<string> Statements);
 
 /// <param name="Parts">The code of each constructor and file, in the order in which it runs. Each part gets a member of its own, because two constructors can have locals with the same name</param>
-/// <param name="BaseClass">The class whose rebuild runs first, when this class only changes the Content that the base class sets</param>
-sealed record RebuildCopy(ImmutableArray<RebuildCode> Parts, INamedTypeSymbol? BaseClass);
+/// <param name="BaseClass">The class whose rebuild runs first, when this class only changes or uses the Content that the base class sets</param>
+/// <param name="NeedsOnAppearing">Whether the new views stay empty until OnAppearing runs, because it uses them</param>
+sealed record RebuildCopy(ImmutableArray<RebuildCode> Parts, INamedTypeSymbol? BaseClass, bool NeedsOnAppearing);
 
 /// <summary>Both properties are null when there is nothing to generate and nothing to report: the class uses the rebuild of its base class</summary>
 sealed record RebuildResult(RebuildCopy? Copy, RebuildFailure? Failure);

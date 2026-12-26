@@ -278,23 +278,47 @@ sealed class RebuildAnalysis
 		}
 
 		var baseAnalysis = isInThisProject ? new RebuildAnalysis(baseClass.OriginalDefinition, compilation, token) : null;
-		var placesOfBaseClass = baseAnalysis?.FindCreatedMembers() ?? [];
+		var placesOfBaseClass = baseAnalysis?.FindReplacedMembers() ?? [ObjectReference.Content];
 		var changing = constructors.Where(statements => new UiStatements(statements, placesOfBaseClass, symbols, references, keptValues).Copied.Any()).ToImmutableArray();
 
-		// Without changes, the class inherits the rebuild. When the base class has a problem, only the base class reports it
+		var baseCopy = baseAnalysis?.Analyze().Copy;
+		var hasBaseRebuild = baseAnalysis is null || baseCopy is not null;
 		if (changing.IsEmpty)
 		{
-			return nothingToDo;
+			// The class inherits the rebuild, but the code of the base class doesn't know what the OnAppearing of this class uses
+			return hasBaseRebuild && baseCopy is not { NeedsOnAppearing: true } && NeedsOnAppearing(placesOfBaseClass, methodsOfCopy: [])
+				? FindUnsupportedDeclaration() ?? new(new([new(GetAttributedDeclaration(), [])], baseClass, NeedsOnAppearing: true), null)
+				: nothingToDo;
 		}
 
+		// When the base class has a problem, only the base class reports it
 		var changes = FindUnsupportedDeclaration() ?? CreateCopy(changing, baseClass, placesOfBaseClass);
-		var hasBaseRebuild = baseAnalysis is null || baseAnalysis.Analyze().Copy is not null;
 
 		return changes.Copy is not null && !hasBaseRebuild ? nothingToDo : changes;
 	}
 
-	ImmutableArray<string> FindCreatedMembers() =>
-		[.. ReadConstructors().SelectMany(statements => new UiStatements(statements, [], symbols, references, keptValues).CreatedMembers).Distinct()];
+	ImmutableArray<string> FindReplacedMembers() =>
+		[.. ReadConstructors().SelectMany(statements => new UiStatements(statements, [], symbols, references, keptValues).ReplacedMembers).Distinct()];
+
+	/// <summary>Whether OnAppearing uses a view that the copy creates again. Until it runs, the new view stays empty</summary>
+	bool NeedsOnAppearing(IEnumerable<string> replacedMembers, IEnumerable<IMethodSymbol> methodsOfCopy)
+	{
+		if (FindOnAppearing() is not IMethodSymbol onAppearing || FindDeclaration(onAppearing) is not MethodDeclarationSyntax declaration)
+		{
+			return false;
+		}
+
+		// OnAppearing() { Build(); } does nothing that the copy didn't do already
+		var methodsToSkip = methodsOfCopy.Where(static method => method is { Parameters.IsEmpty: true, ReturnsVoid: true });
+		var facts = StatementReader.ReadMethodWithLambdas(declaration, onAppearing, methodsToSkip, symbols, references);
+
+		return facts.SetsContent || facts.ReadPlaces.Overlaps(replacedMembers);
+	}
+
+	IMethodSymbol? FindOnAppearing() => symbols.GetTypeAndBaseTypes()
+		.SelectMany(static current => current.GetMembers("OnAppearing"))
+		.OfType<IMethodSymbol>()
+		.FirstOrDefault(static method => CodeSymbols.GetOverriddenMethods(method).Any(CodeSymbols.IsMauiSymbol));
 
 	RebuildResult CreateCopy(ImmutableArray<ImmutableArray<StatementFacts>> constructors, INamedTypeSymbol? baseClass, ImmutableArray<string> placesOfBaseClass)
 	{
@@ -308,7 +332,7 @@ sealed class RebuildAnalysis
 				return new(null, failure);
 			}
 
-			var current = new RebuildCopy(WriteParts(ui, checks.GetKeptValues()), baseClass);
+			var current = new RebuildCopy(WriteParts(ui, checks.GetKeptValues()), baseClass, NeedsOnAppearing(ui.ReplacedMembers, ui.Copied.SelectMany(static statement => statement.CalledMethods)));
 			if (copy is not null && !string.Equals(CopyWriter.GetTokenText(copy), CopyWriter.GetTokenText(current), StringComparison.Ordinal))
 			{
 				return new(null, new(RebuildFailureReason.DifferentContent, FindFirstDifference(copy, current, ui), [symbols.NameOfType]));

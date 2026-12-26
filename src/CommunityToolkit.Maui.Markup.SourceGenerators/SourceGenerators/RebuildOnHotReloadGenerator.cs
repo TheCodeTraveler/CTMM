@@ -158,30 +158,53 @@ class RebuildOnHotReloadGenerator : IIncrementalGenerator
 			calls = $"this.{RebuildAnalysis.GetNameOfRebuildMethod(baseClass)}();\n{calls}";
 		}
 
-		var rebuildContent = $"void global::{interfaceName}.RebuildContent()";
 		if (type.IsSealed)
 		{
-			return $$"""
-
-				{{rebuildContent}}
-				{
-				{{calls}}
-				}
-
-				""";
+			return GetRebuildContent(calls, copy.NeedsOnAppearing);
 		}
 
 		// A derived class that only changes this Content calls the method first
 		var method = RebuildAnalysis.GetNameOfRebuildMethod(type);
 
 		return $$"""
-
-			{{rebuildContent}} => this.{{method}}();
-
+			{{GetRebuildContent($"this.{method}();", copy.NeedsOnAppearing)}}
 			[global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
 			protected void {{method}}()
 			{
 			{{calls}}
+			}
+
+			""";
+	}
+
+	static string GetRebuildContent(string calls, bool needsOnAppearing)
+	{
+		// The finally block also runs when OnDisappearing throws, and Markup logs the exception afterwards
+		var body = needsOnAppearing
+			? $$"""
+				try
+				{
+				if (shouldRunOnDisappearing)
+				{
+				this.OnDisappearing();
+				}
+				}
+				finally
+				{
+				{{calls}}
+				if (shouldRunOnAppearing)
+				{
+				this.OnAppearing();
+				}
+				}
+				"""
+			: calls;
+
+		return $$"""
+
+			void global::{{interfaceName}}.RebuildContent(bool shouldRunOnDisappearing, bool shouldRunOnAppearing)
+			{
+			{{body}}
 			}
 
 			""";
