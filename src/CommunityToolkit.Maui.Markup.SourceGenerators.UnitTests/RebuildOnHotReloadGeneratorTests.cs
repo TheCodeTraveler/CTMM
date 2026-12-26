@@ -366,6 +366,23 @@ class RebuildOnHotReloadGeneratorTests
 	}
 
 	[Test]
+	public void ClassWithAProblem_GetsAFileWithoutTheUsingsOfItsFile()
+	{
+		// Arrange
+		var source = "using Missing.Namespace;\n" + Source(Attribute("partial class Page : ContentPage { public Page(string title) => Content = new Label().Text(title); }"));
+
+		// Act
+		var (errors, files) = Generate([source]);
+
+		// Assert
+		Assert.Multiple(() =>
+		{
+			Assert.That(errors.Select(static error => error.Location.SourceTree?.FilePath), Is.All.EqualTo("App0.cs"));
+			Assert.That(files.Single().Text, Does.Not.Contain("using "));
+		});
+	}
+
+	[Test]
 	public void AttributeOnAStaticClass_GetsNoGeneratedCode()
 	{
 		// Arrange
