@@ -284,6 +284,21 @@ class RebuildAnalysisTests
 				Content = new Grid { label, slider };
 			}
 			""", "var label = new Label();", "var slider = new Slider();", "_vm.StatusLabel = label;", "_first = label;", "Grid.SetRow(label, 1);", """var binding = new Binding("Value", source: slider);""", "this.SetBinding(ScaleProperty, binding);", "NavigationPage.SetTitleView(this, label);", "_vm.Attach(slider);", "Content = new Grid { label, slider };");
+		yield return Copied("ResultsOfMethodsWithCopiedViews", """
+			readonly Model _vm = new();
+			readonly Grid _grid = new();
+			public Page()
+			{
+				var entry = new Entry();
+				_vm.Attach(entry.Row(1));
+				AddHint(entry, "a").Placeholder("b");
+				GetGrid().Add(new Label());
+				Content = new VerticalStackLayout { Children = { _grid, entry, BuildInput() } };
+			}
+			Grid GetGrid() => _grid;
+			static T AddHint<T>(T view, string text) where T : View => view;
+			View BuildInput() { var input = new Entry(); AddHint(input, "c").Placeholder("d"); return input; }
+			""", "this._grid = new();", "var entry = new Entry();", "_vm.Attach(entry.Row(1));", "AddHint(entry, \"a\").Placeholder(\"b\");", "GetGrid().Add(new Label());", "Content = new VerticalStackLayout { Children = { _grid, entry, BuildInput() } };");
 		yield return Copied("PageEventThatOnlyChangesCopiedViews", """
 			public DateTime Date { get; set; }
 			readonly Label _status = new();

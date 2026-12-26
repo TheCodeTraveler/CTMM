@@ -82,6 +82,14 @@ sealed class CodeSymbols(INamedTypeSymbol type, Compilation compilation, Cancell
 		.OrderBy(static declaration => declaration.SyntaxTree.FilePath, StringComparer.Ordinal)
 		.ThenBy(static declaration => declaration.SpanStart);
 
+	/// <summary>What the method or local function returns. A lambda inside it returns something else</summary>
+	public static IEnumerable<ExpressionSyntax> GetReturnedExpressions(SyntaxNode function) => GetArrow(function) is ArrowExpressionClauseSyntax arrow
+		? [arrow.Expression]
+		: function.DescendantNodes(node => node == function || node is not (AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax))
+			.OfType<ReturnStatementSyntax>()
+			.Select(static statement => statement.Expression)
+			.OfType<ExpressionSyntax>();
+
 	public IEnumerable<ClassDeclarationSyntax> GetClassDeclarations() => GetDeclarations<ClassDeclarationSyntax>([type.OriginalDefinition]);
 
 	/// <summary>The method that a virtual call runs on an object of this class</summary>
@@ -96,6 +104,13 @@ sealed class CodeSymbols(INamedTypeSymbol type, Compilation compilation, Cancell
 			yield return current.OriginalDefinition;
 		}
 	}
+
+	static ArrowExpressionClauseSyntax? GetArrow(SyntaxNode function) => function switch
+	{
+		BaseMethodDeclarationSyntax method => method.ExpressionBody,
+		LocalFunctionStatementSyntax local => local.ExpressionBody,
+		_ => null
+	};
 
 	ValueKind GetKind(ITypeSymbol? found) => found is null || IsGenerated(found) ? ValueKind.State : ValueKinds.GetKind(found);
 

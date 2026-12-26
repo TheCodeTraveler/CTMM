@@ -197,6 +197,12 @@ sealed class StatementReader : CSharpSyntaxWalker
 		{
 			AddChange(kind, references.FindReceiver(node), node, given, isPageSetting: IsPageSetting(node));
 		}
+
+		// vm.Attach(label.Row(1)); hands over the label
+		if (!references.Find(node).IsNew)
+		{
+			AddGivenValue(node);
+		}
 	}
 
 	public override void VisitObjectCreationExpression(ObjectCreationExpressionSyntax node)

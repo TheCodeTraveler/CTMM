@@ -28,6 +28,7 @@ sealed class ObjectReferenceFinder(CodeSymbols symbols, KeptValues keptValues)
 {
 	readonly Dictionary<ISymbol, string> localPlaces = new(SymbolEqualityComparer.Default);
 	readonly Dictionary<ISymbol, ObjectReference> references = new(SymbolEqualityComparer.Default);
+	readonly HashSet<ISymbol> methodsBeingRead = new(SymbolEqualityComparer.Default);
 
 	/// <summary>The place of the local or parameter itself. Two locals of different methods can have the same name, so it has a number</summary>
 	public string GetPlace(ISymbol localOrParameter)
@@ -129,8 +130,35 @@ sealed class ObjectReferenceFinder(CodeSymbols symbols, KeptValues keptValues)
 
 	static string GetPlaceOfStaticMember(ISymbol member) => $"static {member.OriginalDefinition.ToDisplayString()}";
 
-	// On<iOS>() belongs to the page, grid.Children.First() to the grid. A static method can return anything
-	ObjectReference FindResult(InvocationExpressionSyntax call) => FindReceiver(call);
+	ObjectReference FindResult(InvocationExpressionSyntax call)
+	{
+		// label.Row(1) is the label, and grid.Children.First() belongs to the grid
+		var receiver = FindReceiver(call);
+		if (receiver.IsNew || receiver.Places is not ([] or [ObjectReference.Page]))
+		{
+			return receiver;
+		}
+
+		// AddHint(entry) can return the entry. On<iOS>() belongs to the page
+		var results = FindReturnedObjects(call)
+			.Concat(call.ArgumentList.Arguments.Select(static argument => argument.Expression).Where(argument => symbols.GetKind(argument) is ValueKind.View).Select(Find))
+			.ToList();
+
+		return results.Count is 0 ? receiver : results.Aggregate(static (first, second) => first.Combine(second));
+	}
+
+	IEnumerable<ObjectReference> FindReturnedObjects(InvocationExpressionSyntax call)
+	{
+		if (symbols.GetSymbol(call) is not IMethodSymbol { MethodKind: MethodKind.Ordinary or MethodKind.LocalFunction } method || !methodsBeingRead.Add(method.OriginalDefinition))
+		{
+			return [];
+		}
+
+		var returned = symbols.GetDeclarations<SyntaxNode>([method.OriginalDefinition]).SelectMany(CodeSymbols.GetReturnedExpressions).Select(Find).ToList();
+		methodsBeingRead.Remove(method.OriginalDefinition);
+
+		return returned;
+	}
 
 	ObjectReference Find(IParameterSymbol parameter)
 	{
