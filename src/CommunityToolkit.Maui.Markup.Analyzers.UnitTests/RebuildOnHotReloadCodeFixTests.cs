@@ -336,6 +336,56 @@ public class RebuildOnHotReloadCodeFixTests
 		await VerifyFixAsync(source, fixedSource, Expected("KeepInField", 0, "Page", "title"));
 	}
 
+	[TestCase("class Card { readonly string _title = string.Empty; public override string ToString() => _title; }", "_title")]
+	[TestCase("class CardBase { protected string _title = string.Empty; } class Card : CardBase { public override string ToString() => _title; }", "_title")]
+	[TestCase("class Card { public override string ToString() => _title.ToString(); }", "_title1")]
+	public async Task ParameterFix_ReusesTheNameOfAFieldOfANestedClassOnly(string nestedClasses, string expectedName)
+	{
+		// Arrange
+		var source = Source($$"""
+			partial class Outer
+			{
+				static readonly int _title = 1;
+				readonly int _count = _title;
+
+				[RebuildOnHotReload]
+				partial class Page : ContentPage
+				{
+					public Page(string title)
+					{
+						Content = new Label().Text({|#0:title|});
+					}
+
+					{{nestedClasses}}
+				}
+			}
+			""");
+		var fixedSource = Source($$"""
+			partial class Outer
+			{
+				static readonly int _title = 1;
+				readonly int _count = _title;
+
+				[RebuildOnHotReload]
+				partial class Page : ContentPage
+				{
+					readonly string {{expectedName}};
+
+					public Page(string title)
+					{
+						{{expectedName}} = title;
+						Content = new Label().Text(title);
+					}
+
+					{{nestedClasses}}
+				}
+			}
+			""");
+
+		// Act & Assert
+		await VerifyFixAsync(source, fixedSource, Expected("KeepInField", 0, "Page", "title"));
+	}
+
 	[Test]
 	public async Task ParameterFix_WhenTheParameterChanges_IsNotOffered()
 	{

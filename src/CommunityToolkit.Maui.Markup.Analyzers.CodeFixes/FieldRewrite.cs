@@ -239,9 +239,8 @@ sealed class FieldRewrite(INamedTypeSymbol type, Compilation compilation, Source
 		var plain = name.TrimStart('_');
 		var usesUnderscore = UsesUnderscore();
 		var preferred = usesUnderscore ? $"_{plain}" : name;
-		var other = usesUnderscore ? plain : $"_{plain}";
 
-		var candidate = IsFree(preferred) ? preferred : other;
+		var candidate = usesUnderscore || IsFree(preferred) ? preferred : $"_{plain}";
 		for (var number = 1; !IsFree(candidate); number++)
 		{
 			candidate = FormattableString.Invariant($"{preferred}{number}");
@@ -296,7 +295,30 @@ sealed class FieldRewrite(INamedTypeSymbol type, Compilation compilation, Source
 			.SelectMany(static declaration => declaration.DescendantNodes().OfType<SimpleNameSyntax>())
 			.Any(use => string.Equals(use.Identifier.ValueText, name, StringComparison.Ordinal)
 				&& IsUnqualified(use)
-				&& symbols.GetSymbol(use) is ISymbol and not (ILocalSymbol or IParameterSymbol or IRangeVariableSymbol or ILabelSymbol));
+				&& symbols.GetSymbol(use) is ISymbol symbol and not (ILocalSymbol or IParameterSymbol or IRangeVariableSymbol or ILabelSymbol)
+				&& !IsMemberOfNestedType(use, symbol));
+	}
+
+	// A nested type finds its own members first, so a new field of the class around it doesn't hide them
+	bool IsMemberOfNestedType(SyntaxNode use, ISymbol symbol)
+	{
+		foreach (var declaration in use.Ancestors().OfType<BaseTypeDeclarationSyntax>())
+		{
+			if (symbols.GetDeclaredSymbol(declaration) is not INamedTypeSymbol nestedType || SymbolEqualityComparer.Default.Equals(nestedType.OriginalDefinition, type.OriginalDefinition))
+			{
+				return false;
+			}
+
+			for (var current = nestedType; current is not null; current = current.BaseType)
+			{
+				if (SymbolEqualityComparer.Default.Equals(current.OriginalDefinition, symbol.ContainingType?.OriginalDefinition))
+				{
+					return true;
+				}
+			}
+		}
+
+		return false;
 	}
 
 	static bool IsUnqualified(SimpleNameSyntax name) => name.Parent switch
