@@ -65,4 +65,8 @@ sealed record RebuildCopy(ImmutableArray<RebuildCode> Parts, INamedTypeSymbol? B
 
 /// <summary>Copy and Failure are both null when the class inherits the rebuild, and when its base class has the problem and reports it</summary>
 /// <param name="InheritsRebuild">There is nothing to generate, because the class uses the rebuild of its base class</param>
-sealed record RebuildResult(RebuildCopy? Copy, RebuildFailure? Failure, bool InheritsRebuild = false);
+sealed record RebuildResult(RebuildCopy? Copy, RebuildFailure? Failure, bool InheritsRebuild = false)
+{
+	/// <summary>The code of a class that has a problem. The class contains it without running it: the views on screen use its lambdas, and .NET Hot Reload deletes a lambda that is no longer in the code</summary>
+	public ImmutableArray<RebuildCode> UnusedCode { get; init; } = ImmutableArray<RebuildCode>.Empty;
+}

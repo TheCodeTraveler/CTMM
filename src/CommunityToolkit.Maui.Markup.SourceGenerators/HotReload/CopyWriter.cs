@@ -29,6 +29,22 @@ sealed class CopyWriter(CodeSymbols symbols, ImmutableDictionary<ISymbol, string
 	/// <summary>A method that sets Content runs again as a whole, and Resources.Add throws when the key is already there</summary>
 	public static string WriteRemovalOfResource(string key) => $"this.Resources.Remove({SymbolDisplay.FormatLiteral(key, quote: true)});";
 
+	/// <summary>Declares a parameter or local of the constructor for code that never runs. Null when that isn't possible</summary>
+	public static string? WriteDeclaration(ISymbol value)
+	{
+		var type = value switch
+		{
+			IParameterSymbol parameter => parameter.Type,
+			ILocalSymbol local => local.Type,
+			_ => null
+		};
+
+		// The accessor has a parameter named value
+		return type is null or IErrorTypeSymbol or { IsAnonymousType: true } || value.Name is "value"
+			? null
+			: $"{type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)} {Escape(value.Name)} = default;";
+	}
+
 	/// <param name="node">A statement, the expression of an expression-bodied constructor, the declaration of a field or property, or a method to call</param>
 	public string Write(SyntaxNode node) => node switch
 	{

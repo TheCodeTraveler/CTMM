@@ -595,7 +595,7 @@ sealed class StatementReader : CSharpSyntaxWalker
 		if (isResultUsed && call.Parent is not AwaitExpressionSyntax)
 		{
 			return call.Expression is MemberAccessExpressionSyntax receiver && !references.IsType(receiver.Expression) && !IsMethodOfDotNet(call) && symbols.GetKind(receiver.Expression) is ValueKind.View
-				? AddsToView(call) ? ChangeKind.Adds : ChangeKind.CallsForResult
+				? AddsToView(call) && !IsCreatedEachTime(receiver.Expression) ? ChangeKind.Adds : ChangeKind.CallsForResult
 				: null;
 		}
 
@@ -620,6 +620,14 @@ sealed class StatementReader : CSharpSyntaxWalker
 	bool AddsToView(InvocationExpressionSyntax call) =>
 		symbols.GetSymbol(call) is IMethodSymbol { ContainingAssembly.Name: "CommunityToolkit.Maui.Markup", Name: string name }
 		&& (name.Contains("Gesture") || name is "Children" or "Behaviors" or "Effects" || (name.StartsWith("On", StringComparison.Ordinal) && name.Length > 2 && char.IsUpper(name[2])));
+
+	// View Header => new Label();  Header.TapGesture(ShowDetails) adds the gesture to a new label each time
+	bool IsCreatedEachTime(ExpressionSyntax view) =>
+		symbols.GetSymbol(FindStartOfChain(view)) is IPropertySymbol { SetMethod: null } property
+		&& symbols.GetDeclarations<PropertyDeclarationSyntax>([property.OriginalDefinition]).Any(static declaration => declaration.ExpressionBody is ArrowExpressionClauseSyntax arrow && FindStartOfChain(arrow.Expression) is BaseObjectCreationExpressionSyntax);
+
+	static ExpressionSyntax FindStartOfChain(ExpressionSyntax expression) =>
+		expression is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax access } ? FindStartOfChain(access.Expression) : expression;
 
 	// Debug.WriteLine("building");  ArgumentNullException.ThrowIfNull(vm);
 	bool IsDebugOutputOrCheck(InvocationExpressionSyntax call) =>

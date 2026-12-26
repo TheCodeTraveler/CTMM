@@ -138,7 +138,7 @@ sealed class RebuildChecks(UiStatements ui, CodeSymbols symbols, KeptValues kept
 		}
 	}
 
-	RebuildFailure? FindAssignedGetOnlyProperty()
+	public RebuildFailure? FindAssignedGetOnlyProperty()
 	{
 		foreach (var node in copiedNodes)
 		{

@@ -279,6 +279,10 @@ class RebuildAnalysisTests
 			}
 			void AddRow(string name) => _stack.Add(new Label { Text = name });
 			""", "this._stack = new();", "_model.Items.ToList().ForEach(AddRow);", "Content = _stack;");
+		yield return Copied("GestureOnAViewThatAPropertyCreatesEachTime", """
+			View Header => new Label();
+			public Page() => Content = new VerticalStackLayout { Header.TapGesture(() => Title = "a") };
+			""", """Content = new VerticalStackLayout { Header.TapGesture(() => Title = "a") };""");
 		yield return Copied("DebugOutputAndArgumentChecks", """
 			readonly Model _model = new();
 			public Page() => Content = CreateContent(_model);
@@ -674,6 +678,11 @@ class RebuildAnalysisTests
 				Content = entry;
 			}
 			""");
+		yield return Failure("GestureOnAViewThatAPropertyCreatesOnce", RebuildFailureReason.OtherWork, "Header.TapGesture(() => Title = \"a\")", [], """
+			View? header;
+			View Header => header ??= new Label();
+			public Page() => Content = new VerticalStackLayout { Header.TapGesture(() => Title = "a") };
+			""");
 		yield return Failure("ToolbarItemNextToTheContent", RebuildFailureReason.OtherWork, "ToolbarItems.Add(new ToolbarItem())", [], """
 			public Page()
 			{
@@ -1015,7 +1024,11 @@ class RebuildAnalysisTests
 		var result = Analyze(compilation);
 
 		// Assert
-		Assert.That(result, Is.EqualTo(new RebuildResult(null, null)));
+		Assert.Multiple(() =>
+		{
+			Assert.That(result.Copy, Is.Null);
+			Assert.That(result.Failure, Is.Null);
+		});
 	}
 
 	[Test]

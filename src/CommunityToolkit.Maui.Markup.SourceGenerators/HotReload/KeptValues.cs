@@ -179,7 +179,13 @@ sealed class KeptValues(CodeSymbols symbols)
 
 	public static bool IsWritten(IdentifierNameSyntax name)
 	{
-		ExpressionSyntax target = name.Parent is MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax } member && member.Name == name ? member : name;
+		// this.size, and also ((CardView)bindable).size and view?.size in a static callback
+		var target = name.Parent switch
+		{
+			MemberAccessExpressionSyntax member when member.Name == name => member,
+			MemberBindingExpressionSyntax binding => binding,
+			_ => (ExpressionSyntax)name
+		};
 
 		// (first, second) = ... writes every element
 		while (target.Parent is ArgumentSyntax { Parent: TupleExpressionSyntax tuple })

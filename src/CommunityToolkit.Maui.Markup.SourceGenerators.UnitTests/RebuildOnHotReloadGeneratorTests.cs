@@ -10,6 +10,9 @@ namespace CommunityToolkit.Maui.Markup.SourceGenerators.UnitTests;
 [TestFixture]
 class RebuildOnHotReloadGeneratorTests
 {
+	// Only the rebuild that runs the copied code calls it by name
+	const string callOfTheCopy = "GetProperty(\"__HotReloadContent";
+
 	static readonly CSharpParseOptions debugOptions = new(LanguageVersion.Preview, preprocessorSymbols: ["DEBUG"]);
 
 	static readonly string usings =
@@ -122,7 +125,7 @@ class RebuildOnHotReloadGeneratorTests
 
 		// Act
 		var result = Analyze(compilation, "Page");
-		var (_, files) = Generate([Source(declarations)]);
+		var (errors, files) = Generate([Source(declarations)]);
 
 		// Assert
 		Assert.Multiple(() =>
@@ -130,7 +133,94 @@ class RebuildOnHotReloadGeneratorTests
 			Assert.That(result.Failure?.Reason, Is.EqualTo(expected));
 			Assert.That(result.Failure?.Location.IsInSource, Is.True);
 			Assert.That(result.Failure?.MessageArguments, Has.Some.Contains("Page").Or.Some.Contains("Outer"));
-			Assert.That(files.Where(static file => file.HintName.Contains(".Page_", StringComparison.Ordinal)).Select(static file => file.Text.ReplaceLineEndings("\n")), Has.All.Contains("init\n{\n}\n"));
+			Assert.That(errors, Is.Empty);
+			Assert.That(files.Select(static file => file.Text), Has.None.Contains(callOfTheCopy));
+		});
+	}
+
+	// The views on screen use the lambdas of the copy, and .NET Hot Reload deletes a lambda that is no longer in the code
+	[TestCase(RebuildFailureReason.KeepInField, "partial class Page : ContentPage { public Page(string text) => Content = new Button { Text = text }.Invoke(static button => button.Clicked += static (_, _) => Console.WriteLine(\"saved\")); }")]
+	[TestCase(RebuildFailureReason.ViewInHandler, "partial class Page : ContentPage { int count; public Page() { var label = new Label(); SizeChanged += (_, _) => { count++; label.Text = \"saved\"; Console.WriteLine(\"saved\"); }; Content = label; } }")]
+	[TestCase(RebuildFailureReason.DifferentContent, "partial class Page : ContentPage { public Page(int count) => Content = new Button().Invoke(static button => button.Clicked += static (_, _) => Console.WriteLine(\"saved\")); public Page(string name) => Content = new Label(); }")]
+	// The base class reports its problem, so the class itself has none
+	[TestCase(null, "[RebuildOnHotReload] partial class BasePage : ContentPage { public BasePage(string title) => Content = new Grid { ClassId = title }; }\n[RebuildOnHotReload] partial class Page : BasePage { public Page() : base(\"a\") => ((Grid)Content).Add(new Button().Invoke(static button => button.Clicked += static (_, _) => Console.WriteLine(\"saved\"))); }")]
+	public void ClassWithAProblem_KeepsItsLambdasWithoutRunningThem(RebuildFailureReason? expected, string declarations)
+	{
+		// Arrange
+		var source = Source(declarations.Contains("[RebuildOnHotReload]", StringComparison.Ordinal) ? declarations : Attribute(declarations));
+
+		// Act
+		var result = Analyze(Compile([source], debugOptions), "Page");
+		var (errors, files) = Generate([source]);
+
+		// Assert
+		Assert.Multiple(() =>
+		{
+			Assert.That(result.Failure?.Reason, Is.EqualTo(expected));
+			Assert.That(errors, Is.Empty);
+			Assert.That(files.Select(static file => file.Text), Has.Some.Contains("Console.WriteLine(\"saved\")"));
+			Assert.That(files.Select(static file => file.Text), Has.None.Contains(callOfTheCopy));
+		});
+	}
+
+	[Test]
+	public void CopyWithStatements_StartsWithLambdasThatTheConstructorDoesNotHave()
+	{
+		// Arrange
+		var source = Source(Attribute("partial class Page : ContentPage { public Page() => Content = new Label(); }"));
+
+		// Act
+		var (errors, files) = Generate([source]);
+
+		// Assert
+		Assert.Multiple(() =>
+		{
+			Assert.That(errors, Is.Empty);
+			Assert.That(files.Single().Text.ReplaceLineEndings("\n"), Does.Contain("init\n{\n_ = new global::System.Action[] { static () => { }, "));
+		});
+	}
+
+	[Test]
+	public void CopyWithoutStatements_HasNoLambdas()
+	{
+		// Arrange
+		var source = Source(Attribute("partial class Page : ContentPage { }"));
+
+		// Act
+		var (errors, files) = Generate([source]);
+
+		// Assert
+		Assert.Multiple(() =>
+		{
+			Assert.That(errors, Is.Empty);
+			Assert.That(files.Single().Text.ReplaceLineEndings("\n"), Does.Contain("init\n{\n}\n"));
+		});
+	}
+
+	// A value that only a static callback changes is a value that the page changed
+	[Test]
+	public void ValueThatAStaticCallbackChanges_IsNotAssignedAgain()
+	{
+		// Arrange
+		var source = Source(Attribute("""
+			partial class Page : ContentPage
+			{
+				static readonly BindableProperty StepProperty = BindableProperty.Create("Step", typeof(int), typeof(Page), 0, propertyChanged: OnStepChanged);
+				int _fontSize = 1;
+				public Page() => Content = new Label { Text = $"step {_fontSize}" };
+				static void OnStepChanged(BindableObject bindable, object oldValue, object newValue) => ((Page)bindable)._fontSize = (int)newValue;
+			}
+			"""));
+
+		// Act
+		var (errors, files) = Generate([source]);
+
+		// Assert
+		Assert.Multiple(() =>
+		{
+			Assert.That(errors, Is.Empty);
+			Assert.That(files.Single().Text, Does.Contain("new Label"));
+			Assert.That(files.Single().Text, Does.Not.Contain("_fontSize = 1"));
 		});
 	}
 
@@ -369,7 +459,7 @@ class RebuildOnHotReloadGeneratorTests
 	public void ClassWithAProblem_GetsAFileWithoutTheUsingsOfItsFile()
 	{
 		// Arrange
-		var source = "using Missing.Namespace;\n" + Source(Attribute("partial class Page : ContentPage { public Page(string title) => Content = new Label().Text(title); }"));
+		var source = "using Missing.Namespace;\n" + Source(Attribute("partial class Page : ContentPage { }"));
 
 		// Act
 		var (errors, files) = Generate([source]);

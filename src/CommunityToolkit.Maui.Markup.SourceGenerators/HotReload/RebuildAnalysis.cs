@@ -329,7 +329,7 @@ sealed class RebuildAnalysis
 		// When the base class has a problem, only the base class reports it
 		var changes = FindUnsupportedDeclaration() ?? CreateCopy(changing, baseClass, placesOfBaseClass, methodsOfBaseClass);
 
-		return changes.Copy is not null && !hasBaseRebuild ? problemInBaseClass : changes;
+		return changes.Copy is RebuildCopy copy && !hasBaseRebuild ? problemInBaseClass with { UnusedCode = copy.Parts } : changes;
 	}
 
 	ImmutableArray<string> FindReplacedMembers() => [.. ReadUi().SelectMany(static ui => ui.ReplacedMembers).Distinct()];
@@ -375,13 +375,13 @@ sealed class RebuildAnalysis
 			var checks = new RebuildChecks(ui, symbols, keptValues);
 			if (checks.FindFailure() is RebuildFailure failure)
 			{
-				return new(null, failure);
+				return new(null, failure) { UnusedCode = WriteUnusedCode(ui, checks, hasBaseClass: baseClass is not null) };
 			}
 
-			var current = new RebuildCopy(WriteParts(ui, checks.GetKeptValues(), hasBaseClass: baseClass is not null), baseClass, NeedsOnAppearing(ui.ReplacedMembers, ui.Copied.SelectMany(static statement => statement.CalledMethods)));
+			var current = new RebuildCopy(WriteParts(ui.Copied, checks.GetKeptValues(), hasBaseClass: baseClass is not null), baseClass, NeedsOnAppearing(ui.ReplacedMembers, ui.Copied.SelectMany(static statement => statement.CalledMethods)));
 			if (copy is not null && !string.Equals(CopyWriter.GetTokenText(copy), CopyWriter.GetTokenText(current), StringComparison.Ordinal))
 			{
-				return new(null, new(RebuildFailureReason.DifferentContent, FindFirstDifference(copy, current, ui), [symbols.NameOfType]));
+				return new(null, new(RebuildFailureReason.DifferentContent, FindFirstDifference(copy, current, ui), [symbols.NameOfType])) { UnusedCode = copy.Parts };
 			}
 
 			copy ??= current;
@@ -390,14 +390,35 @@ sealed class RebuildAnalysis
 		return new(copy, null);
 	}
 
-	ImmutableArray<RebuildCode> WriteParts(UiStatements ui, ImmutableDictionary<ISymbol, string> kept, bool hasBaseClass)
+	ImmutableArray<RebuildCode> WriteUnusedCode(UiStatements ui, RebuildChecks checks, bool hasBaseClass)
+	{
+		var statements = ui.CopiedOrUsingCopiedView.ToList();
+		var kept = checks.GetKeptValues();
+		var declaredLocals = new HashSet<ISymbol>(statements.SelectMany(static statement => statement.DeclaredLocals), SymbolEqualityComparer.Default);
+		var missingValues = statements.SelectMany(static statement => statement.UsedValues.Keys)
+			.Where(value => !kept.ContainsKey(value) && declaredLocals.Add(value))
+			.ToList();
+
+		// It has to compile, although it never runs
+		return checks.FindAssignedGetOnlyProperty() is not null || missingValues.Any(static value => CopyWriter.WriteDeclaration(value) is null)
+			? []
+			: WriteParts(statements, kept, hasBaseClass, missingValues);
+	}
+
+	ImmutableArray<RebuildCode> WriteParts(IEnumerable<StatementFacts> statements, ImmutableDictionary<ISymbol, string> kept, bool hasBaseClass, IReadOnlyList<ISymbol>? valuesToDeclare = null)
 	{
 		var writer = new CopyWriter(symbols, kept);
 		var parts = new List<RebuildCode>();
-		foreach (var statement in ui.Copied)
+		var declaredValues = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+		foreach (var statement in statements)
 		{
 			var context = statement.Constructor ?? (statement.Node is MethodDeclarationSyntax ? parts.LastOrDefault()?.Context ?? GetAttributedDeclaration() : statement.Node);
-			ImmutableArray<string> code = [.. statement.AddedResourceKeys.Select(CopyWriter.WriteRemovalOfResource), writer.Write(statement.Node)];
+			ImmutableArray<string> code =
+			[
+				.. (valuesToDeclare ?? []).Where(value => statement.UsedValues.ContainsKey(value) && declaredValues.Add(value)).Select(CopyWriter.WriteDeclaration).OfType<string>(),
+				.. statement.AddedResourceKeys.Select(CopyWriter.WriteRemovalOfResource),
+				writer.Write(statement.Node)
+			];
 
 			var runsBeforeBaseClass = hasBaseClass && statement.Constructor is null && statement.Node is not MethodDeclarationSyntax;
 

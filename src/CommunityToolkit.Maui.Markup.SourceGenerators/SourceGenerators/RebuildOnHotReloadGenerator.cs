@@ -48,7 +48,7 @@ class RebuildOnHotReloadGenerator : IIncrementalGenerator
 			var result = RebuildAnalysis.Analyze(type, context.SemanticModel.Compilation, token);
 			if (result.Copy is RebuildCopy copy)
 			{
-				return CreateFiles(type, copy, context.SemanticModel.Compilation);
+				return CreateFiles(type, copy.Parts, suffixes => GetRebuildMethods(type, copy, suffixes), context.SemanticModel.Compilation);
 			}
 
 			// .NET Hot Reload refuses an edit that adds or removes this interface, and then every later edit in the app. So the class also has it while it has a problem, or no UI of its own
@@ -61,7 +61,9 @@ class RebuildOnHotReloadGenerator : IIncrementalGenerator
 				? GetRebuildContent("base.__RebuildContent(shouldRunOnDisappearing, shouldRunOnAppearing);", needsOnAppearing: false)
 				: GetOwnRebuildMethods(type, calls: "", needsOnAppearing: false);
 
-			return ImmutableArray.Create(new RebuildModel(GetHintName(type, ""), Emit(type, new(context.TargetNode, []), "", methods, context.SemanticModel)));
+			return result.UnusedCode.IsEmpty
+				? ImmutableArray.Create(new RebuildModel(GetHintName(type, ""), Emit(type, new(context.TargetNode, []), "", methods, context.SemanticModel)))
+				: CreateFiles(type, result.UnusedCode, _ => methods, context.SemanticModel.Compilation);
 		}
 		catch (Exception exception) when (exception is not OperationCanceledException)
 		{
@@ -76,15 +78,15 @@ class RebuildOnHotReloadGenerator : IIncrementalGenerator
 		&& attribute.SyntaxTree == declaration.SyntaxTree && declaration.Span.Contains(attribute.Span);
 
 	// Each part gets a file of its own, because the parts can come from files with different usings
-	static ImmutableArray<RebuildModel> CreateFiles(INamedTypeSymbol type, RebuildCopy copy, Compilation compilation)
+	static ImmutableArray<RebuildModel> CreateFiles(INamedTypeSymbol type, ImmutableArray<RebuildCode> parts, Func<List<string>, string> getRebuildMethods, Compilation compilation)
 	{
-		var suffixes = copy.Parts.Select((_, index) => index == copy.Parts.Length - 1 ? "" : (index + 1).ToString(CultureInfo.InvariantCulture)).ToList();
+		var suffixes = parts.Select((_, index) => index == parts.Length - 1 ? "" : (index + 1).ToString(CultureInfo.InvariantCulture)).ToList();
 
 		return
 		[
-			.. copy.Parts.Select((part, index) => new RebuildModel(
+			.. parts.Select((part, index) => new RebuildModel(
 				GetHintName(type, suffixes[index]),
-				Emit(type, part, suffixes[index], index == copy.Parts.Length - 1 ? GetRebuildMethods(type, copy, suffixes) : "", compilation.GetSemanticModel(part.Context.SyntaxTree))))
+				Emit(type, part, suffixes[index], index == parts.Length - 1 ? getRebuildMethods(suffixes) : "", compilation.GetSemanticModel(part.Context.SyntaxTree))))
 		];
 	}
 
@@ -143,6 +145,12 @@ class RebuildOnHotReloadGenerator : IIncrementalGenerator
 			{
 
 			""");
+
+		if (code.Statements.Length > 0)
+		{
+			// The first edit crashes dotnet watch in .NET SDK 11.0.100 when the constructor and its copy both lose the lambda with the same number: https://github.com/dotnet/roslyn/pull/86796
+			builder.Append("_ = new global::System.Action[] { ").Append(string.Concat(Enumerable.Repeat("static () => { }, ", 100))).Append("};\n");
+		}
 
 		foreach (var statement in code.Statements)
 		{
