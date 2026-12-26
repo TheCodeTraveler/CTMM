@@ -11,7 +11,7 @@ Write($"START {Environment.Version} IsSupported={MetadataUpdater.IsSupported} De
 var last = "";
 for (var i = 0; i < 2400; i++)
 {
-	var now = $"updates={Handler.Updates} {Handler.Page.Describe()} {Handler.BuildPage.Describe()}";
+	var now = $"updates={Handler.Updates} {Handler.Page.Describe()} {Handler.BuildPage.Describe()} [{Plain.GetText()}]";
 	if (now != last)
 	{
 		Write(last = now);
