@@ -20,6 +20,9 @@ sealed class KeptValues(CodeSymbols symbols)
 		return member;
 	}
 
+	/// <summary>Whether a lambda or a local function assigns the local</summary>
+	public bool IsChangedLater(ILocalSymbol local) => GetConstructor(local) is ConstructorDeclarationSyntax constructor && FindWrites(constructor, local).Any(IsInLaterCode);
+
 	public ConstructorDeclarationSyntax? GetConstructor(ISymbol value) =>
 		symbols.GetDeclarations<SyntaxNode>([value]).FirstOrDefault()?.FirstAncestorOrSelf<ConstructorDeclarationSyntax>();
 
@@ -125,7 +128,9 @@ sealed class KeptValues(CodeSymbols symbols)
 	static bool CallsConstructorOfThisClass(ConstructorDeclarationSyntax constructor) => constructor.Initializer?.IsKind(SyntaxKind.ThisConstructorInitializer) is true;
 
 	bool IsChangedAfter(ISymbol value, ExpressionSyntax source, ConstructorDeclarationSyntax constructor) =>
-		FindWrites(constructor, value).Any(write => write.SpanStart > source.Span.End || write.Ancestors().Any(static ancestor => ancestor is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax));
+		FindWrites(constructor, value).Any(write => write.SpanStart > source.Span.End || IsInLaterCode(write));
+
+	static bool IsInLaterCode(SyntaxNode node) => node.Ancestors().Any(static ancestor => ancestor is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax);
 
 	IEnumerable<IdentifierNameSyntax> FindWrites(SyntaxNode node, ISymbol symbol) => node.DescendantNodes().OfType<IdentifierNameSyntax>()
 		.Where(name => string.Equals(name.Identifier.ValueText, symbol.Name, StringComparison.Ordinal) && IsWritten(name) && SymbolEqualityComparer.Default.Equals(symbols.GetSymbol(name)?.OriginalDefinition, symbol.OriginalDefinition));

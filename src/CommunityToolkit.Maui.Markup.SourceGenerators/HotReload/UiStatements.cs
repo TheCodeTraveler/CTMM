@@ -50,10 +50,13 @@ sealed class UiStatements
 	/// <summary>The first local view of the copy that the lambda uses. After a rebuild it would still use the old view</summary>
 	public (ISymbol Local, IdentifierNameSyntax Use)? FindCopiedLocalView(LaterCode code)
 	{
-		var uses = code.Locals.Where(local => local.Key is ILocalSymbol && copiedViews.Contains(references.GetPlace(local.Key))).OrderBy(static local => local.Value.SpanStart).ToList();
+		var uses = code.Locals.Where(local => local.Key is ILocalSymbol view && HoldsCopiedView(view)).OrderBy(static local => local.Value.SpanStart).ToList();
 
 		return uses.Count is 0 ? null : (uses[0].Key, uses[0].Value);
 	}
+
+	// var list = _list; is another name for a view that the copy creates again
+	bool HoldsCopiedView(ILocalSymbol local) => copiedViews.Contains(references.GetPlace(local)) || (symbols.GetKind(local) is ValueKind.View && IsCopiedView(references.Find(local)));
 
 	/// <summary>Whether the old handler only changes old views, so that it does no harm next to the new one</summary>
 	public bool OnlyChangesCopiedObjects(LaterCode code) => code.Changes.All(change => change.Target.IsNew || change.Kind is ChangeKind.CallsForResult || IsCopied(change.Target));
@@ -126,7 +129,15 @@ sealed class UiStatements
 
 	bool DeclaresUsedLocal(StatementFacts statement) => statement.DeclaredLocals.Any(local => usedValues.Contains(local) && CanBeDeclaredAgain(local));
 
-	bool CanBeDeclaredAgain(ISymbol local) => local is not ILocalSymbol state || symbols.GetKind(local) is not ValueKind.State || references.IsOtherName(state);
+	bool CanBeDeclaredAgain(ISymbol local) => local is not ILocalSymbol state || !IsState(state);
+
+	// A view model, or a number that a handler counts up
+	bool IsState(ILocalSymbol local) => symbols.GetKind(local) switch
+	{
+		ValueKind.State => !references.IsOtherName(local),
+		ValueKind.Value => keptValues.IsChangedLater(local),
+		_ => false
+	};
 
 	bool ChangesCopiedObject(StatementFacts statement) =>
 		statement.Changes.Any(change => IsCopied(change.Target))
@@ -177,8 +188,7 @@ sealed class UiStatements
 	bool IsDeclaredByCopy(ILocalSymbol local) => symbols.GetDeclarations<SyntaxNode>([local])
 		.Any(declaration => copied.Any(statement => statement.Node.SyntaxTree == declaration.SyntaxTree && statement.Node.Span.Contains(declaration.Span)));
 
-	bool IsSharedState(ILocalSymbol local) =>
-		symbols.GetKind(local) is ValueKind.State && !references.IsOtherName(local) && NotCopied.Any(statement => UsesOutsideUi(statement, local));
+	bool IsSharedState(ILocalSymbol local) => IsState(local) && NotCopied.Any(statement => UsesOutsideUi(statement, local));
 
 	// items.Add("a"); belongs to items, wherever items goes
 	bool UsesOutsideUi(StatementFacts statement, ILocalSymbol state)

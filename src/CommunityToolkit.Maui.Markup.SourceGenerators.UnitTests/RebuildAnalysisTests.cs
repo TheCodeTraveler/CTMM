@@ -489,6 +489,14 @@ class RebuildAnalysisTests
 				Content = new Label { Text = model.Search };
 			}
 			""");
+		yield return Failure("NumberThatTwoHandlersShare", RebuildFailureReason.KeepInField, "count++", ["count"], """
+			public Page()
+			{
+				var count = 0;
+				Disappearing += (_, _) => Title = $"{count}";
+				Content = new Button().Invoke(button => button.Clicked += (_, _) => count++);
+			}
+			""");
 		yield return Failure("SeveralValues", RebuildFailureReason.KeepInField, "title,", ["title", "model"], """
 			public Page(string title, ILogger logger)
 			{
@@ -524,6 +532,15 @@ class RebuildAnalysisTests
 				var label = new Label();
 				Dispatcher.DispatchDelayed(TimeSpan.FromSeconds(1), () => label.Text = "a");
 				Content = label;
+			}
+			""");
+		yield return Failure("HandlerWithAnotherNameOfAView", RebuildFailureReason.ViewInHandler, "list.Text = Title", ["list"], """
+			readonly Label _list = new();
+			public Page()
+			{
+				var list = _list;
+				Loaded += (_, _) => { Title = "a"; list.Text = Title; };
+				Content = _list;
 			}
 			""");
 		yield return Failure("CommandThatUsesALocalView", RebuildFailureReason.ViewInHandler, "entry.Focus()", ["entry"], """

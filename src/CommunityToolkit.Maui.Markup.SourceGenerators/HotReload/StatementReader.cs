@@ -390,10 +390,10 @@ sealed class StatementReader : CSharpSyntaxWalker
 	static bool IsGiven(ExpressionSyntax expression)
 	{
 		SyntaxNode value = expression;
-		while (value.Parent is ParenthesizedExpressionSyntax or CastExpressionSyntax or ConditionalExpressionSyntax or PostfixUnaryExpressionSyntax
+		while (value.Parent is ParenthesizedExpressionSyntax or CastExpressionSyntax or ConditionalExpressionSyntax or PostfixUnaryExpressionSyntax or SwitchExpressionArmSyntax or SwitchExpressionSyntax
 			|| value.Parent is BinaryExpressionSyntax binary && (binary.IsKind(SyntaxKind.AsExpression) || binary.IsKind(SyntaxKind.CoalesceExpression)))
 		{
-			if (value.Parent is ConditionalExpressionSyntax conditional && conditional.Condition == value)
+			if ((value.Parent is ConditionalExpressionSyntax conditional && conditional.Condition == value) || (value.Parent is SwitchExpressionSyntax switchExpression && switchExpression.GoverningExpression == value))
 			{
 				return false;
 			}
