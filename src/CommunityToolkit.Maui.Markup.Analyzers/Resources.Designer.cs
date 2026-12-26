@@ -295,7 +295,7 @@ namespace CommunityToolkit.Maui.Markup.Analyzers {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to After a .NET Hot Reload, Markup builds the UI again on a page or view that has [RebuildOnHotReload]. For that, the class is partial, and its constructor, or one method without parameters, sets Content. Everything in the constructor that builds the UI runs again, and the rest doesn't..
+        ///   Looks up a localized string similar to After a .NET Hot Reload, Markup builds the UI again on a page or view that has [RebuildOnHotReload]. For that, the class is partial, and its constructor, or one method without parameters, sets Content. Everything in the constructor that builds the UI runs again, and the rest doesn't. A method that sets Content runs again as a whole..
         /// </summary>
         internal static string RebuildDescription {
             get {

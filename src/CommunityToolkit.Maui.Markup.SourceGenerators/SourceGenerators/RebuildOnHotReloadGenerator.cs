@@ -124,6 +124,8 @@ class RebuildOnHotReloadGenerator : IIncrementalGenerator
 			}
 		}
 
+		// C# lets only a constructor or an init accessor assign readonly fields, and code can call an init accessor only while it creates the object.
+		// UnsafeAccessor calls it on the page that is on screen
 		builder.Append($$"""
 			[global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
 			byte __HotReloadContent{{suffix}}

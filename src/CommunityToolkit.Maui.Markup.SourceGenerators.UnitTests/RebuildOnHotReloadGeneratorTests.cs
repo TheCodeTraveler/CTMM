@@ -241,6 +241,25 @@ class RebuildOnHotReloadGeneratorTests
 		static string Hash(string text) => text.Aggregate(2166136261u, static (value, character) => unchecked((value ^ character) * 16777619u)).ToString("x8", CultureInfo.InvariantCulture);
 	}
 
+	// Two files with the same name would throw, and then no page of the app gets a rebuild
+	[Test]
+	public void AttributeOnTwoPartsOfAClass_GetsOneGeneratedFile()
+	{
+		// Arrange
+		var constructor = Source(Attribute("partial class Page : ContentPage { public Page() => Content = new Label(); }"));
+		var otherPart = $"using CommunityToolkit.Maui.Markup;\nnamespace Demo;\n{Attribute("partial class Page { }")}";
+
+		// Act
+		var (errors, files) = Generate([constructor, otherPart]);
+
+		// Assert
+		Assert.Multiple(() =>
+		{
+			Assert.That(errors.Select(static error => error.Id), Is.EqualTo(new[] { "CS0579" }));
+			Assert.That(files, Has.Count.EqualTo(1));
+		});
+	}
+
 	[Test]
 	public void CodeThatDoesNotCompile_DoesNotThrow()
 	{

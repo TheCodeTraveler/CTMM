@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Reflection;
 using System.Reflection.Metadata;
+using System.Runtime.CompilerServices;
 using System.Text;
 using CommunityToolkit.Maui.Markup.UnitTests.Base;
 using NUnit.Framework;
@@ -201,6 +202,38 @@ partial class RebuildOnHotReloadTests : BaseTestFixture
 			Assert.That(buildCountWhileClosed, Is.Zero);
 			Assert.That(page.BuildCount, Is.EqualTo(1));
 		});
+	}
+
+	// An app gets many edits in one session, so each closed page that Markup keeps would stay in memory until the app stops
+	[Test]
+	public async Task PageThatWasClosedAfterAnEdit_IsCollected()
+	{
+		// Arrange
+		var navigationPage = new NavigationPage(new ContentPage());
+		OpenWindow(navigationPage);
+		var page = await RebuildAndClosePage(navigationPage);
+
+		// Act
+		ApplyHotReload();
+		GC.Collect();
+		GC.WaitForPendingFinalizers();
+		GC.Collect();
+
+		// Assert
+		Assert.That(page.IsAlive, Is.False);
+		GC.KeepAlive(navigationPage);
+
+		// In a method of its own, so that no local of the test keeps the page
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		static async Task<WeakReference> RebuildAndClosePage(NavigationPage navigationPage)
+		{
+			var page = new RebuildablePage();
+			await navigationPage.Navigation.PushAsync(page, false);
+			ApplyHotReload();
+			await navigationPage.Navigation.PopAsync(false);
+
+			return new(page);
+		}
 	}
 
 	// Shell raises Appearing as soon as the page has a parent, which is before .NET MAUI raises DescendantAdded

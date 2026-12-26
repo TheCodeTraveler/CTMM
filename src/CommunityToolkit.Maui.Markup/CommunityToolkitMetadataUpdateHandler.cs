@@ -32,7 +32,7 @@ static class CommunityToolkitMetadataUpdateHandler
 		application.PageAppearing += OnPageAppearing;
 
 		var elements = GetElementsToRebuild(application);
-		// Before any Build() runs: a child that its parent's Build() removes and adds back could otherwise look new
+		// Before the first rebuild: a child that the rebuild of its parent removes and adds back could otherwise look new
 		foreach (var element in elements)
 		{
 			buildVersions.TryAdd(element, new(previousVersion));
@@ -40,7 +40,7 @@ static class CommunityToolkitMetadataUpdateHandler
 
 		foreach (var element in elements)
 		{
-			// The Build() of a parent can remove or replace its children
+			// The rebuild of a parent can remove or replace its children
 			if (GetElementsToRebuild(application).Contains(element))
 			{
 				RebuildIfOutdated(element, element is Page page && IsOnScreen(application, page));
