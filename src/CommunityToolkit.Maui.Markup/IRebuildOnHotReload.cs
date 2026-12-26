@@ -4,5 +4,5 @@ namespace CommunityToolkit.Maui.Markup;
 public interface IRebuildOnHotReload
 {
 	/// <summary>Assigns the UI again. A source generator implements it with a copy of the statement in the constructor that sets <c>Content</c></summary>
-	protected internal void RebuildContent() { }
+	protected internal void __RebuildContent() { }
 }

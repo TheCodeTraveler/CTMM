@@ -66,7 +66,7 @@ static class CommunityToolkitMetadataUpdateHandler
 		if (buildVersions.TryGetValue(element, out var version) && version.Value < currentVersion)
 		{
 			version.Value = currentVersion;
-			RunAndLogFailure(element.GetType(), element.RebuildContent);
+			RunAndLogFailure(element.GetType(), element.__RebuildContent);
 		}
 	}
 

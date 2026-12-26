@@ -60,7 +60,7 @@ class RebuildOnHotReloadGenerator : IIncrementalGenerator
 		if (model.GetDeclaredSymbol(page, token) is not INamedTypeSymbol type
 			|| model.Compilation.GetTypeByMetadataName(interfaceName) is not INamedTypeSymbol rebuildInterface
 			|| !type.AllInterfaces.Contains(rebuildInterface, SymbolEqualityComparer.Default)
-			|| type.FindImplementationForInterfaceMember(rebuildInterface.GetMembers("RebuildContent").Single()) is { ContainingType.TypeKind: not TypeKind.Interface }
+			|| type.FindImplementationForInterfaceMember(rebuildInterface.GetMembers("__RebuildContent").Single()) is { ContainingType.TypeKind: not TypeKind.Interface }
 			|| GetStatements(constructor).Where(statement => SetsContent(statement, type, model, token)).ToArray() is not [var statement]
 			|| UsesConstructorVariables(statement, constructor, model, token)
 			|| !page.AncestorsAndSelf().OfType<TypeDeclarationSyntax>().All(static declaration => declaration.Modifiers.Any(SyntaxKind.PartialKeyword)))
@@ -110,7 +110,7 @@ class RebuildOnHotReloadGenerator : IIncrementalGenerator
 			partial class {{page.Identifier}}{{page.TypeParameterList}} : global::{{interfaceName}}
 			{
 			[global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
-			byte __MarkupContent
+			byte __HotReloadContent
 			{
 			init
 			{
@@ -118,10 +118,10 @@ class RebuildOnHotReloadGenerator : IIncrementalGenerator
 			}
 			}
 
-			[global::System.Runtime.CompilerServices.UnsafeAccessor(global::System.Runtime.CompilerServices.UnsafeAccessorKind.Method, Name = "set___MarkupContent")]
-			static extern void __RebuildContent({{page.Identifier}}{{page.TypeParameterList}} element, byte ignored);
+			[global::System.Runtime.CompilerServices.UnsafeAccessor(global::System.Runtime.CompilerServices.UnsafeAccessorKind.Method, Name = "set___HotReloadContent")]
+			static extern void __SetHotReloadContent({{page.Identifier}}{{page.TypeParameterList}} element, byte ignored);
 
-			void global::{{interfaceName}}.RebuildContent() => __RebuildContent(this, 0);
+			void global::{{interfaceName}}.__RebuildContent() => __SetHotReloadContent(this, 0);
 			}
 
 			""");
