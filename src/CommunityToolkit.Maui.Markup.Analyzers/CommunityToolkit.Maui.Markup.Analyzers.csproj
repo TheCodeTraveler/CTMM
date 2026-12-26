@@ -18,6 +18,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\CommunityToolkit.Maui.Markup.SourceGenerators\HotReload\RebuildAnalysis.cs" Link="RebuildAnalysis.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="CommunityToolkit.Maui.Markup.Analyzers.CodeFixes" />
     <InternalsVisibleTo Include="CommunityToolkit.Maui.Markup.Analyzers.UnitTests" />
   </ItemGroup>

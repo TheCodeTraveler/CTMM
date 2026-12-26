@@ -8,7 +8,7 @@ namespace CommunityToolkit.Maui.Markup;
 // .NET finds this class through the attribute above. No other code may use it, so that trimming removes it from Release apps, where Hot Reload is off.
 static class CommunityToolkitMetadataUpdateHandler
 {
-	static readonly ConditionalWeakTable<IRebuildOnHotReload, StrongBox<int>> buildVersions = [];
+	static readonly ConditionalWeakTable<__IRebuildOnHotReload, StrongBox<int>> buildVersions = [];
 
 	static int currentVersion;
 
@@ -47,13 +47,16 @@ static class CommunityToolkitMetadataUpdateHandler
 		RunAndLogFailure(typeof(ICommunityToolkitHotReloadHandler), () => IPlatformApplication.Current?.Services.GetService<ICommunityToolkitHotReloadHandler>()?.OnHotReload(types));
 	}
 
-	static List<IRebuildOnHotReload> GetElementsToRebuild(Application application) =>
-		[.. application.GetVisualTreeDescendants().OfType<IRebuildOnHotReload>()];
+	static List<__IRebuildOnHotReload> GetElementsToRebuild(Application application) =>
+		[.. application.GetVisualTreeDescendants().OfType<__IRebuildOnHotReload>().Where(HasAttribute)];
+
+	// A derived class inherits the interface, but Markup rebuilds it only when it has the attribute itself
+	static bool HasAttribute(__IRebuildOnHotReload element) => element.GetType().IsDefined(typeof(RebuildOnHotReloadAttribute), false);
 
 	// A page or view that wasn't in any window during the last Hot Reload, such as a singleton page that was closed
 	static void OnDescendantAdded(object? sender, ElementEventArgs e)
 	{
-		if (e.Element is IRebuildOnHotReload element)
+		if (e.Element is __IRebuildOnHotReload element && HasAttribute(element))
 		{
 			// Without a version it is new, so its constructor already ran the edited code. One that has a size was on screen before, so it still shows the old UI
 			buildVersions.TryAdd(element, new(element is VisualElement { Width: >= 0 } ? currentVersion - 1 : currentVersion));
@@ -61,12 +64,12 @@ static class CommunityToolkitMetadataUpdateHandler
 		}
 	}
 
-	static void BuildIfOutdated(IRebuildOnHotReload element)
+	static void BuildIfOutdated(__IRebuildOnHotReload element)
 	{
 		if (buildVersions.TryGetValue(element, out var version) && version.Value < currentVersion)
 		{
 			version.Value = currentVersion;
-			RunAndLogFailure(element.GetType(), element.__RebuildContent);
+			RunAndLogFailure(element.GetType(), element.RebuildContent);
 		}
 	}
 

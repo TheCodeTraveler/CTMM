@@ -1,4 +1,4 @@
-using System.Collections.Immutable;
+using System.Globalization;
 using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -12,144 +12,73 @@ sealed record RebuildModel(string HintName, string Source);
 [Generator(LanguageNames.CSharp)]
 class RebuildOnHotReloadGenerator : IIncrementalGenerator
 {
-	const string interfaceName = "CommunityToolkit.Maui.Markup.IRebuildOnHotReload";
+	const int maximumHintNameLength = 150;
 
 	public void Initialize(IncrementalGeneratorInitializationContext context)
 	{
-		var models = context.SyntaxProvider.CreateSyntaxProvider(
-				static (node, _) => node is ClassDeclarationSyntax { Members.Count: > 0 } declaration && declaration.Modifiers.Any(SyntaxKind.PartialKeyword) && !declaration.Modifiers.Any(SyntaxKind.FileKeyword),
-				static (context, token) => CreateModel((ClassDeclarationSyntax)context.Node, context.SemanticModel, token))
+		var models = context.SyntaxProvider.ForAttributeWithMetadataName(
+				RebuildAnalysis.AttributeName,
+				static (node, _) => node is ClassDeclarationSyntax,
+				CreateModel)
 			.WithTrackingName("Rebuilds");
 
-		// Hot Reload is off in Release apps, so they get no generated code
-		var isDebug = context.CompilationProvider.Select(static (compilation, _) => compilation.Options.OptimizationLevel is OptimizationLevel.Debug);
-
-		context.RegisterSourceOutput(models.Combine(isDebug), static (output, item) =>
+		context.RegisterSourceOutput(models, static (output, model) =>
 		{
-			if (item is (RebuildModel model, true))
+			if (model is not null)
 			{
 				output.AddSource(model.HintName, SourceText.From(model.Source, Encoding.UTF8));
 			}
 		});
 	}
 
-	// Only statements that always run, so nothing inside an if or a loop
-	static IEnumerable<ExpressionSyntax> GetStatements(BaseMethodDeclarationSyntax method) => method.ExpressionBody is ArrowExpressionClauseSyntax arrow
-		? [arrow.Expression]
-		: method.Body?.Statements.OfType<ExpressionStatementSyntax>().Select(static statement => statement.Expression) ?? [];
-
-	static bool IsContentAssignment(ExpressionSyntax expression) => expression is AssignmentExpressionSyntax assignment
-		&& assignment.IsKind(SyntaxKind.SimpleAssignmentExpression)
-		&& assignment.Left switch
-		{
-			IdentifierNameSyntax name => name.Identifier.ValueText,
-			MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax or BaseExpressionSyntax } member => member.Name.Identifier.ValueText,
-			_ => ""
-		} is "Content";
-
-	// A constructor sets Content itself, or calls a method of its class that does, whatever its name and in any file of the class
-	static bool SetsContent(ExpressionSyntax statement, INamedTypeSymbol type, SemanticModel model, CancellationToken token) =>
-		IsContentAssignment(statement)
-		|| (statement is InvocationExpressionSyntax call
-			&& model.GetSymbolInfo(call, token).Symbol is IMethodSymbol { IsStatic: false } method
-			&& GetTypeAndBaseTypes(type).Contains(method.ContainingType, SymbolEqualityComparer.Default)
-			&& SetsContent(method, token));
-
-	static bool SetsContent(IMethodSymbol method, CancellationToken token) =>
-		method.DeclaringSyntaxReferences.Select(reference => reference.GetSyntax(token)).OfType<MethodDeclarationSyntax>().SelectMany(GetStatements).Any(IsContentAssignment);
-
-	static IEnumerable<INamedTypeSymbol> GetTypeAndBaseTypes(INamedTypeSymbol type)
+	static RebuildModel? CreateModel(GeneratorAttributeSyntaxContext context, CancellationToken token)
 	{
-		for (var current = type; current is not null; current = current.BaseType)
-		{
-			yield return current;
-		}
-	}
-
-	static IEnumerable<ConstructorDeclarationSyntax> GetConstructors(INamedTypeSymbol type, CancellationToken token) =>
-		type.InstanceConstructors.SelectMany(static constructor => constructor.DeclaringSyntaxReferences).Select(reference => reference.GetSyntax(token)).OfType<ConstructorDeclarationSyntax>();
-
-	static RebuildModel? CreateModel(ClassDeclarationSyntax declaration, SemanticModel model, CancellationToken token)
-	{
-		var compilation = model.Compilation;
-		if (model.GetDeclaredSymbol(declaration, token) is not INamedTypeSymbol type
-			|| compilation.GetTypeByMetadataName(interfaceName) is not INamedTypeSymbol rebuildInterface
-			|| !type.AllInterfaces.Contains(rebuildInterface, SymbolEqualityComparer.Default)
-			|| !declaration.Ancestors().OfType<TypeDeclarationSyntax>().All(static containingType => containingType.Modifiers.Any(SyntaxKind.PartialKeyword)))
+		// Hot Reload is off in Release apps. The attribute is [Conditional("DEBUG")], so the code and the attribute are there together
+		if (context.TargetNode.SyntaxTree.Options is not CSharpParseOptions options || !options.PreprocessorSymbolNames.Contains("DEBUG")
+			|| context.TargetSymbol is not INamedTypeSymbol type || !IsFirstAttributedDeclaration(type, context.TargetNode, token))
 		{
 			return null;
 		}
 
-		var statements = GetConstructors(type, token)
-			.SelectMany(constructor => GetStatements(constructor).Where(statement => SetsContent(statement, type, compilation.GetSemanticModel(constructor.SyntaxTree), token)).Select(statement => (Constructor: constructor, Statement: statement)))
-			.ToArray();
-
-		var hintName = type.ToDisplayString().Replace('<', '{').Replace('>', '}') + ".Rebuild.g.cs";
-		return statements switch
+		try
 		{
-			[var (constructor, statement)] when constructor.Parent == declaration && !UsesConstructorVariables(statement, constructor, model, token) => new(hintName, Emit(declaration, CopyForPropertyAccessor(statement, model, token), model)),
-			[] when FindMethodCalledByBaseConstructor(type, compilation, token) is IMethodSymbol method && method.DeclaringSyntaxReferences.Any(reference => reference.GetSyntax(token).Parent == declaration) => new(hintName, Emit(declaration, $"{method.Name}()", model)),
-			_ => null
-		};
-	}
-
-	// The constructor of a base page calls an abstract or virtual method, and this class overrides it to set Content
-	static IMethodSymbol? FindMethodCalledByBaseConstructor(INamedTypeSymbol type, Compilation compilation, CancellationToken token)
-	{
-		var calledMethods = GetTypeAndBaseTypes(type).Skip(1)
-			.SelectMany(baseType => GetConstructors(baseType, token))
-			.SelectMany(constructor => GetStatements(constructor).OfType<InvocationExpressionSyntax>().Select(call => compilation.GetSemanticModel(constructor.SyntaxTree).GetSymbolInfo(call, token).Symbol?.OriginalDefinition))
-			.ToImmutableHashSet(SymbolEqualityComparer.Default);
-
-		return type.GetMembers().OfType<IMethodSymbol>().FirstOrDefault(method => method is { IsOverride: true, Parameters.IsEmpty: true } && GetOverriddenMethods(method).Any(calledMethods.Contains) && SetsContent(method, token));
-	}
-
-	static IEnumerable<ISymbol> GetOverriddenMethods(IMethodSymbol method)
-	{
-		for (var current = method.OverriddenMethod; current is not null; current = current.OverriddenMethod)
+			return RebuildAnalysis.Analyze(type, context.SemanticModel.Compilation, token).Copy is RebuildCopy copy
+				? new(GetHintName(type), Emit(type, copy, context.SemanticModel.Compilation.GetSemanticModel(copy.Context.SyntaxTree)))
+				: null;
+		}
+		catch (Exception exception) when (exception is not OperationCanceledException)
 		{
-			yield return current.OriginalDefinition;
+			// A generator that throws stops the rebuild of every page, so only this one goes without
+			return null;
 		}
 	}
 
-	// In a property accessor, `value` is the assigned value and `field` is a keyword, so a page's own members and variables with these names need another spelling
-	static string CopyForPropertyAccessor(ExpressionSyntax statement, SemanticModel model, CancellationToken token)
+	// An app that doesn't compile can have the attribute on two parts of a class, and a second file with the same name would throw
+	static bool IsFirstAttributedDeclaration(INamedTypeSymbol type, SyntaxNode declaration, CancellationToken token) =>
+		type.GetAttributes().FirstOrDefault(static attribute => attribute.AttributeClass?.ToDisplayString() is RebuildAnalysis.AttributeName)?.ApplicationSyntaxReference?.GetSyntax(token) is SyntaxNode attribute
+		&& attribute.SyntaxTree == declaration.SyntaxTree && declaration.Span.Contains(attribute.Span);
+
+	// The hash keeps names apart that differ only in case, or that lose characters here
+	static string GetHintName(INamedTypeSymbol type)
 	{
-		var tokens = statement.DescendantTokens().Where(static identifier => identifier.IsKind(SyntaxKind.IdentifierToken) && identifier.Text is "value" or "field").ToArray();
+		var fullName = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat.WithGlobalNamespaceStyle(SymbolDisplayGlobalNamespaceStyle.Omitted));
+		var fileName = new string([.. fullName.Take(maximumHintNameLength).Select(static character => char.IsLetterOrDigit(character) || character is '.' ? character : '_')]);
 
-		return statement.ReplaceTokens(tokens, (identifier, _) => identifier switch
-		{
-			{ Text: "field" } => SyntaxFactory.VerbatimIdentifier(identifier.LeadingTrivia, "field", "field", identifier.TrailingTrivia),
-			{ Parent: IdentifierNameSyntax name } when IsUnqualifiedMember(name) && model.GetSymbolInfo(name, token).Symbol is IFieldSymbol or IPropertySymbol or IEventSymbol && model.GetSymbolInfo(name, token).Symbol is ISymbol member =>
-				SyntaxFactory.Identifier(identifier.LeadingTrivia, $"{(member.IsStatic ? member.ContainingType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) : "this")}.value", identifier.TrailingTrivia),
-			_ => identifier
-		}).ToString();
+		// FNV-1a, because string.GetHashCode differs between processes
+		var hash = fullName.Aggregate(2166136261u, static (value, character) => unchecked((value ^ character) * 16777619u));
 
-		static bool IsUnqualifiedMember(IdentifierNameSyntax name) => name.Parent switch
-		{
-			MemberAccessExpressionSyntax memberAccess => memberAccess.Expression == name,
-			AssignmentExpressionSyntax { Parent: InitializerExpressionSyntax } assignment => assignment.Left != name,
-			MemberBindingExpressionSyntax or NameColonSyntax or NameEqualsSyntax => false,
-			_ => true
-		};
+		return $"{fileName}_{hash.ToString("x8", CultureInfo.InvariantCulture)}.Rebuild.g.cs";
 	}
 
-	static bool UsesConstructorVariables(ExpressionSyntax statement, ConstructorDeclarationSyntax constructor, SemanticModel model, CancellationToken token) =>
-		statement.DescendantNodes().OfType<IdentifierNameSyntax>()
-			.Select(name => model.GetSymbolInfo(name, token).Symbol)
-			.Where(static symbol => symbol is IParameterSymbol or ILocalSymbol or IMethodSymbol { MethodKind: MethodKind.LocalFunction })
-			.SelectMany(static symbol => symbol!.DeclaringSyntaxReferences)
-			.Any(reference => constructor.Span.Contains(reference.Span) && !statement.Span.Contains(reference.Span));
-
-	// Repeats the namespaces, usings and containing types, so that every name in the copied code means the same as in the constructor
-	static string Emit(ClassDeclarationSyntax page, string statement, SemanticModel model)
+	// Repeats the namespaces, usings and containing types, so that every name in the copied code means the same as where it comes from
+	static string Emit(INamedTypeSymbol type, RebuildCopy copy, SemanticModel model)
 	{
 		var builder = new StringBuilder("// <auto-generated/>\n#pragma warning disable\n");
-		builder.Append(model.GetNullableContext(page.SpanStart).AnnotationsEnabled() ? "#nullable enable\n" : "#nullable disable\n");
+		builder.Append(model.GetNullableContext(copy.Context.SpanStart).AnnotationsEnabled() ? "#nullable enable\n" : "#nullable disable\n");
 
-		var ancestors = page.Ancestors().Reverse().ToArray();
 		var blocks = 0;
-		foreach (var ancestor in ancestors)
+		var className = "";
+		foreach (var ancestor in copy.Context.AncestorsAndSelf().Reverse())
 		{
 			switch (ancestor)
 			{
@@ -161,33 +90,49 @@ class RebuildOnHotReloadGenerator : IIncrementalGenerator
 					AppendUsings(declaration.Externs, declaration.Usings);
 					blocks++;
 					break;
-				case TypeDeclarationSyntax containingType:
-					builder.Append($"partial {containingType.Keyword.ValueText} {containingType.Identifier}{containingType.TypeParameterList}\n{{\n");
+				case TypeDeclarationSyntax declaration:
+					var keyword = declaration is RecordDeclarationSyntax record ? $"record {record.ClassOrStructKeyword.ValueText}" : declaration.Keyword.ValueText;
+					var parameters = declaration.TypeParameterList is TypeParameterListSyntax list
+						? $"<{string.Join(", ", list.Parameters.Select(static parameter => $"{parameter.VarianceKeyword.ValueText} {parameter.Identifier.Text}".Trim()))}>"
+						: "";
+
+					className = declaration.Identifier.Text + parameters;
+					builder.Append($"partial {keyword} {className}");
+					builder.Append(SymbolEqualityComparer.Default.Equals(model.GetDeclaredSymbol(declaration), type)
+						? $" : global::{RebuildAnalysis.InterfaceName}\n{{\n"
+						: "\n{\n");
 					blocks++;
 					break;
 			}
 		}
 
 		builder.Append($$"""
-			partial class {{page.Identifier}}{{page.TypeParameterList}} : global::{{interfaceName}}
-			{
 			[global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
 			byte __HotReloadContent
 			{
 			init
 			{
-			{{statement}};
+
+			""");
+
+		foreach (var statement in copy.Statements)
+		{
+			builder.Append(statement).Append('\n');
+		}
+
+		builder.Append($$"""
 			}
 			}
 
 			[global::System.Runtime.CompilerServices.UnsafeAccessor(global::System.Runtime.CompilerServices.UnsafeAccessorKind.Method, Name = "set___HotReloadContent")]
-			static extern void __SetHotReloadContent({{page.Identifier}}{{page.TypeParameterList}} element, byte ignored);
+			static extern void __SetHotReloadContent({{className}} element, byte ignored);
 
-			void global::{{interfaceName}}.__RebuildContent() => __SetHotReloadContent(this, 0);
-			}
+			void global::{{RebuildAnalysis.InterfaceName}}.RebuildContent() => __SetHotReloadContent(this, 0);
 
 			""");
+
 		builder.Append('}', blocks);
+		builder.Append('\n');
 		return builder.ToString();
 
 		void AppendUsings(SyntaxList<ExternAliasDirectiveSyntax> externs, SyntaxList<UsingDirectiveSyntax> usings)
