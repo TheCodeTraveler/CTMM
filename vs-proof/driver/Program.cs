@@ -29,11 +29,9 @@ static class Program
 		Environment.SetEnvironmentVariable("Microsoft_CodeAnalysis_EditAndContinue_LogDir", encLogs);
 		MessageFilter.Register();
 
-		RunIn(args[0], "1. Markup, its generator and .NET MAUI as DLLs, without .NET MAUI's build files", consoleLog, () => EditConsoleApp("DllsOnly.slnx", "dlls-only"));
-		RunIn(args[0], "2. .NET MAUI package without its own generators", consoleLog, () => EditConsoleApp("NoMauiGenerators.slnx", "no-maui-generators"));
-		RunIn(args[0], "3. template app, EnableMauiIncrementalHotReload=false", consoleLog, () => EditTemplate("TemplateOff.slnx", "template-off"));
-		RunIn(args[0], "4. proof app with Markup, EnableMauiIncrementalHotReload=false", proofLog, () => EditProofApp("AppOff.slnx", "app-off"));
-		RunIn(args[0], "5. template app, unchanged", consoleLog, () => EditTemplate("Template.slnx", "template"));
+		RunIn(args[0], "1. template app", consoleLog, () => EditTemplate("Template.slnx", "template"));
+		RunIn(args[0], "2. proof app, Markup and its generator as projects", proofLog, () => EditProofApp("Projects.slnx", "app"));
+		RunIn(args[0], "3. proof app, Markup and its generator as DLLs", proofLog, () => EditProofApp("Dlls.slnx", "app-dll"));
 
 		Print("=== RESULTS");
 		foreach (var result in results)
@@ -84,19 +82,6 @@ static class Program
 		Expect("[template version 2]", 30);
 		Edit("Bare.cs", "template version 2", "template version 3", save: true);
 		Expect("[template version 3]", 30);
-	}
-
-	static void EditConsoleApp(string solution, string folder)
-	{
-		Start(solution, folder, $@"{folder}\App.csproj", "[plain version 1]");
-		Edit("Plain.cs", "plain version 1", "plain version 2", save: false);
-		Expect("[plain version 2]", 30);
-		Edit("SearchPage.cs", "$\"version 1", "$\"version 2", save: false);
-		Expect("[version 2 news] readonlyFieldIsContent=True", 30);
-		Edit("BuildPage.cs", "build version 1", "build version 2", save: true);
-		Expect("[build version 2]", 30);
-		Edit("SearchPage.cs", "$\"version 2", "$\"version 3", save: true);
-		Expect("[version 3 news] readonlyFieldIsContent=True", 30);
 	}
 
 	static void EditProofApp(string solution, string folder)
