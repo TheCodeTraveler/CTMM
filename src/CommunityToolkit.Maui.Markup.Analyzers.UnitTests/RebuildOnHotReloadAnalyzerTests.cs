@@ -16,6 +16,8 @@ public class RebuildOnHotReloadAnalyzerTests
 		yield return Shape("StateThatThePageUsesToo", "KeepInField", "class Model { public string Search => \"a\"; }\n[RebuildOnHotReload] partial class Page : ContentPage { public Page() { var model = new Model(); BindingContext = model; Content = new Label().Text({|#0:model|}.Search); } }", "Page", "model");
 		yield return Shape("SetBinding", "SetBindingWithLambda", "[RebuildOnHotReload] partial class Page : ContentPage { public Page() => Content = new Label().Invoke(static label => {|#0:label.SetBinding(Label.TextProperty, static (string text) => text)|}); }", "Page");
 		yield return Shape("GetOnlyProperty", "GetOnlyPropertyAssigned", "[RebuildOnHotReload] partial class Page : ContentPage { Label Header { get; } public Page() => Content = {|#0:Header|} = new Label(); }", "Page", "Header");
+		yield return Shape("FileLocalRows", "FileLocalTypeUsed", "[RebuildOnHotReload] partial class Page : ContentPage { public Page() => Content = new Label().Row({|#0:Row|}.Top); }\nfile enum Row { Top }", "Page", "Row");
+		yield return Shape("FileLocalExtensionMethod", "FileLocalTypeUsed", "[RebuildOnHotReload] partial class Page : ContentPage { public Page() => Content = new Label().{|#0:Big|}(); }\nfile static class LabelExtensions { public static Label Big(this Label label) => label; }", "Page", "LabelExtensions");
 		yield return Shape("PageEventThatDoesMore", "ViewInHandler", "[RebuildOnHotReload] partial class Page : ContentPage { public Page() { var label = new Label(); Loaded += (_, _) => { Title = \"a\"; {|#0:label|}.Text = \"a\"; }; Content = label; } }", "Page", "label");
 		yield return Shape("ToolbarItemNextToTheContent", "OtherWork", "[RebuildOnHotReload] partial class Page : ContentPage { public Page() { if (Width > 0) { {|#0:ToolbarItems.Add(new ToolbarItem())|}; Content = new Label(); } } }", "Page", "ToolbarItems.Add(new ToolbarItem())");
 		yield return Shape("EventInAMethod", "OtherWork", "[RebuildOnHotReload] partial class Page : ContentPage { Label label; public Page() { {|#0:Create()|}; Content = label; } void Create() { label = new(); Loaded\n\t+= (_, _) => { }; } }", "Page", "Loaded += ...");
@@ -38,6 +40,7 @@ public class RebuildOnHotReloadAnalyzerTests
 	[TestCase("[RebuildOnHotReload] partial class Page : ContentPage { public Page() => Content = new Label(); }")]
 	[TestCase("class Page : ContentPage { public Page(string title) => Content = new Label().Text(title); }")]
 	[TestCase("class Page : ContentPage { }")]
+	[TestCase("[RebuildOnHotReload] partial class Page : ContentPage { public Page() => Content = Create(); static Label Create() => new Label().Row(Row.Top); }\nfile enum Row { Top }")]
 	[TestCase("[RebuildOnHotReload] partial class BasePage : ContentPage { public BasePage() => Content = new Label(); }\n[RebuildOnHotReload] class Page : BasePage { }")]
 	[TestCase("[RebuildOnHotReload] partial class Page : ContentPage { readonly string title; public Page(string title) { this.title = title; Content = new Label().Text(title); } }")]
 	[TestCase("[RebuildOnHotReload] partial class Page : ContentPage { public Page() { var label = new Label(); ToolbarItems.Add(new ToolbarItem()); Content = label; label.Text = \"a\"; } }")]

@@ -18,7 +18,8 @@ sealed class RebuildChecks(UiStatements ui, CodeSymbols symbols, KeptValues kept
 		?? FindHandlerThatWouldKeepOldView()
 		?? FindBindingWithLambda()
 		?? FindValueWithoutField()
-		?? FindAssignedGetOnlyProperty();
+		?? FindAssignedGetOnlyProperty()
+		?? FindUseOfFileLocalType();
 
 	/// <summary>The member that the copy uses for each parameter and local that it can't reach</summary>
 	public ImmutableDictionary<ISymbol, string> GetKeptValues() => FindNeededValues()
@@ -138,11 +139,37 @@ sealed class RebuildChecks(UiStatements ui, CodeSymbols symbols, KeptValues kept
 		}
 	}
 
-	public RebuildFailure? FindAssignedGetOnlyProperty()
+	/// <summary>Whether the code would compile in an init accessor of another file</summary>
+	public bool CanBeCopied(SyntaxNode node) => node is MethodDeclarationSyntax
+		|| !(IsGetOnlyPropertyWithInitializer(node) || node.DescendantNodesAndSelf().OfType<SimpleNameSyntax>().Any(name => (name is IdentifierNameSyntax identifier && IsAssignedGetOnlyProperty(identifier)) || FindFileLocalType(name) is not null));
+
+	RebuildFailure? FindUseOfFileLocalType() => copiedNodes.Where(static node => node is not MethodDeclarationSyntax)
+		.SelectMany(static node => node.DescendantNodesAndSelf().OfType<SimpleNameSyntax>())
+		.Select(name => FindFileLocalType(name) is INamedTypeSymbol used ? CreateFailure(RebuildFailureReason.FileLocalTypeUsed, name, used.Name, used) : null)
+		.FirstOrDefault(static failure => failure is not null);
+
+	// Sizes.Title, new Header(), and also label.Big() when a file static class has the extension method
+	INamedTypeSymbol? FindFileLocalType(SimpleNameSyntax name)
+	{
+		var symbol = symbols.GetSymbol(name);
+		for (var current = symbol as INamedTypeSymbol ?? symbol?.ContainingType; current is not null; current = current.ContainingType)
+		{
+			if (current.IsFileLocal)
+			{
+				return current;
+			}
+		}
+
+		return null;
+	}
+
+	bool IsGetOnlyPropertyWithInitializer(SyntaxNode node) => node is PropertyDeclarationSyntax declaration && symbols.GetDeclaredSymbol(declaration) is IPropertySymbol { SetMethod: null };
+
+	RebuildFailure? FindAssignedGetOnlyProperty()
 	{
 		foreach (var node in copiedNodes)
 		{
-			if (node is PropertyDeclarationSyntax declaration && symbols.GetDeclaredSymbol(declaration) is IPropertySymbol { SetMethod: null })
+			if (node is PropertyDeclarationSyntax declaration && IsGetOnlyPropertyWithInitializer(node))
 			{
 				return new(RebuildFailureReason.GetOnlyPropertyAssigned, declaration.Identifier.GetLocation(), [symbols.NameOfType, declaration.Identifier.ValueText]) { CopiedNodes = copiedNodes };
 			}

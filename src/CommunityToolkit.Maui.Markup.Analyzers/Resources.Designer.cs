@@ -313,6 +313,15 @@ namespace CommunityToolkit.Maui.Markup.Analyzers {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to '{0}' isn't rebuilt after a Hot Reload, because its UI uses the file-local type '{1}', and the generated code is in another file. Remove 'file' from '{1}'..
+        /// </summary>
+        internal static string RebuildFileLocalTypeUsedMessageFormat {
+            get {
+                return ResourceManager.GetString("RebuildFileLocalTypeUsedMessageFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to '{0}' isn't rebuilt after a Hot Reload, because it is a file-local class or is inside one. Remove 'file'..
         /// </summary>
         internal static string RebuildFileLocalClassMessageFormat {

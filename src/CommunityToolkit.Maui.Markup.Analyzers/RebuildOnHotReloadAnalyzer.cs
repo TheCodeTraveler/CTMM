@@ -22,6 +22,7 @@ public sealed class RebuildOnHotReloadAnalyzer : DiagnosticAnalyzer
 	static readonly DiagnosticDescriptor keepInFieldRule = new(DiagnosticId, title, Localize(nameof(Resources.RebuildKeepInFieldMessageFormat)), category, DiagnosticSeverity.Warning, isEnabledByDefault: true, description: description, helpLinkUri: helpLink);
 	static readonly DiagnosticDescriptor setBindingWithLambdaRule = new(DiagnosticId, title, Localize(nameof(Resources.RebuildSetBindingWithLambdaMessageFormat)), category, DiagnosticSeverity.Warning, isEnabledByDefault: true, description: description, helpLinkUri: helpLink);
 	static readonly DiagnosticDescriptor getOnlyPropertyAssignedRule = new(DiagnosticId, title, Localize(nameof(Resources.RebuildGetOnlyPropertyAssignedMessageFormat)), category, DiagnosticSeverity.Warning, isEnabledByDefault: true, description: description, helpLinkUri: helpLink);
+	static readonly DiagnosticDescriptor fileLocalTypeUsedRule = new(DiagnosticId, title, Localize(nameof(Resources.RebuildFileLocalTypeUsedMessageFormat)), category, DiagnosticSeverity.Warning, isEnabledByDefault: true, description: description, helpLinkUri: helpLink);
 	static readonly DiagnosticDescriptor baseClassWithoutAttributeRule = new(DiagnosticId, title, Localize(nameof(Resources.RebuildBaseClassWithoutAttributeMessageFormat)), category, DiagnosticSeverity.Warning, isEnabledByDefault: true, description: description, helpLinkUri: helpLink);
 	static readonly DiagnosticDescriptor viewInHandlerRule = new(DiagnosticId, title, Localize(nameof(Resources.RebuildViewInHandlerMessageFormat)), category, DiagnosticSeverity.Warning, isEnabledByDefault: true, description: description, helpLinkUri: helpLink);
 	static readonly DiagnosticDescriptor otherWorkRule = new(DiagnosticId, title, Localize(nameof(Resources.RebuildOtherWorkMessageFormat)), category, DiagnosticSeverity.Warning, isEnabledByDefault: true, description: description, helpLinkUri: helpLink);
@@ -35,6 +36,7 @@ public sealed class RebuildOnHotReloadAnalyzer : DiagnosticAnalyzer
 		keepInFieldRule,
 		setBindingWithLambdaRule,
 		getOnlyPropertyAssignedRule,
+		fileLocalTypeUsedRule,
 		baseClassWithoutAttributeRule,
 		viewInHandlerRule,
 		otherWorkRule,
@@ -72,6 +74,7 @@ public sealed class RebuildOnHotReloadAnalyzer : DiagnosticAnalyzer
 		RebuildFailureReason.KeepInField => keepInFieldRule,
 		RebuildFailureReason.SetBindingWithLambda => setBindingWithLambdaRule,
 		RebuildFailureReason.GetOnlyPropertyAssigned => getOnlyPropertyAssignedRule,
+		RebuildFailureReason.FileLocalTypeUsed => fileLocalTypeUsedRule,
 		RebuildFailureReason.BaseClassWithoutAttribute => baseClassWithoutAttributeRule,
 		RebuildFailureReason.ViewInHandler => viewInHandlerRule,
 		RebuildFailureReason.OtherWork => otherWorkRule,

@@ -149,6 +149,33 @@ public class RebuildOnHotReloadCodeFixTests
 	}
 
 	[Test]
+	public async Task FileLocalTypeUsedFix_RemovesFileFromThatType()
+	{
+		// Arrange
+		var source = Source("""
+			[RebuildOnHotReload]
+			partial class Page : ContentPage
+			{
+				public Page() => Content = new Label().Row({|#0:Row|}.Top);
+			}
+
+			file enum Row { Top }
+			""");
+		var fixedSource = Source("""
+			[RebuildOnHotReload]
+			partial class Page : ContentPage
+			{
+				public Page() => Content = new Label().Row(Row.Top);
+			}
+
+			enum Row { Top }
+			""");
+
+		// Act & Assert
+		await VerifyFixAsync(source, fixedSource, Expected("FileLocalTypeUsed", 0, "Page", "Row"));
+	}
+
+	[Test]
 	public async Task FileLocalFix_WithAnotherTypeOfThatName_IsNotOffered()
 	{
 		// Arrange

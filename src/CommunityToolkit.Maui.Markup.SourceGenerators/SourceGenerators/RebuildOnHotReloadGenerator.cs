@@ -146,11 +146,12 @@ class RebuildOnHotReloadGenerator : IIncrementalGenerator
 
 			""");
 
-		if (code.Statements.Length > 0)
+		// The first edit crashes dotnet watch in .NET SDK 11.0.100 when the copy loses a lambda with the same number as one of the constructor.
+		// So the last member, which every class has, always contains these. Another member can disappear with an edit, and then it must not have them without need.
+		// Remove them once the SDK has the fix: https://github.com/dotnet/roslyn/pull/86796
+		if (suffix.Length is 0 || code.HasLambdas)
 		{
-			// The first edit crashes dotnet watch in .NET SDK 11.0.100 when the constructor and its copy both lose the lambda with the same number.
-			// Remove these lambdas once the SDK has the fix: https://github.com/dotnet/roslyn/pull/86796
-			builder.Append("_ = new global::System.Action[] { ").Append(string.Concat(Enumerable.Repeat("static () => { }, ", 100))).Append("};\n");
+			builder.Append("global::System.GC.KeepAlive(new global::System.Action[] { ").Append(string.Concat(Enumerable.Repeat("static () => { }, ", 100))).Append("});\n");
 		}
 
 		foreach (var statement in code.Statements)

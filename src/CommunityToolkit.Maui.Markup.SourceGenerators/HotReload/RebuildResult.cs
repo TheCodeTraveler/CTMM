@@ -14,6 +14,8 @@ enum RebuildFailureReason
 	SetBindingWithLambda,
 	/// <summary>C# assigns a get-only property in a constructor only, so the copy wouldn't compile</summary>
 	GetOnlyPropertyAssigned,
+	/// <summary>The copy is in another file, where it can't use a <c>file</c> type</summary>
+	FileLocalTypeUsed,
 	/// <summary>This class only changes the Content that its base class sets</summary>
 	BaseClassWithoutAttribute,
 	/// <summary>A lambda that isn't copied uses a local view, so it would keep the old view</summary>
@@ -43,7 +45,7 @@ sealed record RebuildFailure(RebuildFailureReason Reason, Location Location, Imm
 	/// <summary>The other statements that read a member which the copied code assigns: <c>Title = titleLabel.Text;</c></summary>
 	public ImmutableArray<SyntaxNode> ReadersOfCopiedMembers { get; init; } = [];
 
-	/// <summary>The parameters and locals that need a field for <see cref="RebuildFailureReason.KeepInField"/> and <see cref="RebuildFailureReason.SetBindingWithLambda"/>, or the local view of <see cref="RebuildFailureReason.ViewInHandler"/></summary>
+	/// <summary>The parameters and locals that need a field for <see cref="RebuildFailureReason.KeepInField"/> and <see cref="RebuildFailureReason.SetBindingWithLambda"/>, the local view of <see cref="RebuildFailureReason.ViewInHandler"/>, or the type of <see cref="RebuildFailureReason.FileLocalTypeUsed"/></summary>
 	public ImmutableArray<ISymbol> Symbols { get; init; } = [];
 
 	/// <summary>The member access that the copy uses for each parameter and local that a member keeps already</summary>
@@ -56,7 +58,8 @@ sealed record RebuildFailure(RebuildFailureReason Reason, Location Location, Imm
 /// <summary>Code of one file of the class, ready for an init accessor</summary>
 /// <param name="Context">A node in that file, whose usings, namespaces and containing types the code needs</param>
 /// <param name="RunsBeforeBaseClass">Whether it comes from the initializers of fields and properties, which C# runs before the constructor of the base class</param>
-sealed record RebuildCode(SyntaxNode Context, ImmutableArray<string> Statements, bool RunsBeforeBaseClass = false);
+/// <param name="HasLambdas">Whether it contains a lambda, a local function or a query</param>
+sealed record RebuildCode(SyntaxNode Context, ImmutableArray<string> Statements, bool RunsBeforeBaseClass = false, bool HasLambdas = false);
 
 /// <param name="Parts">The code of each constructor and file, in the order in which it runs. Each part gets a member of its own, because two constructors can have locals with the same name</param>
 /// <param name="BaseClass">The class whose rebuild runs first, when this class only changes or uses the Content that the base class sets</param>

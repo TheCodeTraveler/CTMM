@@ -68,6 +68,8 @@ class RebuildOnHotReloadGeneratorTests
 		yield return Shape("LambdaParametersNamedValueAndField", "partial class Page : ContentPage { public Page() => Content = new Label().Invoke(value => value.Text = \"a\").Invoke(field => field.Text += \"b\"); }", ".Invoke(@field => @field.Text += \"b\")");
 		yield return Shape("LocalDeclaredInsideTheStatement", "partial class Page : ContentPage { public Page() => Content = new VerticalStackLayout().Children(new Label().Assign(out Label first), new Label().Text(first.Text)); }", "Assign(out Label first)");
 		yield return Shape("LambdasThatUseAFieldAndLinq", "partial class Page : ContentPage { int clicks; public Page() => Content = new VerticalStackLayout().Children([.. Enumerable.Range(0, 3).Select(index => new Button().Text($\"{index}\").OnClicked(() => clicks++))]); }", "OnClicked(() => clicks++)");
+		// _("Save") is a common name for a method that translates texts
+		yield return Shape("MethodNamedUnderscore", "partial class Page : ContentPage { public Page() => Content = new Label().Text(_(\"a\")); static string _(string text) => text; }", "Content = new Label().Text(_(\"a\"));");
 		yield return Shape("BorderSubclass", "partial class Page : Border { public Page() => Content = new Label(); }", "Content = new Label();");
 
 		static TestCaseData Shape(string name, string declarations, string expected) =>
@@ -105,8 +107,19 @@ class RebuildOnHotReloadGeneratorTests
 		yield return Failure("SetBinding", RebuildFailureReason.SetBindingWithLambda, "partial class Page : ContentPage { public Page() => Content = new Label().Invoke(static label => label.SetBinding(Label.TextProperty, static (string text) => text)); }");
 		yield return Failure("BindingCreate", RebuildFailureReason.SetBindingWithLambda, "partial class Page : ContentPage { public Page() => Content = new Label().Invoke(static label => label.SetBinding(Label.TextProperty, Binding.Create(static (string text) => text))); }");
 		yield return Failure("GetOnlyPropertyAssigned", RebuildFailureReason.GetOnlyPropertyAssigned, "partial class Page : ContentPage { Label Header { get; } public Page() => Content = Header = new Label(); }");
+		yield return Failure("FileLocalTypeUsed", RebuildFailureReason.FileLocalTypeUsed, "partial class Page : ContentPage { public Page() => Content = new Label { FontSize = Sizes.Title }; }\nfile static class Sizes { public const double Title = 20; }");
 		yield return Failure("TwoConstructors", RebuildFailureReason.DifferentContent, "partial class Page : ContentPage { public Page(int count) => Content = new Label(); public Page(string name) => Content = new Button(); }");
 		yield return Failure("NoContent", RebuildFailureReason.NoContent, "partial class Page : ContentPage { }");
+
+		// The copy that never runs has to compile too
+		yield return Failure("LocalFunctionThatUsesAParameter", RebuildFailureReason.KeepInField, "partial class Page : ContentPage { public Page(string title) { Content = Create(); Label Create() => new Label().Text(title); } }");
+		yield return Failure("ExceptionInACatch", RebuildFailureReason.KeepInField, "partial class Page : ContentPage { public Page(string title) { try { Content = new Label().Text(title); } catch (Exception exception) { Content = new Label().Text(exception.Message); } } }");
+		yield return Failure("GetOnlyCommandThatChangesALocalView", RebuildFailureReason.ViewInHandler, "partial class Page : ContentPage { int count; Command Refresh { get; } public Page() { var label = new Label(); Refresh = new Command(() => { count++; label.Text = \"a\"; }); Content = label; } }");
+		yield return Failure("GetOnlyPropertyWithAHandler", RebuildFailureReason.GetOnlyPropertyAssigned, "partial class Page : ContentPage { int count; Action Refresh { get; } public Page() { var label = new Label(); Refresh = () => { count++; label.Text = \"a\"; }; Content = label; } }");
+		yield return Failure("TwoTemplatesWithALocalOfTheSameName", RebuildFailureReason.KeepInField, "partial class Page : ContentPage { public Page(string title) => Content = new VerticalStackLayout().Children(new CollectionView { ItemTemplate = new DataTemplate(() => { var label = new Label(); return label; }) }, new CollectionView { ItemTemplate = new DataTemplate(() => { var label = new Label().Text(title); return label; }) }); }");
+		yield return Failure("ListOfAnonymousObjects", RebuildFailureReason.KeepInField, "partial class Page : ContentPage { public Page(string[] names) { var rows = names.Select(name => new { name }).ToList(); Title = $\"{rows.Count}\"; Content = new CollectionView { ItemsSource = rows }; } }");
+		yield return Failure("AnonymousObjectsInAHandler", RebuildFailureReason.KeepInField, "partial class Page : ContentPage { public Page(string[] names) => Content = new Button().OnClicked(() => { var rows = names.Select(name => new { name }).ToList(); rows.Clear(); }); }");
+		yield return Failure("FileLocalTypeInTheUi", RebuildFailureReason.KeepInField, "partial class Page : ContentPage { public Page(string title) => Content = new Label { Text = title, FontSize = Sizes.Title }; }\nfile static class Sizes { public const double Title = 20; }");
 		yield return Failure("AbstractWithoutContent", RebuildFailureReason.NoContent, "abstract partial class Page : ContentPage { protected Page() { Build(); } protected abstract void Build(); }");
 		yield return Failure("WithoutAContentProperty", RebuildFailureReason.NoContent, "partial class Page : Grid { public Page() => Children.Add(new Label()); }");
 		yield return Failure("ContentOfAnotherObject", RebuildFailureReason.NoContent, "partial class Page : ContentPage { public Page() { var view = new ContentView(); view.Content = new ContentView { Content = new Label() }; } }");
@@ -142,6 +155,8 @@ class RebuildOnHotReloadGeneratorTests
 	[TestCase(RebuildFailureReason.KeepInField, "partial class Page : ContentPage { public Page(string text) => Content = new Button { Text = text }.Invoke(static button => button.Clicked += static (_, _) => Console.WriteLine(\"saved\")); }")]
 	[TestCase(RebuildFailureReason.ViewInHandler, "partial class Page : ContentPage { int count; public Page() { var label = new Label(); SizeChanged += (_, _) => { count++; label.Text = \"saved\"; Console.WriteLine(\"saved\"); }; Content = label; } }")]
 	[TestCase(RebuildFailureReason.DifferentContent, "partial class Page : ContentPage { public Page(int count) => Content = new Button().Invoke(static button => button.Clicked += static (_, _) => Console.WriteLine(\"saved\")); public Page(string name) => Content = new Label(); }")]
+	[TestCase(RebuildFailureReason.ViewInHandler, "partial class Page : ContentPage { int count; public Page() { var label = new Label(); SizeChanged += (_, _) => Update(); Content = new VerticalStackLayout().Children(label, new Button().Invoke(static button => button.Clicked += static (_, _) => Console.WriteLine(\"saved\"))); void Update() { count++; label.Text = \"a\"; } } }")]
+	[TestCase(RebuildFailureReason.GetOnlyPropertyAssigned, "partial class Page : ContentPage { int count; Action Refresh { get; } public Page() { var label = new Label(); Refresh = () => { count++; label.Text = \"a\"; }; Content = new VerticalStackLayout().Children(label, new Button().Invoke(static button => button.Clicked += static (_, _) => Console.WriteLine(\"saved\"))); } }")]
 	// The base class reports its problem, so the class itself has none
 	[TestCase(null, "[RebuildOnHotReload] partial class BasePage : ContentPage { public BasePage(string title) => Content = new Grid { ClassId = title }; }\n[RebuildOnHotReload] partial class Page : BasePage { public Page() : base(\"a\") => ((Grid)Content).Add(new Button().Invoke(static button => button.Clicked += static (_, _) => Console.WriteLine(\"saved\"))); }")]
 	public void ClassWithAProblem_KeepsItsLambdasWithoutRunningThem(RebuildFailureReason? expected, string declarations)
@@ -163,11 +178,28 @@ class RebuildOnHotReloadGeneratorTests
 		});
 	}
 
-	[Test]
-	public void CopyWithStatements_StartsWithLambdasThatTheConstructorDoesNotHave()
+	// The analyzer runs while the developer types
+	[TestCase("Resources.Add(")]
+	[TestCase("Resources.Add(\"accent\"")]
+	[TestCase("Resources.Add(\"accent\", ")]
+	public void HalfTypedCall_IsAnalyzedWithoutAnException(string statement)
 	{
 		// Arrange
-		var source = Source(Attribute("partial class Page : ContentPage { public Page() => Content = new Label(); }"));
+		var compilation = Compile([Source(Attribute($"partial class Page : ContentPage {{ public Page(Color color) {{ Resources.Add(\"text\", color); Content = new Label(); {statement}"))], debugOptions);
+
+		// Act & Assert
+		Assert.That(() => Analyze(compilation, "Page"), Throws.Nothing);
+	}
+
+	// Also without copied code: an edit that comments out Content is often the first one of a session
+	[TestCase("partial class Page : ContentPage { public Page() => Content = new Label(); }")]
+	[TestCase("partial class Page : ContentPage { public Page(string title) => Content = new Label().Text(title); }")]
+	[TestCase("partial class Page : ContentPage { }")]
+	[TestCase("[RebuildOnHotReload] partial class BasePage : ContentPage { public BasePage() => Content = new Label(); }\n[RebuildOnHotReload] partial class Page : BasePage { }")]
+	public void EveryCopy_StartsWithLambdasThatTheConstructorDoesNotHave(string declarations)
+	{
+		// Arrange
+		var source = Source(declarations.Contains("[RebuildOnHotReload]", StringComparison.Ordinal) ? declarations : Attribute(declarations));
 
 		// Act
 		var (errors, files) = Generate([source]);
@@ -176,24 +208,28 @@ class RebuildOnHotReloadGeneratorTests
 		Assert.Multiple(() =>
 		{
 			Assert.That(errors, Is.Empty);
-			Assert.That(files.Single().Text.ReplaceLineEndings("\n"), Does.Contain("init\n{\n_ = new global::System.Action[] { static () => { }, "));
+			Assert.That(files.Select(static file => file.Text.ReplaceLineEndings("\n")), Has.All.Contains("init\n{\nglobal::System.GC.KeepAlive(new global::System.Action[] { static () => { }, "));
 		});
 	}
 
-	[Test]
-	public void CopyWithoutStatements_HasNoLambdas()
+	// An edit can remove the only view with a field in another file, and with it the first of the two copies
+	[TestCase("new Label()", false)]
+	[TestCase("new Button().OnClicked(static () => { })", true)]
+	public void CopyOfAFieldInAnotherFile_HasLambdasOnlyWhenItNeedsThem(string view, bool expected)
 	{
 		// Arrange
-		var source = Source(Attribute("partial class Page : ContentPage { }"));
+		var page = Source(Attribute("partial class Page : ContentPage { public Page() => Content = new VerticalStackLayout().Children(footer, new Button().OnClicked(static () => { })); }"));
+		var field = $"using CommunityToolkit.Maui.Markup; using Microsoft.Maui.Controls; namespace Demo; partial class Page {{ readonly View footer = {view}; }}";
 
 		// Act
-		var (errors, files) = Generate([source]);
+		var (errors, files) = Generate([page, field]);
 
 		// Assert
 		Assert.Multiple(() =>
 		{
 			Assert.That(errors, Is.Empty);
-			Assert.That(files.Single().Text.ReplaceLineEndings("\n"), Does.Contain("init\n{\n}\n"));
+			Assert.That(files.Single(static file => file.Text.Contains("byte __HotReloadContent1", StringComparison.Ordinal)).Text.Contains("KeepAlive", StringComparison.Ordinal), Is.EqualTo(expected));
+			Assert.That(files.Single(static file => file.Text.Contains("byte __HotReloadContent\n", StringComparison.Ordinal) || file.Text.Contains("byte __HotReloadContent\r\n", StringComparison.Ordinal)).Text, Does.Contain("KeepAlive"));
 		});
 	}
 

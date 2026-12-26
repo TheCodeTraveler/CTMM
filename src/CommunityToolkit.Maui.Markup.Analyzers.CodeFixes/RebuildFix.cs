@@ -71,6 +71,7 @@ sealed record RebuildFix(string Title, string EquivalenceKey, Solution ChangedSo
 		{
 			RebuildFailureReason.NotPartial when TryAddPartial(type, changes, cancellationToken) => (CodeFixResources.AddPartialTitle, RebuildOnHotReloadCodeFixProvider.AddPartialEquivalenceKey),
 			RebuildFailureReason.FileLocalClass when TryRemoveFile(type, changes, cancellationToken) => (CodeFixResources.RemoveFileTitle, RebuildOnHotReloadCodeFixProvider.RemoveFileEquivalenceKey),
+			RebuildFailureReason.FileLocalTypeUsed when failure.Symbols is [INamedTypeSymbol used] && TryRemoveFile(used, changes, cancellationToken) => (CodeFixResources.RemoveFileTitle, RebuildOnHotReloadCodeFixProvider.RemoveFileEquivalenceKey),
 			RebuildFailureReason.KeepInField when TryKeepInFields(type, compilation, failure, changes, cancellationToken) => (CodeFixResources.KeepInFieldTitle, RebuildOnHotReloadCodeFixProvider.KeepInFieldEquivalenceKey),
 			RebuildFailureReason.ViewInHandler when TryKeepViewInField(type, compilation, failure, changes, cancellationToken) => (CodeFixResources.KeepViewInFieldTitle, RebuildOnHotReloadCodeFixProvider.KeepViewInFieldEquivalenceKey),
 			RebuildFailureReason.SetBindingWithLambda when TryMoveIntoMethod(type, compilation, failure, changes, cancellationToken) => (CodeFixResources.MoveContentIntoMethodTitle, RebuildOnHotReloadCodeFixProvider.MoveIntoMethodEquivalenceKey),
@@ -173,13 +174,13 @@ sealed record RebuildFix(string Title, string EquivalenceKey, Solution ChangedSo
 				: 0;
 	}
 
-	static IEnumerable<TypeDeclarationSyntax> GetDeclarations(INamedTypeSymbol type, CancellationToken cancellationToken)
+	static IEnumerable<BaseTypeDeclarationSyntax> GetDeclarations(INamedTypeSymbol type, CancellationToken cancellationToken)
 	{
 		for (var current = type; current is not null; current = current.ContainingType)
 		{
 			foreach (var reference in current.DeclaringSyntaxReferences)
 			{
-				if (reference.GetSyntax(cancellationToken) is TypeDeclarationSyntax declaration)
+				if (reference.GetSyntax(cancellationToken) is BaseTypeDeclarationSyntax declaration)
 				{
 					yield return declaration;
 				}
@@ -189,7 +190,7 @@ sealed record RebuildFix(string Title, string EquivalenceKey, Solution ChangedSo
 
 	static bool TryAddPartial(INamedTypeSymbol type, SourceChanges changes, CancellationToken cancellationToken)
 	{
-		foreach (var declaration in GetDeclarations(type, cancellationToken).Where(static declaration => !declaration.Modifiers.Any(SyntaxKind.PartialKeyword)))
+		foreach (var declaration in GetDeclarations(type, cancellationToken).OfType<TypeDeclarationSyntax>().Where(static declaration => !declaration.Modifiers.Any(SyntaxKind.PartialKeyword)))
 		{
 			changes.Add(declaration.SyntaxTree, new TextSpan(declaration.Keyword.SpanStart, 0), "partial ");
 		}

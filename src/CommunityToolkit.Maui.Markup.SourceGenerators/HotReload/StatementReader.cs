@@ -581,8 +581,9 @@ sealed class StatementReader : CSharpSyntaxWalker
 	void AddResourceKey(InvocationExpressionSyntax call)
 	{
 		if (symbols.GetSymbol(call) is IMethodSymbol { Name: "Add", ContainingType.Name: "ResourceDictionary", Parameters.Length: 2 }
+			&& call.ArgumentList.Arguments is [ArgumentSyntax firstArgument, _]
 			&& references.FindReceiver(call).Places is [ObjectReference.Resources, ..]
-			&& symbols.GetConstantValue(call.ArgumentList.Arguments[0].Expression) is string key)
+			&& symbols.GetConstantValue(firstArgument.Expression) is string key)
 		{
 			facts.AddedResourceKeys.Add(key);
 		}

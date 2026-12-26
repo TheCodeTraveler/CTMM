@@ -46,8 +46,20 @@ sealed class UiStatements
 
 	public IEnumerable<StatementFacts> NotCopied => statements.Where(statement => !copied.Contains(statement));
 
-	/// <summary>Also the statements with a lambda that uses a local view of the copy: <c>SizeChanged += (_, _) => label.Text = GetText();</c></summary>
-	public IEnumerable<StatementFacts> CopiedOrUsingCopiedView => statements.Where(statement => copied.Contains(statement) || statement.LaterCode.Any(code => FindCopiedLocalView(code) is not null));
+	/// <summary>Also the statements with a lambda that uses a local view of the copy: <c>SizeChanged += (_, _) => label.Text = GetText();</c>, and the local functions that these call</summary>
+	public IEnumerable<StatementFacts> CopiedOrUsingCopiedView
+	{
+		get
+		{
+			var found = new HashSet<StatementFacts>(statements.Where(statement => copied.Contains(statement) || statement.LaterCode.Any(code => FindCopiedLocalView(code) is not null)));
+			while (statements.FirstOrDefault(statement => !found.Contains(statement) && statement.DeclaredLocals.Any(local => local is IMethodSymbol && found.Any(user => user.UsedValues.ContainsKey(local)))) is StatementFacts localFunction)
+			{
+				found.Add(localFunction);
+			}
+
+			return statements.Where(found.Contains);
+		}
+	}
 
 	/// <summary>Content, and the fields and properties that hold another object after the copy ran. A number or text that it assigns again is still the same</summary>
 	public IEnumerable<string> ReplacedMembers => Copied.SelectMany(static statement => statement.Assignments)

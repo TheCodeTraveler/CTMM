@@ -378,7 +378,7 @@ sealed class RebuildAnalysis
 				return new(null, failure) { UnusedCode = WriteUnusedCode(ui, checks, hasBaseClass: baseClass is not null) };
 			}
 
-			var current = new RebuildCopy(WriteParts(ui.Copied, checks.GetKeptValues(), hasBaseClass: baseClass is not null), baseClass, NeedsOnAppearing(ui.ReplacedMembers, ui.Copied.SelectMany(static statement => statement.CalledMethods)));
+			var current = new RebuildCopy(WriteParts([.. ui.Copied], checks.GetKeptValues(), hasBaseClass: baseClass is not null), baseClass, NeedsOnAppearing(ui.ReplacedMembers, ui.Copied.SelectMany(static statement => statement.CalledMethods)));
 			if (copy is not null && !string.Equals(CopyWriter.GetTokenText(copy), CopyWriter.GetTokenText(current), StringComparison.Ordinal))
 			{
 				return new(null, new(RebuildFailureReason.DifferentContent, FindFirstDifference(copy, current, ui), [symbols.NameOfType])) { UnusedCode = copy.Parts };
@@ -392,20 +392,20 @@ sealed class RebuildAnalysis
 
 	ImmutableArray<RebuildCode> WriteUnusedCode(UiStatements ui, RebuildChecks checks, bool hasBaseClass)
 	{
-		var statements = ui.CopiedOrUsingCopiedView.ToList();
+		// It has to compile, although it never runs. ICommand Refresh { get; } can only be assigned in the constructor itself
+		var statements = ui.CopiedOrUsingCopiedView.Where(statement => checks.CanBeCopied(statement.Node)).ToList();
 		var kept = checks.GetKeptValues();
-		var declaredLocals = new HashSet<ISymbol>(statements.SelectMany(static statement => statement.DeclaredLocals), SymbolEqualityComparer.Default);
-		var missingValues = statements.SelectMany(static statement => statement.UsedValues.Keys)
-			.Where(value => !kept.ContainsKey(value) && declaredLocals.Add(value))
-			.ToList();
+		var missingValues = new HashSet<ISymbol>(statements.SelectMany(static statement => statement.UsedValues.Keys)
+			.Where(value => !kept.ContainsKey(value) && !statements.Any(statement => IsDeclaredIn(statement.Node, value))), SymbolEqualityComparer.Default);
 
-		// It has to compile, although it never runs
-		return checks.FindAssignedGetOnlyProperty() is not null || missingValues.Any(static value => CopyWriter.WriteDeclaration(value) is null)
-			? []
-			: WriteParts(statements, kept, hasBaseClass, missingValues);
+		return missingValues.Any(static value => CopyWriter.WriteDeclaration(value) is null) ? [] : WriteParts(statements, kept, hasBaseClass, [.. missingValues]);
 	}
 
-	ImmutableArray<RebuildCode> WriteParts(IEnumerable<StatementFacts> statements, ImmutableDictionary<ISymbol, string> kept, bool hasBaseClass, IReadOnlyList<ISymbol>? valuesToDeclare = null)
+	// Also in a lambda or a catch
+	static bool IsDeclaredIn(SyntaxNode node, ISymbol value) =>
+		value.DeclaringSyntaxReferences.Any(declaration => declaration.SyntaxTree == node.SyntaxTree && node.Span.Contains(declaration.Span));
+
+	ImmutableArray<RebuildCode> WriteParts(IReadOnlyList<StatementFacts> statements, ImmutableDictionary<ISymbol, string> kept, bool hasBaseClass, IReadOnlyList<ISymbol>? valuesToDeclare = null)
 	{
 		var writer = new CopyWriter(symbols, kept);
 		var parts = new List<RebuildCode>();
@@ -415,20 +415,22 @@ sealed class RebuildAnalysis
 			var context = statement.Constructor ?? (statement.Node is MethodDeclarationSyntax ? parts.LastOrDefault()?.Context ?? GetAttributedDeclaration() : statement.Node);
 			ImmutableArray<string> code =
 			[
-				.. (valuesToDeclare ?? []).Where(value => statement.UsedValues.ContainsKey(value) && declaredValues.Add(value)).Select(CopyWriter.WriteDeclaration).OfType<string>(),
+				// Before the first statement, because that one can call a local function which uses the value further down
+				.. (valuesToDeclare ?? []).Where(value => statements.Any(other => other.Constructor == statement.Constructor && other.UsedValues.ContainsKey(value)) && declaredValues.Add(value)).Select(CopyWriter.WriteDeclaration).OfType<string>(),
 				.. statement.AddedResourceKeys.Select(CopyWriter.WriteRemovalOfResource),
 				writer.Write(statement.Node)
 			];
 
+			var hasLambdas = statement.Node is not MethodDeclarationSyntax && statement.Node.DescendantNodesAndSelf().Any(static node => node is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax or QueryExpressionSyntax);
 			var runsBeforeBaseClass = hasBaseClass && statement.Constructor is null && statement.Node is not MethodDeclarationSyntax;
 
 			if (parts.LastOrDefault() is RebuildCode last && last.RunsBeforeBaseClass == runsBeforeBaseClass && CanShareMember(last.Context, context))
 			{
-				parts[parts.Count - 1] = new(context, last.Statements.AddRange(code), runsBeforeBaseClass);
+				parts[parts.Count - 1] = new(context, last.Statements.AddRange(code), runsBeforeBaseClass, last.HasLambdas || hasLambdas);
 			}
 			else
 			{
-				parts.Add(new(context, code, runsBeforeBaseClass));
+				parts.Add(new(context, code, runsBeforeBaseClass, hasLambdas));
 			}
 		}
 
