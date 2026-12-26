@@ -21,7 +21,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: Windows, os: windows-latest, tfm: net11.0-windows10.0.19041.0, registrar: '' }
+          - { name: Windows constructors, os: windows-latest, tfm: net11.0-windows10.0.19041.0, registrar: '', app: proof-gen }
+          - { name: Windows Build methods, os: windows-latest, tfm: net11.0-windows10.0.19041.0, registrar: '', app: proof-build }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - if: runner.os == 'macOS'
@@ -35,21 +36,21 @@ jobs:
       - name: Use only this platform and this checkout
         shell: bash
         run: |
-          perl -0pi -e 's|<TargetFrameworks>.*</TargetFrameworks>|<TargetFrameworks>${{ matrix.tfm }}</TargetFrameworks>|s' proof/app/HotReloadProof.csproj
+          perl -0pi -e 's|<TargetFrameworks>.*</TargetFrameworks>|<TargetFrameworks>${{ matrix.tfm }}</TargetFrameworks>|s' ${{ matrix.app }}/app/HotReloadProof.csproj
 
-          sed -n '1,12p' proof/app/HotReloadProof.csproj; grep -n MarkupSource proof/app/HotReloadProof.csproj
+          sed -n '1,12p' ${{ matrix.app }}/app/HotReloadProof.csproj; grep -n MarkupSource ${{ matrix.app }}/app/HotReloadProof.csproj
       - if: matrix.registrar != ''
         shell: bash
         run: |
-          perl -0pi -e 's|<OutputType>|<Registrar>${{ matrix.registrar }}</Registrar>\n\t\t<MtouchLink>None</MtouchLink>\n\t\t<RunWithOpen>false</RunWithOpen>\n\t\t<OutputType>|' proof/app/HotReloadProof.csproj
-          grep -n Registrar proof/app/HotReloadProof.csproj
+          perl -0pi -e 's|<OutputType>|<Registrar>${{ matrix.registrar }}</Registrar>\n\t\t<MtouchLink>None</MtouchLink>\n\t\t<RunWithOpen>false</RunWithOpen>\n\t\t<OutputType>|' ${{ matrix.app }}/app/HotReloadProof.csproj
+          grep -n Registrar ${{ matrix.app }}/app/HotReloadProof.csproj
       - name: Seven Hot Reload edits under dotnet watch
         shell: bash
         timeout-minutes: 20
         run: |
           device=
           if [ "${{ matrix.name }}" = iOS ]; then device=$(xcrun simctl create proof com.apple.CoreSimulator.SimDeviceType.iPhone-17); xcrun simctl boot $device; xcrun simctl bootstatus $device; fi
-          chmod +x proof/run.sh; proof/run.sh ${{ matrix.tfm }} "$device" "$PWD/watch.log" || true
+          chmod +x ${{ matrix.app }}/run.sh; ${{ matrix.app }}/run.sh ${{ matrix.tfm }} "$device" "$PWD/watch.log" || true
           dotnet --version; tail -60 watch.log | cut -c1-300
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
