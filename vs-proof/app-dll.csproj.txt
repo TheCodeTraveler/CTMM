@@ -1,8 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><OutputType>WinExe</OutputType><TargetFramework>net11.0</TargetFramework><UseMaui>true</UseMaui><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><AssemblyName>VsProof</AssemblyName><RootNamespace>VsProof</RootNamespace></PropertyGroup>
-  <ItemGroup>
-    <PackageReference Include="Microsoft.Maui.Controls" Version="11.0.20" />
-    <Reference Include="../markup/CommunityToolkit.Maui.Markup.dll" />
-    <Analyzer Include="../markup/CommunityToolkit.Maui.Markup.SourceGenerators.dll" />
-  </ItemGroup>
-</Project>

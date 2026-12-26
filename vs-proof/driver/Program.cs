@@ -11,7 +11,8 @@ static class Program
 	static readonly string root = Environment.CurrentDirectory;
 	static readonly string encLogs = Path.Combine(root, "enc-logs");
 	static string app = "";
-	static readonly string log = Path.Combine(root, "vs-proof.log");
+	static readonly string proofLog = Path.Combine(Path.GetTempPath(), "hot-reload-proof.log");
+	static string log = Path.Combine(root, "vs-proof.log");
 	static readonly string output = Path.Combine(root, "vs-output.txt");
 	static readonly Dictionary<string, int> printedLengths = [];
 	static DTE2 dte = null!;
@@ -31,18 +32,22 @@ static class Program
 		try
 		{
 			Retry("show", () => { dte.MainWindow.Visible = true; dte.UserControl = true; dte.MainWindow.WindowState = vsWindowState.vsWindowStateMaximize; });
-			Print("=== 1. app with .NET MAUI only");
-			Start("Maui.slnx", "maui", @"maui\Maui.csproj", "[maui version 1]");
-			Edit("Bare.cs", "maui version 1", "maui version 2", save: false);
-			Expect("[maui version 2]", 30);
+			Print("=== 1. new app from the .NET MAUI template, no Markup");
+			Start("Template.slnx", "template", @"template\Template.csproj", "[template version 1]");
+			Shot("template-started");
+			Edit("Bare.cs", "template version 1", "template version 2", save: false);
+			Expect("[template version 2]", 30);
 			CloseSolution();
 
-			Print("=== 2. app with Markup and its generator as finished DLLs, like a NuGet package");
-			EditMarkupApp("Dll.slnx", "app-dll", @"app-dll\VsProofDll.csproj");
-			CloseSolution();
-
-			Print("=== 3. app with Markup and its generator as projects");
-			EditMarkupApp("VsProof.slnx", "app", @"app\VsProof.csproj");
+			log = proofLog;
+			Print("=== 2. proof app, Markup and its generator as projects");
+			EditProofApp("Projects.slnx", "app");
+			if (missing > 0)
+			{
+				CloseSolution();
+				Print("=== 3. proof app, Markup and its generator as finished DLLs");
+				EditProofApp("Dlls.slnx", "app-dll");
+			}
 		}
 		catch (Exception e)
 		{
@@ -63,26 +68,33 @@ static class Program
 		return missing;
 	}
 
-	static void EditMarkupApp(string solution, string folder, string project)
+	static void EditProofApp(string solution, string folder)
 	{
-		Start(solution, folder, project, "[plain version 1]");
-		Edit("Plain.cs", "plain version 1", "plain version 2", save: false);
-		Expect("[plain version 2]", 30);
+		File.Delete(log);
+		Start(solution, folder, $@"{folder}\HotReloadProof.csproj", "@@ START");
+		Shot($"{folder}-started");
+		Edit("Texts.cs", "helper version 1", "helper version 2", save: false);
+		Expect("[helper version 2]", 30);
 
-		Edit("SearchPage.cs", "$\"version 1", "$\"version 2", save: false);
-		Expect("[version 2 news] readonlyFieldIsContent=True", 30);
+		Edit("RootPage.cs", "root version 1", "root version 2", save: false);
+		Expect("readonlyFieldsOnScreen=True [root version 2 news]", 30);
+		Shot($"{folder}-after-edit-2");
 
-		Edit("BuildPage.cs", "build version 1", "build version 2", save: true);
-		Expect("[build version 2]", 30);
+		Edit("Views.cs", "card version 1", "card version 2", save: true);
+		Expect("[card version 2]", 30);
 
-		Edit("SearchPage.cs", "$\"version 2", "$\"version 3", save: true);
-		Expect("[version 3 news] readonlyFieldIsContent=True", 30);
+		Edit("Views.cs", "cell version 1", "cell version 2", save: true);
+		Expect("[cell version 2]", 30);
+
+		Edit("RootPage.cs", "root version 2", "root version 3", save: true);
+		Expect("readonlyFieldsOnScreen=True [root version 3 news]", 30);
+		Shot($"{folder}-after-edit-5");
 	}
 
 	static void CloseSolution()
 	{
 		Try("diagnostics", () => PrintDiagnostics(onlyNew: false));
-		Print(ReadShared(log));
+		Print(File.Exists(log) ? ReadShared(log) : "no log from the app");
 		Retry("stop", () => dte.Debugger.Stop(true));
 		Retry("close", () => dte.Solution.Close(false));
 		Pause(5);
@@ -93,14 +105,14 @@ static class Program
 
 	static void Start(string solution, string folder, string project, string firstText)
 	{
-		app = Path.Combine(root, "vs-proof", folder);
-		Retry("open", () => dte.Solution.Open(Path.Combine(root, "vs-proof", solution)));
+		app = Path.Combine(root, "vs-run", folder);
+		Retry("open", () => dte.Solution.Open(Path.Combine(root, "vs-run", solution)));
 		Pause(20);
 		Retry("startup", () => dte.Solution.SolutionBuild.StartupProjects = project);
 		Retry("build", () => dte.Solution.SolutionBuild.Build(true));
 		Print($"build failures: {dte.Solution.SolutionBuild.LastBuildInfo}, configuration {dte.Solution.SolutionBuild.ActiveConfiguration.Name}");
 		Retry("f5", () => dte.Debugger.Go(false));
-		Expect(firstText, 60);
+		Expect(firstText, 120);
 		Pause(15);
 		Print($"debugger mode {dte.Debugger.CurrentMode}, apply command available: {dte.Commands.Item("Debug.ApplyCodeChanges").IsAvailable}");
 	}
