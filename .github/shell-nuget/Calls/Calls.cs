@@ -14,6 +14,10 @@ public class AppShell : Shell
 	public static HomePage TabBarColor() => new HomePage().ShellTabBarTitleColor(Colors.Red); // LAIMW
 	public static Tab PageRoute() => new Tab().Items(new HomePage().Route("home")); // LAIMW
 	public static FlyoutItem OnlyOnAndroid() => OperatingSystem.IsAndroid() ? new FlyoutItem().ShellFlyoutWidth(300) : new FlyoutItem(); // LA
+	public static DatePicker OpenCalendar() => new DatePicker().IsOpen(true); // LM MCTM022
+	public static TimePicker OpenClock() => new TimePicker().IsOpen(true); // LM MCTM022
+	public static Picker CloseList() => new Picker().IsOpen(false); // LM MCTM022
+
 #if WITH_ERRORS
 	public static ShellContent Navigation() => new ShellContent().Content(new NavigationPage(new HomePage())); // LAIMW
 	public static ShellContent Tabs() => new ShellContent().ContentTemplate<TabbedPage>(); // LAIMW
@@ -40,7 +44,17 @@ public class AppShell : Shell
 		item.ShellFlyoutWidth(300);
 	}
 
+	public static DatePicker LimitedCalendar() => new DatePicker().Invoke(datePicker => { if (!OperatingSystem.IsMacCatalyst()) { datePicker.IsOpen(true); } });
+	public static TimePicker LimitedClock() => new TimePicker().Invoke(timePicker => { if (!OperatingSystem.IsMacCatalyst()) { timePicker.IsOpen(true); } });
+	public static Picker LimitedList() => new Picker().Invoke(picker => { if (!OperatingSystem.IsMacCatalyst()) { picker.IsOpen(false); } });
+	public static Picker OpenedList() => new Picker().IsOpen(true);
+
 	public static HomePage OnlySomePlatformsHaveIt() => new HomePage().ShellNavBarHasShadow(false).ShellNavBarVisibilityAnimationEnabled(false).ShellUnselectedColor(Colors.Red);
 	public static HomePage OwnSearch() => new HomePage().ShellSearchHandler(new SearchHandler()).ShellBackButtonBehavior(new BackButtonBehavior());
 	public static AppShell SomeUsers(bool isAdmin, ShellContent home, ShellContent admin) => new AppShell().Items(isAdmin ? [new HomePage(), new Tab().Items(home), new MenuItem()] : [new HomePage()]).Items(new TabBar().Items(isAdmin ? [home, admin] : [home]));
+
+	public static DatePicker CheckedValue() => new DatePicker().IsOpen(!OperatingSystem.IsMacCatalyst());
+	public static DatePicker OwnSubclass() => new PopoverDatePicker().IsOpen(true);
 }
+
+public class PopoverDatePicker : DatePicker;
