@@ -22,17 +22,27 @@ dotnet build src/CommunityToolkit.Maui.Markup.SourceGenerators/CommunityToolkit.
 New-Item -ItemType Directory vs-run/markup | Out-Null
 Copy-Item (Get-ChildItem src/CommunityToolkit.Maui.Markup/bin/Debug -Recurse -Filter CommunityToolkit.Maui.Markup.dll | Select-Object -First 1).FullName vs-run/markup
 Copy-Item (Get-ChildItem src/CommunityToolkit.Maui.Markup.SourceGenerators/bin/Debug -Recurse -Filter CommunityToolkit.Maui.Markup.SourceGenerators.dll | Select-Object -First 1).FullName vs-run/markup
-Copy-Item proof-gen/app vs-run/app -Recurse
-Copy-Item proof-gen/app vs-run/app-dll -Recurse
-$project = Get-Content vs-run/app-dll/HotReloadProof.csproj -Raw
-$project = [regex]::Replace($project, '<ProjectReference Include="[^"]*CommunityToolkit.Maui.Markup.csproj" />', '<Reference Include="../markup/CommunityToolkit.Maui.Markup.dll" />')
-$project = [regex]::Replace($project, '<ProjectReference Include="[^"]*SourceGenerators.csproj"[^>]*/>', '<Analyzer Include="../markup/CommunityToolkit.Maui.Markup.SourceGenerators.dll" />')
-if ($project -match 'ProjectReference') { 'project references are left'; exit 1 }
-$project | Out-File vs-run/app-dll/HotReloadProof.csproj
 
-foreach ($pair in @(@('Template', 'template/Template.csproj'), @('Projects', 'app/HotReloadProof.csproj'), @('Dlls', 'app-dll/HotReloadProof.csproj'))) {
+# The switch that .NET MAUI 11 turns on in every Debug build
+$off = '<PropertyGroup><EnableMauiIncrementalHotReload>false</EnableMauiIncrementalHotReload></PropertyGroup></Project>'
+Copy-Item vs-run/template vs-run/template-off -Recurse
+$project = (Get-Content vs-run/template-off/Template.csproj -Raw).Replace('</Project>', $off); $project | Out-File vs-run/template-off/Template.csproj
+Copy-Item proof-gen/app vs-run/app-off -Recurse
+$project = (Get-Content vs-run/app-off/HotReloadProof.csproj -Raw).Replace('</Project>', $off); $project | Out-File vs-run/app-off/HotReloadProof.csproj
+
+# Markup, its generator and .NET MAUI as DLLs, without .NET MAUI's build files and generators
+dotnet build vs-proof/app/VsProof.csproj -c Debug -v q -o vs-run/maui-dlls; if ($LASTEXITCODE) { exit 1 }
+Remove-Item vs-run/maui-dlls/VsProof*, vs-run/maui-dlls/CommunityToolkit* -Recurse
+$start = '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>WinExe</OutputType><TargetFramework>net11.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><AssemblyName>VsProof</AssemblyName><RootNamespace>VsProof</RootNamespace>'
+$markup = '<Reference Include="../markup/CommunityToolkit.Maui.Markup.dll" /><Analyzer Include="../markup/CommunityToolkit.Maui.Markup.SourceGenerators.dll" />'
+New-Item -ItemType Directory vs-run/dlls-only, vs-run/no-maui-generators | Out-Null
+Copy-Item vs-proof/app/*.cs vs-run/dlls-only; Copy-Item vs-proof/app/*.cs vs-run/no-maui-generators
+"$start</PropertyGroup><ItemGroup><Using Include=`"Microsoft.Maui.Controls`" /><Reference Include=`"../maui-dlls/Microsoft.*.dll`" />$markup</ItemGroup></Project>" | Out-File vs-run/dlls-only/App.csproj
+"$start<UseMaui>true</UseMaui></PropertyGroup><ItemGroup><PackageReference Include=`"Microsoft.Maui.Controls`" Version=`"11.0.20`" />$markup</ItemGroup><Target Name=`"RemoveMauiGenerators`" AfterTargets=`"ResolvePackageAssets;ResolveTargetingPackAssets`" BeforeTargets=`"CoreCompile;CompileDesignTime;GenerateMSBuildEditorConfigFile`"><ItemGroup><Analyzer Remove=`"@(Analyzer)`" Condition=`"`$([System.String]::Copy('%(Filename)').StartsWith('Microsoft.Maui'))`" /></ItemGroup></Target></Project>" | Out-File vs-run/no-maui-generators/App.csproj
+
+foreach ($pair in @(@('DllsOnly', 'dlls-only/App.csproj'), @('NoMauiGenerators', 'no-maui-generators/App.csproj'), @('TemplateOff', 'template-off/Template.csproj'), @('AppOff', 'app-off/HotReloadProof.csproj'), @('Template', 'template/Template.csproj'))) {
   dotnet new sln -n $pair[0] -o vs-run --format slnx --force | Out-Null; dotnet sln "vs-run/$($pair[0]).slnx" add "vs-run/$($pair[1])" | Out-Null
-  dotnet restore "vs-run/$($pair[0]).slnx" -v q; if ($LASTEXITCODE) { exit 1 }
+  dotnet restore "vs-run/$($pair[0]).slnx" -v q; if ($LASTEXITCODE) { "restore failed: $($pair[0])" }
 }
 dotnet build vs-proof/driver/driver.csproj -v q; if ($LASTEXITCODE) { exit 1 }
 & vs-proof/driver/bin/Debug/net11.0-windows/driver.exe $vs.installationVersion.Split('.')[0]

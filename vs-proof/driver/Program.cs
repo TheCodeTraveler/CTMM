@@ -12,7 +12,10 @@ static class Program
 	static readonly string encLogs = Path.Combine(root, "enc-logs");
 	static string app = "";
 	static readonly string proofLog = Path.Combine(Path.GetTempPath(), "hot-reload-proof.log");
-	static string log = Path.Combine(root, "vs-proof.log");
+	static readonly string consoleLog = Path.Combine(root, "vs-proof.log");
+	static readonly string[] appNames = ["VsProof", "Template", "HotReloadProof"];
+	static readonly List<string> results = [];
+	static string log = consoleLog;
 	static readonly string output = Path.Combine(root, "vs-output.txt");
 	static readonly Dictionary<string, int> printedLengths = [];
 	static DTE2 dte = null!;
@@ -21,56 +24,83 @@ static class Program
 	[STAThread]
 	static int Main(string[] args)
 	{
-		File.Delete(log);
-		Environment.SetEnvironmentVariable("VS_PROOF_LOG", log);
+		File.Delete(consoleLog);
+		Environment.SetEnvironmentVariable("VS_PROOF_LOG", consoleLog);
 		Environment.SetEnvironmentVariable("Microsoft_CodeAnalysis_EditAndContinue_LogDir", encLogs);
 		MessageFilter.Register();
 
-		var type = Type.GetTypeFromProgID($"VisualStudio.DTE.{args[0]}.0", throwOnError: true)!;
-		dte = (DTE2)Activator.CreateInstance(type)!;
+		RunIn(args[0], "1. Markup, its generator and .NET MAUI as DLLs, without .NET MAUI's build files", consoleLog, () => EditConsoleApp("DllsOnly.slnx", "dlls-only"));
+		RunIn(args[0], "2. .NET MAUI package without its own generators", consoleLog, () => EditConsoleApp("NoMauiGenerators.slnx", "no-maui-generators"));
+		RunIn(args[0], "3. template app, EnableMauiIncrementalHotReload=false", consoleLog, () => EditTemplate("TemplateOff.slnx", "template-off"));
+		RunIn(args[0], "4. proof app with Markup, EnableMauiIncrementalHotReload=false", proofLog, () => EditProofApp("AppOff.slnx", "app-off"));
+		RunIn(args[0], "5. template app, unchanged", consoleLog, () => EditTemplate("Template.slnx", "template"));
 
+		Print("=== RESULTS");
+		foreach (var result in results)
+		{
+			Print(result);
+		}
+
+		return missing;
+	}
+
+	// A new Visual Studio for each app, so that one that hangs doesn't stop the others
+	static void RunIn(string version, string name, string appLog, Action edit)
+	{
+		Print($"=== {name}");
+		log = appLog;
+		File.Delete(log);
+		printedLengths.Clear();
+		var missingBefore = missing;
+		var known = System.Diagnostics.Process.GetProcessesByName("devenv").Select(static process => process.Id).ToHashSet();
 		try
 		{
+			dte = (DTE2)Activator.CreateInstance(Type.GetTypeFromProgID($"VisualStudio.DTE.{version}.0", throwOnError: true)!)!;
 			Retry("show", () => { dte.MainWindow.Visible = true; dte.UserControl = true; dte.MainWindow.WindowState = vsWindowState.vsWindowStateMaximize; });
-			Print("=== 1. new app from the .NET MAUI template, no Markup");
-			Start("Template.slnx", "template", @"template\Template.csproj", "[template version 1]");
-			Shot("template-started");
-			Edit("Bare.cs", "template version 1", "template version 2", save: false);
-			Expect("[template version 2]", 30);
-			CloseSolution();
-
-			log = proofLog;
-			Print("=== 2. proof app, Markup and its generator as projects");
-			EditProofApp("Projects.slnx", "app");
-			if (missing > 0)
-			{
-				CloseSolution();
-				Print("=== 3. proof app, Markup and its generator as finished DLLs");
-				EditProofApp("Dlls.slnx", "app-dll");
-			}
+			edit();
 		}
 		catch (Exception e)
 		{
 			missing++;
 			Print($"DRIVER FAILED: {e}");
-			Shot("driver-failed");
-		}
-		finally
-		{
-			Try("diagnostics", () => PrintDiagnostics(onlyNew: false));
-			Shot("end");
-			Print(File.Exists(log) ? File.ReadAllText(log) : "no log from the app");
-			Try("stop", () => dte.Debugger.Stop(false));
-			Try("quit", () => dte.Quit());
+			Shot($"driver-failed-{missing}");
 		}
 
-		Print(missing is 0 ? "ALL SEEN" : $"MISSING: {missing}");
-		return missing;
+		Try("diagnostics", () => PrintDiagnostics(onlyNew: false));
+		Print(File.Exists(log) ? ReadShared(log) : "no log from the app");
+		results.Add($"{(missing == missingBefore ? "PASS" : $"FAIL ({missing - missingBefore})")} {name}");
+		foreach (var process in System.Diagnostics.Process.GetProcesses().Where(process => (process.ProcessName is "devenv" && !known.Contains(process.Id)) || appNames.Contains(process.ProcessName)))
+		{
+			Try("end process", () => process.Kill(entireProcessTree: true));
+		}
+
+		Pause(5);
+	}
+
+	static void EditTemplate(string solution, string folder)
+	{
+		Start(solution, folder, $@"{folder}\Template.csproj", "[template version 1]");
+		Edit("Bare.cs", "template version 1", "template version 2", save: false);
+		Expect("[template version 2]", 30);
+		Edit("Bare.cs", "template version 2", "template version 3", save: true);
+		Expect("[template version 3]", 30);
+	}
+
+	static void EditConsoleApp(string solution, string folder)
+	{
+		Start(solution, folder, $@"{folder}\App.csproj", "[plain version 1]");
+		Edit("Plain.cs", "plain version 1", "plain version 2", save: false);
+		Expect("[plain version 2]", 30);
+		Edit("SearchPage.cs", "$\"version 1", "$\"version 2", save: false);
+		Expect("[version 2 news] readonlyFieldIsContent=True", 30);
+		Edit("BuildPage.cs", "build version 1", "build version 2", save: true);
+		Expect("[build version 2]", 30);
+		Edit("SearchPage.cs", "$\"version 2", "$\"version 3", save: true);
+		Expect("[version 3 news] readonlyFieldIsContent=True", 30);
 	}
 
 	static void EditProofApp(string solution, string folder)
 	{
-		File.Delete(log);
 		Start(solution, folder, $@"{folder}\HotReloadProof.csproj", "@@ START");
 		Shot($"{folder}-started");
 		Edit("Texts.cs", "helper version 1", "helper version 2", save: false);
@@ -89,18 +119,6 @@ static class Program
 		Edit("RootPage.cs", "root version 2", "root version 3", save: true);
 		Expect("readonlyFieldsOnScreen=True [root version 3 news]", 30);
 		Shot($"{folder}-after-edit-5");
-	}
-
-	static void CloseSolution()
-	{
-		Try("diagnostics", () => PrintDiagnostics(onlyNew: false));
-		Print(File.Exists(log) ? ReadShared(log) : "no log from the app");
-		Retry("stop", () => dte.Debugger.Stop(true));
-		Retry("close", () => dte.Solution.Close(false));
-		Pause(5);
-
-		// The next app starts with an empty log
-		File.Delete(log);
 	}
 
 	static void Start(string solution, string folder, string project, string firstText)
@@ -153,7 +171,7 @@ static class Program
 
 		Print($"edited {file}: in the editor {GetText(text).Contains(newText, StringComparison.Ordinal)}, saved on disk {File.ReadAllText(path).Contains(newText, StringComparison.Ordinal)}");
 		Pause(3);
-		Retry("apply", () => dte.ExecuteCommand("Debug.ApplyCodeChanges"));
+		Try("apply", () => dte.ExecuteCommand("Debug.ApplyCodeChanges"));
 		Print($"after apply: saved on disk {File.ReadAllText(path).Contains(newText, StringComparison.Ordinal)}");
 	}
 
@@ -176,6 +194,7 @@ static class Program
 
 		missing++;
 		Print($"NOT SEEN within {seconds} s: {text}");
+		MinimizeApps();
 		Shot($"missing-{missing}");
 
 		// A Hot Reload dialog blocks every call; Enter presses its first button, Edit
@@ -231,6 +250,20 @@ static class Program
 			}
 		}
 	}
+
+	// The window of the app would hide a dialog of Visual Studio
+	static void MinimizeApps()
+	{
+		foreach (var process in appNames.SelectMany(System.Diagnostics.Process.GetProcessesByName))
+		{
+			Try("minimize", () => ShowWindow(process.MainWindowHandle, 6));
+		}
+
+		Pause(1);
+	}
+
+	[DllImport("user32.dll")]
+	static extern bool ShowWindow(IntPtr window, int command);
 
 	static void Shot(string name) => Try("picture", () =>
 	{
