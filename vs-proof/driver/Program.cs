@@ -9,7 +9,8 @@ using EnvDTE80;
 static class Program
 {
 	static readonly string root = Environment.CurrentDirectory;
-	static readonly string app = Path.Combine(root, "vs-proof", "app");
+	static readonly string encLogs = Path.Combine(root, "enc-logs");
+	static string app = "";
 	static readonly string log = Path.Combine(root, "vs-proof.log");
 	static readonly string output = Path.Combine(root, "vs-output.txt");
 	static readonly Dictionary<string, int> printedLengths = [];
@@ -21,6 +22,7 @@ static class Program
 	{
 		File.Delete(log);
 		Environment.SetEnvironmentVariable("VS_PROOF_LOG", log);
+		Environment.SetEnvironmentVariable("Microsoft_CodeAnalysis_EditAndContinue_LogDir", encLogs);
 		MessageFilter.Register();
 
 		var type = Type.GetTypeFromProgID($"VisualStudio.DTE.{args[0]}.0", throwOnError: true)!;
@@ -29,28 +31,30 @@ static class Program
 		try
 		{
 			Retry("show", () => { dte.MainWindow.Visible = true; dte.UserControl = true; dte.MainWindow.WindowState = vsWindowState.vsWindowStateMaximize; });
-			Retry("open", () => dte.Solution.Open(Path.Combine(root, "vs-proof", "VsProof.slnx")));
-			Pause(20);
-			Retry("startup", () => dte.Solution.SolutionBuild.StartupProjects = @"app\VsProof.csproj");
-			Retry("build", () => dte.Solution.SolutionBuild.Build(true));
-			Print($"build failures: {dte.Solution.SolutionBuild.LastBuildInfo}, configuration {dte.Solution.SolutionBuild.ActiveConfiguration.Name}");
-			Retry("f5", () => dte.Debugger.Go(false));
-			Expect("[plain version 1]", 120);
-			Pause(15);
-			Print($"debugger mode {dte.Debugger.CurrentMode}, apply command available: {dte.Commands.Item("Debug.ApplyCodeChanges").IsAvailable}");
-			Shot("started");
+			Print("=== bare app, no Markup, no .NET MAUI");
+			Start("Control.slnx", "control", @"control\Control.csproj", "[bare version 1]");
+			Edit("Bare.cs", "bare version 1", "bare version 2", save: false);
+			Expect("[bare version 2]", 30);
+			Edit("Bare.cs", "bare version 2", "bare version 3", save: true);
+			Expect("[bare version 3]", 30);
+			Try("control diagnostics", () => PrintDiagnostics(onlyNew: false));
+			Retry("stop", () => dte.Debugger.Stop(true));
+			Retry("close", () => dte.Solution.Close(false));
+			Pause(5);
 
+			Print("=== app with Markup and its generator");
+			Start("VsProof.slnx", "app", @"app\VsProof.csproj", "[plain version 1]");
 			Edit("Plain.cs", "plain version 1", "plain version 2", save: false);
-			Expect("[plain version 2]", 60);
+			Expect("[plain version 2]", 30);
 
 			Edit("SearchPage.cs", "$\"version 1", "$\"version 2", save: false);
-			Expect("[version 2 news] readonlyFieldIsContent=True", 60);
+			Expect("[version 2 news] readonlyFieldIsContent=True", 30);
 
 			Edit("BuildPage.cs", "build version 1", "build version 2", save: true);
-			Expect("[build version 2]", 60);
+			Expect("[build version 2]", 30);
 
 			Edit("SearchPage.cs", "$\"version 2", "$\"version 3", save: true);
-			Expect("[version 3 news] readonlyFieldIsContent=True", 60);
+			Expect("[version 3 news] readonlyFieldIsContent=True", 30);
 		}
 		catch (Exception e)
 		{
@@ -69,6 +73,20 @@ static class Program
 
 		Print(missing is 0 ? "ALL SEEN" : $"MISSING: {missing}");
 		return missing;
+	}
+
+	static void Start(string solution, string folder, string project, string firstText)
+	{
+		app = Path.Combine(root, "vs-proof", folder);
+		Retry("open", () => dte.Solution.Open(Path.Combine(root, "vs-proof", solution)));
+		Pause(20);
+		Retry("startup", () => dte.Solution.SolutionBuild.StartupProjects = project);
+		Retry("build", () => dte.Solution.SolutionBuild.Build(true));
+		Print($"build failures: {dte.Solution.SolutionBuild.LastBuildInfo}, configuration {dte.Solution.SolutionBuild.ActiveConfiguration.Name}");
+		Retry("f5", () => dte.Debugger.Go(false));
+		Expect(firstText, 60);
+		Pause(15);
+		Print($"debugger mode {dte.Debugger.CurrentMode}, apply command available: {dte.Commands.Item("Debug.ApplyCodeChanges").IsAvailable}");
 	}
 
 	static void Edit(string file, string oldText, string newText, bool save)
@@ -131,6 +149,11 @@ static class Program
 		missing++;
 		Print($"NOT SEEN within {seconds} s: {text}");
 		Shot($"missing-{missing}");
+
+		// A Hot Reload dialog blocks every call; Enter presses its first button, Edit
+		Try("close dialog", () => SendKeys.SendWait("{ENTER}"));
+		Pause(3);
+		Shot($"missing-{missing}-after-enter");
 		Try("diagnostics", () => PrintDiagnostics(onlyNew: true));
 	}
 
@@ -144,7 +167,8 @@ static class Program
 	{
 		foreach (OutputWindowPane pane in dte.ToolWindows.OutputWindow.OutputWindowPanes)
 		{
-			var text = GetText(pane.TextDocument);
+			var text = "";
+			Try($"pane {pane.Name}", () => text = GetText(pane.TextDocument));
 			if (!onlyNew)
 			{
 				File.AppendAllText(output, $"--- {pane.Name}\n{text}\n");
@@ -173,8 +197,6 @@ static class Program
 
 	static void Shot(string name) => Try("picture", () =>
 	{
-		Try("activate", () => dte.MainWindow.Activate());
-		Pause(1);
 		var bounds = Screen.PrimaryScreen!.Bounds;
 		using var bitmap = new Bitmap(bounds.Width, bounds.Height);
 		using var graphics = Graphics.FromImage(bitmap);
@@ -191,9 +213,9 @@ static class Program
 				action();
 				return;
 			}
-			catch (Exception e) when (attempt < 40)
+			catch (Exception e) when (attempt < 15)
 			{
-				if (attempt is 1 or 20)
+				if (attempt is 1 or 14)
 				{
 					Print($"{what}, attempt {attempt}: {e.GetType().Name} {e.Message}");
 				}
@@ -227,7 +249,7 @@ sealed class MessageFilter : MessageFilter.IOleMessageFilter
 
 	int IOleMessageFilter.HandleInComingCall(int callType, IntPtr caller, int tickCount, IntPtr interfaceInfo) => 0;
 
-	int IOleMessageFilter.RetryRejectedCall(IntPtr callee, int tickCount, int rejectType) => tickCount < 60_000 ? 250 : -1;
+	int IOleMessageFilter.RetryRejectedCall(IntPtr callee, int tickCount, int rejectType) => tickCount < 8_000 ? 250 : -1;
 
 	int IOleMessageFilter.MessagePending(IntPtr callee, int tickCount, int pendingType) => 2;
 

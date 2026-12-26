@@ -29,4 +29,5 @@ jobs:
             *.png
             vs-proof.log
             vs-output.txt
+            enc-logs/**
           if-no-files-found: ignore
