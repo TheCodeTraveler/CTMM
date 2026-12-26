@@ -775,6 +775,21 @@ class RebuildAnalysisTests
 		});
 	}
 
+	// The analysis runs while the developer types, and a stack overflow ends the IDE's process
+	[TestCase("var label = label.Row(1); Content = label;")]
+	[TestCase("var first = second.Row(1); var second = first?.Row(2)?.Column(3); Content = first;")]
+	[TestCase("Content = new Label().Invoke(label => label = label.Invoke(label));")]
+	[TestCase("var text = Title?.Trim()?.ToString()?.Trim(); var button = new Button { Command = new Command<object>(item => { var name = item?.ToString()?.Trim(); }) }; Content = button.Text(text);")]
+	[TestCase("Content = Create(); View Create() => Build(); View Build() => Create();")]
+	public void CodeThatRefersToItself_EndsTheAnalysis(string statements)
+	{
+		// Arrange
+		var compilation = Compile($"[RebuildOnHotReload] partial class Page : ContentPage {{ public Page() {{ {statements} }} }}");
+
+		// Act & Assert
+		Assert.That(() => Analyze(compilation), Throws.Nothing);
+	}
+
 	[Test]
 	public void HandWrittenInitializeComponent_IsAMethodLikeAnyOther()
 	{

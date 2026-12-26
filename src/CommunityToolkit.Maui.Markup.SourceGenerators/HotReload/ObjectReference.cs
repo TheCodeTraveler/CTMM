@@ -91,7 +91,8 @@ sealed class ObjectReferenceFinder(CodeSymbols symbols, KeptValues keptValues)
 	public ObjectReference FindReceiver(InvocationExpressionSyntax call) => call.Expression switch
 	{
 		MemberAccessExpressionSyntax access when !IsType(access.Expression) => Find(access.Expression),
-		MemberBindingExpressionSyntax when call.FirstAncestorOrSelf<ConditionalAccessExpressionSyntax>() is ConditionalAccessExpressionSyntax access => Find(access.Expression),
+		// In label?.GetText()?.Trim(), GetText() is called on the label and Trim() on the text
+		MemberBindingExpressionSyntax when call.Ancestors().OfType<ConditionalAccessExpressionSyntax>().FirstOrDefault(access => access.WhenNotNull.Span.Contains(call.Span)) is ConditionalAccessExpressionSyntax access => Find(access.Expression),
 		SimpleNameSyntax name when symbols.GetSymbol(name) is null || (symbols.GetSymbol(name) is IMethodSymbol { IsStatic: false } method && symbols.IsOwnMember(method)) => ObjectReference.To(ObjectReference.Page),
 		SimpleNameSyntax name when symbols.GetSymbol(name) is ILocalSymbol or IParameterSymbol or IFieldSymbol or IPropertySymbol => Find(name),
 		_ => ObjectReference.Unknown

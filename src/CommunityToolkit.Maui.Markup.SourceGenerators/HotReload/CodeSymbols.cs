@@ -15,6 +15,7 @@ sealed class CodeSymbols(INamedTypeSymbol type, Compilation compilation, Cancell
 
 	readonly Dictionary<SyntaxTree, SemanticModel> models = [];
 	readonly Dictionary<SyntaxTree, bool> generatedFiles = [];
+	readonly HashSet<ISymbol> localsBeingRead = new(SymbolEqualityComparer.Default);
 
 	public INamedTypeSymbol Type => type;
 
@@ -123,9 +124,16 @@ sealed class CodeSymbols(INamedTypeSymbol type, Compilation compilation, Cancell
 			return local.Type;
 		}
 
-		return local.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax(token) is VariableDeclaratorSyntax { Initializer.Value: ExpressionSyntax value }
-			? FindType(value)
-			: null;
+		// While the developer types, two locals can depend on each other
+		if (local.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax(token) is not VariableDeclaratorSyntax { Initializer.Value: ExpressionSyntax value } || !localsBeingRead.Add(local))
+		{
+			return null;
+		}
+
+		var found = FindType(value);
+		localsBeingRead.Remove(local);
+
+		return found;
 	}
 
 	ITypeSymbol? FindType(ExpressionSyntax expression) => expression switch

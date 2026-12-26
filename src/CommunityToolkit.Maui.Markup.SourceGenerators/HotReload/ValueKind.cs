@@ -19,6 +19,8 @@ static class ValueKinds
 {
 	public static ValueKind GetKind(ITypeSymbol? type) => type switch
 	{
+		// Two namespaces have a type with this name
+		IErrorTypeSymbol { CandidateSymbols: [INamedTypeSymbol candidate, ..] } => GetKind(candidate),
 		null or IErrorTypeSymbol or IDynamicTypeSymbol => ValueKind.State,
 		ITypeParameterSymbol parameter => GetKind(parameter),
 		IArrayTypeSymbol array => GetKindOfArray(array),
