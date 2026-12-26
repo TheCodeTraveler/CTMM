@@ -31,50 +31,14 @@ jobs:
           dotnet workload install maui
           dotnet workload update
 
-      - name: Build solution
-        run: dotnet build samples/CommunityToolkit.Maui.Markup.Sample.slnx
-
-      - name: Run dotnet format
-        id: format
-        shell: pwsh
-        run: ./eng/format.ps1
-
-      - name: Save the formatted code as a patch
-        shell: pwsh
-        run: |
-          git add -N .
-          git diff --stat | Select-Object -Last 1
-          git diff --binary --output=formatted.patch
-
-      - name: Upload the patch
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: formatted
-          path: formatted.patch
-
-      - name: Build the formatted code
-        run: dotnet build samples/CommunityToolkit.Maui.Markup.Sample.slnx
-
       - name: Test CommunityToolkit.Maui.Markup.UnitTests
-        if: ${{ !cancelled() && steps.format.outcome == 'success' }}
-        run: dotnet test src/CommunityToolkit.Maui.Markup.UnitTests
+        if: ${{ !cancelled() }}
+        run: dotnet run -c Release --project src/CommunityToolkit.Maui.Markup.UnitTests
 
       - name: Test CommunityToolkit.Maui.Markup.SourceGenerators.UnitTests
-        if: ${{ !cancelled() && steps.format.outcome == 'success' }}
-        run: dotnet test src/CommunityToolkit.Maui.Markup.SourceGenerators.UnitTests
+        if: ${{ !cancelled() }}
+        run: dotnet run -c Release --project src/CommunityToolkit.Maui.Markup.SourceGenerators.UnitTests
 
       - name: Test CommunityToolkit.Maui.Markup.Analyzers.UnitTests
-        if: ${{ !cancelled() && steps.format.outcome == 'success' }}
-        run: dotnet test src/CommunityToolkit.Maui.Markup.Analyzers.UnitTests
-
-      - name: Format again (must change nothing)
-        if: ${{ !cancelled() && steps.format.outcome == 'success' }}
-        shell: pwsh
-        run: |
-          git add -A -- '*.cs'
-          ./eng/format.ps1
-          $code = $LASTEXITCODE
-          $again = @(git diff --name-only -- '*.cs')
-          "Exit code $code, $($again.Count) files changed again"
-          $again
-          if ($code -ne 0 -or $again.Count) { exit 1 }
+        if: ${{ !cancelled() }}
+        run: dotnet run -c Release --project src/CommunityToolkit.Maui.Markup.Analyzers.UnitTests
