@@ -411,7 +411,7 @@ class RebuildAnalysisTests
 				_title = title;
 				Content = new Label { BindingContext = new { title }, Text = (title, 1).title };
 			}
-			""", "Content = new Label { BindingContext = new { title=this._title }, Text = (title:this._title, 1).title };");
+			""", "Content = new Label { BindingContext = new { title = this._title }, Text = (title: this._title, 1).title };");
 		yield return Copied("StateThatOnlyTheContentUses", """
 			public Page()
 			{

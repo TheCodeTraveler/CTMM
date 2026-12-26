@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -7,8 +8,16 @@ namespace CommunityToolkit.Maui.Markup.SourceGenerators;
 
 /// <summary>Writes the code that builds the UI, so that it means the same in an init accessor of another file</summary>
 /// <param name="keptValues">The member access that replaces each constructor parameter and local that the copy can't reach</param>
-sealed class CopyWriter(CodeSymbols symbols, ImmutableDictionary<ISymbol, string> keptValues) : CSharpSyntaxRewriter
+sealed class CopyWriter(CodeSymbols symbols, ImmutableDictionary<ISymbol, string> keptValues) : CSharpSyntaxWalker(SyntaxWalkerDepth.Token)
 {
+	readonly StringBuilder text = new();
+
+	// Written once more code follows, because the copy of a statement doesn't end with its comments
+	SyntaxTriviaList triviaAfterLastToken;
+
+	// What the next token starts with
+	string nameToInsert = "";
+
 	public static string Escape(string name) => SyntaxFacts.GetKeywordKind(name) is SyntaxKind.None && name is not "field" ? name : $"@{name}";
 
 	/// <summary>Comments and line breaks don't make two copies different</summary>
@@ -26,27 +35,37 @@ sealed class CopyWriter(CodeSymbols symbols, ImmutableDictionary<ISymbol, string
 		MethodDeclarationSyntax method => $"this.{Escape(method.Identifier.ValueText)}();",
 		VariableDeclaratorSyntax { Initializer: EqualsValueClauseSyntax initializer } field => WriteAssignment(field.Identifier, (field.Parent as VariableDeclarationSyntax)?.Type, initializer.Value),
 		PropertyDeclarationSyntax { Initializer: EqualsValueClauseSyntax initializer } property => WriteAssignment(property.Identifier, property.Type, initializer.Value),
-		ExpressionSyntax => $"{Visit(node)};",
-		_ => Visit(node).ToString()
+		ExpressionSyntax => $"{WriteCode(node)};",
+		_ => WriteCode(node)
 	};
+
+	string WriteCode(SyntaxNode node)
+	{
+		text.Clear();
+		Visit(node);
+
+		return text.ToString();
+	}
 
 	string WriteAssignment(SyntaxToken member, TypeSyntax? type, ExpressionSyntax value)
 	{
 		// Only a declaration can start an array with { a, b }
 		var creation = value is InitializerExpressionSyntax ? $"new {type} " : "";
 
-		return $"this.{Escape(member.ValueText)} = {creation}{Visit(value)};";
+		return $"this.{Escape(member.ValueText)} = {creation}{WriteCode(value)};";
 	}
 
-	public override SyntaxNode? VisitInvocationExpression(InvocationExpressionSyntax node)
+	public override void VisitInvocationExpression(InvocationExpressionSyntax node)
 	{
 		// nameof keeps its text, although the parameter doesn't exist in the copy and the local can get another name
-		if (StatementReader.IsNameOf(node) && FindRootOfName(node.ArgumentList.Arguments[0].Expression) is ExpressionSyntax root && symbols.GetSymbol(root) is IParameterSymbol or ILocalSymbol)
+		if (StatementReader.IsNameOf(node) && symbols.GetSymbol(FindRootOfName(node.ArgumentList.Arguments[0].Expression)) is IParameterSymbol or ILocalSymbol)
 		{
-			return SyntaxFactory.LiteralExpression(SyntaxKind.StringLiteralExpression, SyntaxFactory.Literal(GetLastName(node.ArgumentList.Arguments[0].Expression))).WithTriviaFrom(node);
+			WriteText(node.GetLeadingTrivia(), SymbolDisplay.FormatLiteral(GetLastName(node.ArgumentList.Arguments[0].Expression), quote: true), node.GetTrailingTrivia());
 		}
-
-		return base.VisitInvocationExpression(node);
+		else
+		{
+			base.VisitInvocationExpression(node);
+		}
 
 		static ExpressionSyntax FindRootOfName(ExpressionSyntax expression) => expression is MemberAccessExpressionSyntax access ? FindRootOfName(access.Expression) : expression;
 
@@ -55,41 +74,56 @@ sealed class CopyWriter(CodeSymbols symbols, ImmutableDictionary<ISymbol, string
 	}
 
 	// new { title } names its property after the parameter
-	public override SyntaxNode? VisitAnonymousObjectMemberDeclarator(AnonymousObjectMemberDeclaratorSyntax node)
+	public override void VisitAnonymousObjectMemberDeclarator(AnonymousObjectMemberDeclaratorSyntax node)
 	{
-		var visited = base.VisitAnonymousObjectMemberDeclarator(node);
+		if (node.NameEquals is null && FindReplacedName(node.Expression) is string name)
+		{
+			nameToInsert = $"{Escape(name)} = ";
+		}
 
-		return node.NameEquals is null && FindReplacedName(node.Expression) is string name && visited is AnonymousObjectMemberDeclaratorSyntax member
-			? member.WithNameEquals(SyntaxFactory.NameEquals(Escape(name)))
-			: visited;
+		base.VisitAnonymousObjectMemberDeclarator(node);
 	}
 
 	// (title, 1) names its first element after the parameter
-	public override SyntaxNode? VisitArgument(ArgumentSyntax node)
+	public override void VisitArgument(ArgumentSyntax node)
 	{
-		var visited = base.VisitArgument(node);
+		if (node is { Parent: TupleExpressionSyntax, NameColon: null } && FindReplacedName(node.Expression) is string name)
+		{
+			nameToInsert = $"{Escape(name)}: ";
+		}
 
-		return node is { Parent: TupleExpressionSyntax, NameColon: null } && FindReplacedName(node.Expression) is string name && visited is ArgumentSyntax element
-			? element.WithNameColon(SyntaxFactory.NameColon(Escape(name)))
-			: visited;
+		base.VisitArgument(node);
 	}
 
 	string? FindReplacedName(ExpressionSyntax expression) =>
 		expression is IdentifierNameSyntax name && symbols.GetSymbol(name) is ISymbol symbol && keptValues.ContainsKey(symbol) ? symbol.Name : null;
 
-	// The directives were already applied, and the generated file doesn't have the #define lines of this one
-	public override SyntaxTrivia VisitTrivia(SyntaxTrivia trivia) =>
-		trivia.IsDirective || trivia.IsKind(SyntaxKind.DisabledTextTrivia) ? default : base.VisitTrivia(trivia);
-
-	public override SyntaxToken VisitToken(SyntaxToken identifier)
+	public override void VisitToken(SyntaxToken token)
 	{
-		var visited = base.VisitToken(identifier);
-		if (!identifier.IsKind(SyntaxKind.IdentifierToken) || FindNewText(identifier) is not string text)
+		var newText = token.IsKind(SyntaxKind.IdentifierToken) ? FindNewText(token) : null;
+		WriteText(token.LeadingTrivia, $"{nameToInsert}{newText ?? token.Text}", token.TrailingTrivia);
+		nameToInsert = "";
+	}
+
+	void WriteText(SyntaxTriviaList leadingTrivia, string code, SyntaxTriviaList trailingTrivia)
+	{
+		if (text.Length > 0)
 		{
-			return visited;
+			WriteTrivia(triviaAfterLastToken);
+			WriteTrivia(leadingTrivia);
 		}
 
-		return SyntaxFactory.Identifier(visited.LeadingTrivia, text, visited.TrailingTrivia);
+		text.Append(code);
+		triviaAfterLastToken = trailingTrivia;
+	}
+
+	// The directives were already applied, and the generated file doesn't have the #define lines of this one
+	void WriteTrivia(SyntaxTriviaList triviaList)
+	{
+		foreach (var trivia in triviaList.Where(static trivia => !trivia.IsDirective && !trivia.IsKind(SyntaxKind.DisabledTextTrivia)))
+		{
+			text.Append(trivia.ToFullString());
+		}
 	}
 
 	string? FindNewText(SyntaxToken identifier)
