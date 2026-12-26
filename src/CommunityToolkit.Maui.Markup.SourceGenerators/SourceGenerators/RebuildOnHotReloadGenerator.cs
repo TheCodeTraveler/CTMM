@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -16,8 +17,8 @@ class RebuildOnHotReloadGenerator : IIncrementalGenerator
 	public void Initialize(IncrementalGeneratorInitializationContext context)
 	{
 		var models = context.SyntaxProvider.CreateSyntaxProvider(
-				static (node, _) => node is ConstructorDeclarationSyntax { Parent: ClassDeclarationSyntax } constructor && GetStatements(constructor).Any(),
-				static (context, token) => CreateModel((ConstructorDeclarationSyntax)context.Node, context.SemanticModel, token))
+				static (node, _) => node is ClassDeclarationSyntax { Members.Count: > 0 } declaration && declaration.Modifiers.Any(SyntaxKind.PartialKeyword) && !declaration.Modifiers.Any(SyntaxKind.FileKeyword),
+				static (context, token) => CreateModel((ClassDeclarationSyntax)context.Node, context.SemanticModel, token))
 			.WithTrackingName("Rebuilds");
 
 		// Hot Reload is off in Release apps, so they get no generated code
@@ -46,30 +47,91 @@ class RebuildOnHotReloadGenerator : IIncrementalGenerator
 			_ => ""
 		} is "Content";
 
-	// A constructor sets Content itself, or calls a method of its own class that does, whatever its name and in any file of the class
+	// A constructor sets Content itself, or calls a method of its class that does, whatever its name and in any file of the class
 	static bool SetsContent(ExpressionSyntax statement, INamedTypeSymbol type, SemanticModel model, CancellationToken token) =>
 		IsContentAssignment(statement)
 		|| (statement is InvocationExpressionSyntax call
 			&& model.GetSymbolInfo(call, token).Symbol is IMethodSymbol { IsStatic: false } method
-			&& SymbolEqualityComparer.Default.Equals(method.ContainingType, type)
-			&& method.DeclaringSyntaxReferences.Select(reference => reference.GetSyntax(token)).OfType<MethodDeclarationSyntax>().SelectMany(GetStatements).Any(IsContentAssignment));
+			&& GetTypeAndBaseTypes(type).Contains(method.ContainingType, SymbolEqualityComparer.Default)
+			&& SetsContent(method, token));
 
-	static RebuildModel? CreateModel(ConstructorDeclarationSyntax constructor, SemanticModel model, CancellationToken token)
+	static bool SetsContent(IMethodSymbol method, CancellationToken token) =>
+		method.DeclaringSyntaxReferences.Select(reference => reference.GetSyntax(token)).OfType<MethodDeclarationSyntax>().SelectMany(GetStatements).Any(IsContentAssignment);
+
+	static IEnumerable<INamedTypeSymbol> GetTypeAndBaseTypes(INamedTypeSymbol type)
 	{
-		var page = (ClassDeclarationSyntax)constructor.Parent!;
-		if (model.GetDeclaredSymbol(page, token) is not INamedTypeSymbol type
-			|| model.Compilation.GetTypeByMetadataName(interfaceName) is not INamedTypeSymbol rebuildInterface
+		for (var current = type; current is not null; current = current.BaseType)
+		{
+			yield return current;
+		}
+	}
+
+	static IEnumerable<ConstructorDeclarationSyntax> GetConstructors(INamedTypeSymbol type, CancellationToken token) =>
+		type.InstanceConstructors.SelectMany(static constructor => constructor.DeclaringSyntaxReferences).Select(reference => reference.GetSyntax(token)).OfType<ConstructorDeclarationSyntax>();
+
+	static RebuildModel? CreateModel(ClassDeclarationSyntax declaration, SemanticModel model, CancellationToken token)
+	{
+		var compilation = model.Compilation;
+		if (model.GetDeclaredSymbol(declaration, token) is not INamedTypeSymbol type
+			|| compilation.GetTypeByMetadataName(interfaceName) is not INamedTypeSymbol rebuildInterface
 			|| !type.AllInterfaces.Contains(rebuildInterface, SymbolEqualityComparer.Default)
-			|| type.FindImplementationForInterfaceMember(rebuildInterface.GetMembers("__RebuildContent").Single()) is { ContainingType.TypeKind: not TypeKind.Interface }
-			|| GetStatements(constructor).Where(statement => SetsContent(statement, type, model, token)).ToArray() is not [var statement]
-			|| UsesConstructorVariables(statement, constructor, model, token)
-			|| !page.AncestorsAndSelf().OfType<TypeDeclarationSyntax>().All(static declaration => declaration.Modifiers.Any(SyntaxKind.PartialKeyword)))
+			|| !declaration.Ancestors().OfType<TypeDeclarationSyntax>().All(static containingType => containingType.Modifiers.Any(SyntaxKind.PartialKeyword)))
 		{
 			return null;
 		}
 
+		var statements = GetConstructors(type, token)
+			.SelectMany(constructor => GetStatements(constructor).Where(statement => SetsContent(statement, type, compilation.GetSemanticModel(constructor.SyntaxTree), token)).Select(statement => (Constructor: constructor, Statement: statement)))
+			.ToArray();
+
 		var hintName = type.ToDisplayString().Replace('<', '{').Replace('>', '}') + ".Rebuild.g.cs";
-		return new(hintName, Emit(page, statement, model));
+		return statements switch
+		{
+			[var (constructor, statement)] when constructor.Parent == declaration && !UsesConstructorVariables(statement, constructor, model, token) => new(hintName, Emit(declaration, CopyForPropertyAccessor(statement, model, token), model)),
+			[] when FindMethodCalledByBaseConstructor(type, compilation, token) is IMethodSymbol method && method.DeclaringSyntaxReferences.Any(reference => reference.GetSyntax(token).Parent == declaration) => new(hintName, Emit(declaration, $"{method.Name}()", model)),
+			_ => null
+		};
+	}
+
+	// The constructor of a base page calls an abstract or virtual method, and this class overrides it to set Content
+	static IMethodSymbol? FindMethodCalledByBaseConstructor(INamedTypeSymbol type, Compilation compilation, CancellationToken token)
+	{
+		var calledMethods = GetTypeAndBaseTypes(type).Skip(1)
+			.SelectMany(baseType => GetConstructors(baseType, token))
+			.SelectMany(constructor => GetStatements(constructor).OfType<InvocationExpressionSyntax>().Select(call => compilation.GetSemanticModel(constructor.SyntaxTree).GetSymbolInfo(call, token).Symbol?.OriginalDefinition))
+			.ToImmutableHashSet(SymbolEqualityComparer.Default);
+
+		return type.GetMembers().OfType<IMethodSymbol>().FirstOrDefault(method => method is { IsOverride: true, Parameters.IsEmpty: true } && GetOverriddenMethods(method).Any(calledMethods.Contains) && SetsContent(method, token));
+	}
+
+	static IEnumerable<ISymbol> GetOverriddenMethods(IMethodSymbol method)
+	{
+		for (var current = method.OverriddenMethod; current is not null; current = current.OverriddenMethod)
+		{
+			yield return current.OriginalDefinition;
+		}
+	}
+
+	// In a property accessor, `value` is the assigned value and `field` is a keyword, so a page's own members and variables with these names need another spelling
+	static string CopyForPropertyAccessor(ExpressionSyntax statement, SemanticModel model, CancellationToken token)
+	{
+		var tokens = statement.DescendantTokens().Where(static identifier => identifier.IsKind(SyntaxKind.IdentifierToken) && identifier.Text is "value" or "field").ToArray();
+
+		return statement.ReplaceTokens(tokens, (identifier, _) => identifier switch
+		{
+			{ Text: "field" } => SyntaxFactory.VerbatimIdentifier(identifier.LeadingTrivia, "field", "field", identifier.TrailingTrivia),
+			{ Parent: IdentifierNameSyntax name } when IsUnqualifiedMember(name) && model.GetSymbolInfo(name, token).Symbol is IFieldSymbol or IPropertySymbol or IEventSymbol && model.GetSymbolInfo(name, token).Symbol is ISymbol member =>
+				SyntaxFactory.Identifier(identifier.LeadingTrivia, $"{(member.IsStatic ? member.ContainingType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) : "this")}.value", identifier.TrailingTrivia),
+			_ => identifier
+		}).ToString();
+
+		static bool IsUnqualifiedMember(IdentifierNameSyntax name) => name.Parent switch
+		{
+			MemberAccessExpressionSyntax memberAccess => memberAccess.Expression == name,
+			AssignmentExpressionSyntax { Parent: InitializerExpressionSyntax } assignment => assignment.Left != name,
+			MemberBindingExpressionSyntax or NameColonSyntax or NameEqualsSyntax => false,
+			_ => true
+		};
 	}
 
 	static bool UsesConstructorVariables(ExpressionSyntax statement, ConstructorDeclarationSyntax constructor, SemanticModel model, CancellationToken token) =>
@@ -80,10 +142,10 @@ class RebuildOnHotReloadGenerator : IIncrementalGenerator
 			.Any(reference => constructor.Span.Contains(reference.Span) && !statement.Span.Contains(reference.Span));
 
 	// Repeats the namespaces, usings and containing types, so that every name in the copied code means the same as in the constructor
-	static string Emit(ClassDeclarationSyntax page, ExpressionSyntax statement, SemanticModel model)
+	static string Emit(ClassDeclarationSyntax page, string statement, SemanticModel model)
 	{
 		var builder = new StringBuilder("// <auto-generated/>\n#pragma warning disable\n");
-		builder.Append(model.GetNullableContext(statement.SpanStart).AnnotationsEnabled() ? "#nullable enable\n" : "#nullable disable\n");
+		builder.Append(model.GetNullableContext(page.SpanStart).AnnotationsEnabled() ? "#nullable enable\n" : "#nullable disable\n");
 
 		var ancestors = page.Ancestors().Reverse().ToArray();
 		var blocks = 0;
