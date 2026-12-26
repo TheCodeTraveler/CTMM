@@ -198,6 +198,17 @@ sealed class ObjectReferenceFinder(CodeSymbols symbols, KeptValues keptValues)
 		return invokedObject is not null;
 	}
 
+	/// <summary>Whether a method of .NET's collections runs the lambda or the method: <c>names.ForEach(AddRow)</c>, <c>names.Select(CreateRow)</c></summary>
+	public bool IsRunByCollection(ExpressionSyntax function) =>
+		function is AnonymousFunctionExpressionSyntax or SimpleNameSyntax or MemberAccessExpressionSyntax
+		&& function.Parent is ArgumentSyntax { Parent.Parent: InvocationExpressionSyntax call }
+		&& symbols.GetSymbol(call) is IMethodSymbol method
+		// Not handlers.Add(OnSaved), which keeps the method
+		&& method.OriginalDefinition.Parameters.Any(static parameter => parameter.Type.TypeKind is TypeKind.Delegate)
+		&& (method.Name is "ForEach"
+			|| method.ContainingType.SpecialType is SpecialType.System_Array
+			|| (method.ContainingNamespace.ToDisplayString() is string name && (name is "System.Linq" || name.StartsWith("System.Collections.", StringComparison.Ordinal))));
+
 	// static T Apply<T>(this T view, Action<T> action), but OnTapped with the same parameters runs the action later
 	bool GivesReceiverToAction(InvocationExpressionSyntax call) =>
 		symbols.GetSymbol(call) is IMethodSymbol { IsExtensionMethod: true } method

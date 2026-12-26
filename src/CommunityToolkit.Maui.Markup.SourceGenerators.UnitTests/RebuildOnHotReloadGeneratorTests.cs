@@ -36,7 +36,7 @@ class RebuildOnHotReloadGeneratorTests
 		yield return Shape("OutVariableNamedValue", "partial class Page : ContentPage { public Page() { Content = new VerticalStackLayout().Children(new Label().Assign(out Label value), new Label().Text(value.Text)); } }", "Assign(out Label __value)");
 		yield return Shape("AliasAndStaticUsing", "partial class Page : ContentPage { public Page() { Content = new Aliased().Text(GetText()); } }", "using static Demo.Helpers;");
 		yield return Shape("DirectivesAndComments", "partial class Page : ContentPage\n{\n\tpublic Page()\n\t{\n\t\tContent = new Label() // a comment; with a semicolon\n#if DEBUG\n\t\t\t.Text(\"debug\")\n#else\n\t\t\t.Text(\"release\")\n#endif\n\t\t\t;\n\t}\n}", ".Text(\"debug\")");
-		yield return Shape("GenericPage", "partial class Page<T> : ContentPage where T : struct { readonly T item; public Page(T item) { this.item = item; Content = new Label().Text($\"{this.item}\"); } }", "static extern void __SetHotReloadContent(Page<T> element, byte ignored);");
+		yield return Shape("GenericPage", "partial class Page<T> : ContentPage where T : struct { readonly T item; public Page(T item) { this.item = item; Content = new Label().Text($\"{this.item}\"); } }", "typeof(global::Demo.Page<T>).GetProperty(\"__HotReloadContent\"");
 		yield return Shape("NestedPage", "partial class Outer { public partial record class Middle { [RebuildOnHotReload] public partial class Page : ContentPage { public Page() => Content = new Label(); } } }", "partial record class Middle");
 		yield return Shape("ConstructorsThatChain", "partial class Page : ContentPage { public Page() : this(1) { } public Page(int count) => Content = new Label(); }", "Content = new Label();");
 		yield return Shape("SameStatementInTwoConstructors", "partial class Page : ContentPage { readonly string title; public Page(int count) { title = \"a\"; Content = new Label().Text(title); } public Page(string name) { title = name; Content = new Label().Text(title); /* again */ } }", "Content = new Label().Text(title);");
@@ -114,7 +114,7 @@ class RebuildOnHotReloadGeneratorTests
 	}
 
 	[TestCaseSource(nameof(FailingShapes))]
-	public void UnsupportedShape_GetsItsReasonAndNoGeneratedCode(string declarations, RebuildFailureReason expected)
+	public void UnsupportedShape_GetsItsReasonAndNoCopyOfItsUI(string declarations, RebuildFailureReason expected)
 	{
 		// Arrange
 		var compilation = Compile([Source(declarations)], debugOptions);
@@ -129,7 +129,7 @@ class RebuildOnHotReloadGeneratorTests
 			Assert.That(result.Failure?.Reason, Is.EqualTo(expected));
 			Assert.That(result.Failure?.Location.IsInSource, Is.True);
 			Assert.That(result.Failure?.MessageArguments, Has.Some.Contains("Page").Or.Some.Contains("Outer"));
-			Assert.That(files.Where(static file => file.HintName.Contains(".Page_", StringComparison.Ordinal)), Is.Empty);
+			Assert.That(files.Where(static file => file.HintName.Contains(".Page_", StringComparison.Ordinal)).Select(static file => file.Text.ReplaceLineEndings("\n")), Has.All.Contains("init\n{\n}\n"));
 		});
 	}
 
@@ -147,7 +147,7 @@ class RebuildOnHotReloadGeneratorTests
 		// Assert
 		Assert.Multiple(() =>
 		{
-			Assert.That(result, Is.EqualTo(new RebuildResult(null, null)));
+			Assert.That(result, Is.EqualTo(new RebuildResult(null, null, InheritsRebuild: true)));
 			Assert.That(errors, Is.Empty);
 			Assert.That(files, Has.Count.EqualTo(1));
 		});
@@ -166,7 +166,7 @@ class RebuildOnHotReloadGeneratorTests
 		var result = Analyze(compilation, "Page");
 
 		// Assert
-		Assert.That(result, Is.EqualTo(new RebuildResult(null, null)));
+		Assert.That(result, Is.EqualTo(new RebuildResult(null, null, InheritsRebuild: true)));
 	}
 
 	[Test]

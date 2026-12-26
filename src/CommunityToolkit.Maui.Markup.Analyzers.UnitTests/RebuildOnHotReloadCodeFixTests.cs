@@ -793,7 +793,7 @@ public class RebuildOnHotReloadCodeFixTests
 					{
 						{|#0:first|}.Text = "a";
 						second.Text = "b";
-						Console.WriteLine();
+						Application.Current?.Quit();
 					};
 
 					Content = new VerticalStackLayout
@@ -819,7 +819,7 @@ public class RebuildOnHotReloadCodeFixTests
 					{
 						first.Text = "a";
 						second.Text = "b";
-						Console.WriteLine();
+						Application.Current?.Quit();
 					};
 
 					Content = new VerticalStackLayout

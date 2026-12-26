@@ -14,17 +14,57 @@ sealed class KeptValues(CodeSymbols symbols)
 	{
 		if (!members.TryGetValue(value, out var member))
 		{
-			members[value] = member = GetConstructor(value) is ConstructorDeclarationSyntax constructor ? FindMember(value, constructor) : null;
+			members[value] = member = GetConstructor(value) is ConstructorDeclarationSyntax constructor ? FindMember(value, constructor) : FindInitializedMember(value);
 		}
 
 		return member;
 	}
+
+	/// <summary>Whether the copy can't use the parameter itself. A primary constructor's parameter works too, but the compiler warns when the first use after the constructor is in the copy, and a field or the base class keeps the parameter already</summary>
+	public bool NeedsMember(IParameterSymbol parameter) => GetConstructor(parameter) is not null || FindMember(parameter) is not null || IsOnlyKeptByBaseClass(parameter);
+
+	/// <summary>Whether the field always has the value of its initializer</summary>
+	public bool IsOnlyInitialized(IFieldSymbol field) =>
+		(field.IsReadOnly || field.DeclaredAccessibility is Accessibility.Private)
+		&& !symbols.GetClassDeclarations().Any(declaration => FindWrites(declaration, field).Any());
 
 	/// <summary>Whether a lambda or a local function assigns the local</summary>
 	public bool IsChangedLater(ILocalSymbol local) => GetConstructor(local) is ConstructorDeclarationSyntax constructor && FindWrites(constructor, local).Any(IsInLaterCode);
 
 	public ConstructorDeclarationSyntax? GetConstructor(ISymbol value) =>
 		symbols.GetDeclarations<SyntaxNode>([value]).FirstOrDefault()?.FirstAncestorOrSelf<ConstructorDeclarationSyntax>();
+
+	// partial class Page(ViewModel vm) : ContentPage { readonly ViewModel _vm = vm; ... }
+	ISymbol? FindInitializedMember(ISymbol value)
+	{
+		if (value is not IParameterSymbol parameter || symbols.GetClassDeclarations().Any(declaration => FindWrites(declaration, value).Any()))
+		{
+			return null;
+		}
+
+		return symbols.GetClassDeclarations()
+			.SelectMany(static declaration => declaration.Members.OfType<FieldDeclarationSyntax>())
+			.SelectMany(static field => field.Declaration.Variables)
+			.Where(variable => variable.Initializer?.Value is ExpressionSyntax initializer && SymbolEqualityComparer.Default.Equals(symbols.GetSymbol(GetCheckedValue(initializer)), value))
+			.Select(symbols.GetDeclaredSymbol)
+			.OfType<IFieldSymbol>()
+			.FirstOrDefault(field => !field.IsStatic && AreSameType(field.Type, parameter.Type) && IsOnlyInitialized(field));
+	}
+
+	// partial class Page(ViewModel vm) : BasePage<ViewModel>(vm)
+	bool IsOnlyKeptByBaseClass(IParameterSymbol parameter)
+	{
+		var uses = symbols.GetClassDeclarations()
+			.SelectMany(static declaration => declaration.DescendantNodes().OfType<IdentifierNameSyntax>())
+			.Where(name => string.Equals(name.Identifier.ValueText, parameter.Name, StringComparison.Ordinal) && SymbolEqualityComparer.Default.Equals(symbols.GetSymbol(name), parameter))
+			.ToList();
+
+		return uses.Any(static use => use.Parent is ArgumentSyntax { Parent.Parent: PrimaryConstructorBaseTypeSyntax }) && uses.All(IsInInitializer);
+
+		// A method, an accessor or a lambda that uses the parameter keeps it, so the compiler warns without the copy too
+		static bool IsInInitializer(SyntaxNode use) => use.Ancestors().TakeWhile(static ancestor => ancestor is not BaseTypeDeclarationSyntax)
+			.All(static ancestor => ancestor is not (BaseMethodDeclarationSyntax or AccessorDeclarationSyntax or ArrowExpressionClauseSyntax or AnonymousFunctionExpressionSyntax));
+	}
 
 	ISymbol? FindMember(ISymbol value, ConstructorDeclarationSyntax constructor)
 	{
@@ -79,10 +119,12 @@ sealed class KeptValues(CodeSymbols symbols)
 		return assignment.Right switch
 		{
 			AssignmentExpressionSyntax inner => GetAssignedValue(inner),
-			BinaryExpressionSyntax { Right: ThrowExpressionSyntax } check when check.IsKind(SyntaxKind.CoalesceExpression) => check.Left,
-			var value => value
+			var value => GetCheckedValue(value)
 		};
 	}
+
+	static ExpressionSyntax GetCheckedValue(ExpressionSyntax value) =>
+		value is BinaryExpressionSyntax { Right: ThrowExpressionSyntax } check && check.IsKind(SyntaxKind.CoalesceExpression) ? check.Left : value;
 
 	static IEnumerable<ExpressionSyntax> GetTargets(AssignmentExpressionSyntax assignment)
 	{

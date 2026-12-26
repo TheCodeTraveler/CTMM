@@ -203,12 +203,12 @@ class RebuildOnAppearingTests
 		Assert.Multiple(() =>
 		{
 			Assert.That(problems, Is.Empty);
-			Assert.That(generated, Does.Contain("RebuildContent(bool shouldRunOnDisappearing, bool shouldRunOnAppearing)"));
+			Assert.That(generated, Does.Contain("__RebuildContent(bool shouldRunOnDisappearing, bool shouldRunOnAppearing)"));
 			Assert.That(generated, Does.Not.Contain("OnAppearing();").And.Not.Contain("OnDisappearing();"));
 		});
 	}
 
-	[TestCase("sealed ", "__SetHotReloadContent(this, 0);")]
+	[TestCase("sealed ", """typeof(global::Demo.Page).GetProperty("__HotReloadContent", global::System.Reflection.BindingFlags.Instance | global::System.Reflection.BindingFlags.NonPublic).SetMethod.Invoke(this, global::System.Reflection.BindingFlags.DoNotWrapExceptions, null, new object[] { (byte)0 }, null);""")]
 	[TestCase("", "this.__RebuildContent_Demo_Page_#();")]
 	public void OnAppearing_RunsAfterTheRebuild_AlsoWhenOnDisappearingThrows(string modifier, string rebuild)
 	{
@@ -216,7 +216,7 @@ class RebuildOnAppearingTests
 		var declarations = $"[RebuildOnHotReload] {modifier}partial class Page : ContentPage {{ public Page() => Content = new Label(); protected override void OnAppearing() => Content.Scale = 1; }}";
 		var expected =
 			$$"""
-			void global::CommunityToolkit.Maui.Markup.__IRebuildOnHotReload.RebuildContent(bool shouldRunOnDisappearing, bool shouldRunOnAppearing)
+			public void __RebuildContent(bool shouldRunOnDisappearing, bool shouldRunOnAppearing)
 			{
 			try
 			{
@@ -261,7 +261,7 @@ class RebuildOnAppearingTests
 	[TestCase("[RebuildOnHotReload(shouldRunOnAppearing: false)] class Page : MiddlePage { }", TestName = "OnAppearingOfTheBasePage_NeedsNoCodeInTheDerivedPage")]
 	[TestCase("[RebuildOnHotReload] class Page : MiddlePage { protected override void OnAppearing() { base.OnAppearing(); Content.Scale = 2; } }", TestName = "OnAppearingThatTheBasePageAlreadyRuns_NeedsNoCodeInTheDerivedPage")]
 	[TestCase("[RebuildOnHotReload] class Page : BasePage { protected override void OnAppearing() => Title = \"a\"; }", TestName = "OnAppearingWithoutAView_NeedsNoCodeInTheDerivedPage")]
-	public void DerivedPageThatInheritsEverything_HasNothingGeneratedAndNothingToReport(string page)
+	public void DerivedPageThatInheritsEverything_HasNothingToReport(string page)
 	{
 		// Arrange
 		var compilation = Compile($"{basePage}[RebuildOnHotReload] partial class MiddlePage : BasePage {{ public MiddlePage() => Content.Scale = 1; protected override void OnAppearing() => Header.Text = \"a\"; }}\n{page}");
@@ -270,7 +270,7 @@ class RebuildOnAppearingTests
 		var result = Analyze(compilation);
 
 		// Assert
-		Assert.That(result, Is.EqualTo(new RebuildResult(null, null)));
+		Assert.That(result, Is.EqualTo(new RebuildResult(null, null, InheritsRebuild: true)));
 	}
 
 	[Test]
@@ -295,7 +295,7 @@ class RebuildOnAppearingTests
 		var result = Analyze(Compile("[RebuildOnHotReload] class BasePage : ContentPage { public BasePage() => Content = new Label(); }\n[RebuildOnHotReload] class Page : BasePage { protected override void OnAppearing() => Content.Scale = 1; }"));
 
 		// Assert
-		Assert.That(result, Is.EqualTo(new RebuildResult(null, null)));
+		Assert.That(result, Is.EqualTo(new RebuildResult(null, null, InheritsRebuild: true)));
 	}
 
 	[Test]

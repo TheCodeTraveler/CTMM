@@ -18,7 +18,7 @@ enum ChangeKind
 	Subscribes,
 	/// <summary><c>vm.Load();</c></summary>
 	Calls,
-	/// <summary>A call on a view whose result is used: <c>_first = label.Row(1);</c></summary>
+	/// <summary>A call on a view whose result is used: <c>_first = label.Row(1);</c>, or a loop over a collection: <c>names.ForEach(AddRow);</c></summary>
 	CallsForResult
 }
 
@@ -76,6 +76,9 @@ sealed class StatementFacts(SyntaxNode node)
 
 	/// <summary>The members that the statement reads as soon as it runs</summary>
 	public HashSet<string> ReadPlaces { get; } = [];
+
+	/// <summary>The members that its lambdas, and the methods that it hands over, read when they run later</summary>
+	public HashSet<string> PlacesReadLater { get; } = [];
 
 	public List<Assignment> Assignments { get; } = [];
 

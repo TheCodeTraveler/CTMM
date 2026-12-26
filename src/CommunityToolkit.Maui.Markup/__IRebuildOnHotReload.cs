@@ -11,5 +11,5 @@ public interface __IRebuildOnHotReload
 	/// <summary>Sets <c>Content</c> again. A page whose <c>OnAppearing</c> uses none of its views ignores both parameters</summary>
 	/// <param name="shouldRunOnDisappearing">Whether <c>OnDisappearing</c> runs first</param>
 	/// <param name="shouldRunOnAppearing">Whether <c>OnAppearing</c> runs afterwards</param>
-	void RebuildContent(bool shouldRunOnDisappearing, bool shouldRunOnAppearing);
+	void __RebuildContent(bool shouldRunOnDisappearing, bool shouldRunOnAppearing);
 }

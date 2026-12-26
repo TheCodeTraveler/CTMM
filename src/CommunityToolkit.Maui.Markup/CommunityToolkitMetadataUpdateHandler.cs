@@ -99,7 +99,7 @@ static class CommunityToolkitMetadataUpdateHandler
 	{
 		var attribute = element.GetType().GetCustomAttribute<RebuildOnHotReloadAttribute>(false);
 
-		element.RebuildContent(isOnScreen && attribute is { ShouldRunOnDisappearing: true }, isOnScreen && attribute is { ShouldRunOnAppearing: true });
+		element.__RebuildContent(isOnScreen && attribute is { ShouldRunOnDisappearing: true }, isOnScreen && attribute is { ShouldRunOnAppearing: true });
 	}
 
 	// An edit that throws must not close the app: the next edit can fix it

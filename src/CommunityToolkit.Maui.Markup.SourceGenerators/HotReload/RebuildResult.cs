@@ -52,12 +52,14 @@ sealed record RebuildFailure(RebuildFailureReason Reason, Location Location, Imm
 
 /// <summary>Code of one file of the class, ready for an init accessor</summary>
 /// <param name="Context">A node in that file, whose usings, namespaces and containing types the code needs</param>
-sealed record RebuildCode(SyntaxNode Context, ImmutableArray<string> Statements);
+/// <param name="RunsBeforeBaseClass">Whether it comes from the initializers of fields and properties, which C# runs before the constructor of the base class</param>
+sealed record RebuildCode(SyntaxNode Context, ImmutableArray<string> Statements, bool RunsBeforeBaseClass = false);
 
 /// <param name="Parts">The code of each constructor and file, in the order in which it runs. Each part gets a member of its own, because two constructors can have locals with the same name</param>
 /// <param name="BaseClass">The class whose rebuild runs first, when this class only changes or uses the Content that the base class sets</param>
 /// <param name="NeedsOnAppearing">Whether the new views stay empty until OnAppearing runs, because it uses them</param>
 sealed record RebuildCopy(ImmutableArray<RebuildCode> Parts, INamedTypeSymbol? BaseClass, bool NeedsOnAppearing);
 
-/// <summary>Both properties are null when there is nothing to generate and nothing to report: the class uses the rebuild of its base class</summary>
-sealed record RebuildResult(RebuildCopy? Copy, RebuildFailure? Failure);
+/// <summary>Copy and Failure are both null when the class inherits the rebuild, and when its base class has the problem and reports it</summary>
+/// <param name="InheritsRebuild">There is nothing to generate, because the class uses the rebuild of its base class</param>
+sealed record RebuildResult(RebuildCopy? Copy, RebuildFailure? Failure, bool InheritsRebuild = false);

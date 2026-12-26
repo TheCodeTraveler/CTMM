@@ -16,7 +16,8 @@ sealed class RebuildAnalysis
 {
 	public const string AttributeName = "CommunityToolkit.Maui.Markup.RebuildOnHotReloadAttribute";
 
-	static readonly RebuildResult nothingToDo = new(null, null);
+	static readonly RebuildResult inheritedRebuild = new(null, null, InheritsRebuild: true);
+	static readonly RebuildResult problemInBaseClass = new(null, null);
 
 	readonly INamedTypeSymbol type;
 	readonly Compilation compilation;
@@ -37,6 +38,26 @@ sealed class RebuildAnalysis
 
 	public static RebuildResult Analyze(INamedTypeSymbol type, Compilation compilation, CancellationToken token) =>
 		new RebuildAnalysis(type, compilation, token).Analyze();
+
+	/// <summary>Whether another file can add members and an interface to the class</summary>
+	public static bool CanGetGeneratedCode(INamedTypeSymbol type, CancellationToken token) =>
+		!type.IsStatic && GetTypeAndContainingTypes(type).All(current => !current.IsFileLocal && !IsNotPartial(current, token));
+
+	/// <summary>Whether a base class has a generated <c>__RebuildContent</c> that the class can call</summary>
+	public static bool InheritsGeneratedCode(INamedTypeSymbol type, Compilation compilation, CancellationToken token)
+	{
+		for (var current = type.BaseType; current is not null; current = current.BaseType)
+		{
+			if (SymbolEqualityComparer.Default.Equals(current.ContainingAssembly, compilation.Assembly)
+				? HasAttribute(current) && CanGetGeneratedCode(current, token)
+				: !current.GetMembers("__RebuildContent").IsEmpty)
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
 
 	public static bool HasAttribute(INamedTypeSymbol type) => type.GetAttributes().Any(static attribute => attribute.AttributeClass?.ToDisplayString() is AttributeName);
 
@@ -75,7 +96,7 @@ sealed class RebuildAnalysis
 			}
 		}
 
-		return FindUnsupportedDeclaration() ?? CreateCopy([.. constructors.Where(SetsContent)], baseClass: null, placesOfBaseClass: []);
+		return FindUnsupportedDeclaration() ?? CreateCopy([.. constructors.Where(SetsContent)], baseClass: null, placesOfBaseClass: [], methodsOfBaseClass: []);
 	}
 
 	static bool SetsContent(ImmutableArray<StatementFacts> statements) => statements.Any(static statement => statement.SetsContent);
@@ -85,15 +106,15 @@ sealed class RebuildAnalysis
 
 	RebuildResult? FindUnsupportedDeclaration()
 	{
-		if (GetTypeAndContainingTypes().Any(static current => current.IsFileLocal))
+		if (GetTypeAndContainingTypes(type).Any(static current => current.IsFileLocal))
 		{
 			return Fail(RebuildFailureReason.FileLocalClass);
 		}
 
-		return GetTypeAndContainingTypes().FirstOrDefault(IsNotPartial) is INamedTypeSymbol notPartial ? Fail(RebuildFailureReason.NotPartial, notPartial.Name) : null;
+		return GetTypeAndContainingTypes(type).FirstOrDefault(current => IsNotPartial(current, token)) is INamedTypeSymbol notPartial ? Fail(RebuildFailureReason.NotPartial, notPartial.Name) : null;
 	}
 
-	IEnumerable<INamedTypeSymbol> GetTypeAndContainingTypes()
+	static IEnumerable<INamedTypeSymbol> GetTypeAndContainingTypes(INamedTypeSymbol type)
 	{
 		for (var current = type; current is not null; current = current.ContainingType)
 		{
@@ -101,7 +122,7 @@ sealed class RebuildAnalysis
 		}
 	}
 
-	bool IsNotPartial(INamedTypeSymbol current) => current.DeclaringSyntaxReferences
+	static bool IsNotPartial(INamedTypeSymbol current, CancellationToken token) => current.DeclaringSyntaxReferences
 		.Select(reference => reference.GetSyntax(token))
 		.OfType<TypeDeclarationSyntax>()
 		.Any(static declaration => !declaration.Modifiers.Any(SyntaxKind.PartialKeyword));
@@ -264,7 +285,7 @@ sealed class RebuildAnalysis
 	}
 
 	bool HasContent() =>
-		ReadConstructors().Any(statements => SetsContent(statements) || new UiStatements(statements, [], symbols, references, keptValues).Copied.Any())
+		ReadConstructors().Any(statements => SetsContent(statements) || new UiStatements(statements, [], [], symbols, references, keptValues).Copied.Any())
 		|| (HasAttribute(type) && FindMethodThatBuildsContent(baseClass: null) is not null);
 
 	RebuildResult AnalyzeChangesOfBaseContent(ImmutableArray<ImmutableArray<StatementFacts>> constructors, INamedTypeSymbol baseClass)
@@ -279,7 +300,8 @@ sealed class RebuildAnalysis
 
 		var baseAnalysis = isInThisProject ? new RebuildAnalysis(baseClass.OriginalDefinition, compilation, token) : null;
 		var placesOfBaseClass = baseAnalysis?.FindReplacedMembers() ?? [ObjectReference.Content];
-		var changing = constructors.Where(statements => new UiStatements(statements, placesOfBaseClass, symbols, references, keptValues).Copied.Any()).ToImmutableArray();
+		var methodsOfBaseClass = baseAnalysis is null ? [] : ReadOverridesCalledBy(baseAnalysis);
+		var changing = constructors.Where(statements => new UiStatements(statements, placesOfBaseClass, methodsOfBaseClass, symbols, references, keptValues).Copied.Any()).ToImmutableArray();
 
 		var baseCopy = baseAnalysis?.Analyze().Copy;
 		var hasBaseRebuild = baseAnalysis is null || baseCopy is not null;
@@ -288,17 +310,28 @@ sealed class RebuildAnalysis
 			// The class inherits the rebuild, but the code of the base class doesn't know what the OnAppearing of this class uses
 			return hasBaseRebuild && baseCopy is not { NeedsOnAppearing: true } && NeedsOnAppearing(placesOfBaseClass, methodsOfCopy: [])
 				? FindUnsupportedDeclaration() ?? new(new([new(GetAttributedDeclaration(), [])], baseClass, NeedsOnAppearing: true), null)
-				: nothingToDo;
+				: inheritedRebuild;
 		}
 
 		// When the base class has a problem, only the base class reports it
-		var changes = FindUnsupportedDeclaration() ?? CreateCopy(changing, baseClass, placesOfBaseClass);
+		var changes = FindUnsupportedDeclaration() ?? CreateCopy(changing, baseClass, placesOfBaseClass, methodsOfBaseClass);
 
-		return changes.Copy is not null && !hasBaseRebuild ? nothingToDo : changes;
+		return changes.Copy is not null && !hasBaseRebuild ? problemInBaseClass : changes;
 	}
 
-	ImmutableArray<string> FindReplacedMembers() =>
-		[.. ReadConstructors().SelectMany(statements => new UiStatements(statements, [], symbols, references, keptValues).ReplacedMembers).Distinct()];
+	ImmutableArray<string> FindReplacedMembers() => [.. ReadUi().SelectMany(static ui => ui.ReplacedMembers).Distinct()];
+
+	IEnumerable<UiStatements> ReadUi() => ReadConstructors().Select(statements => new UiStatements(statements, [], [], symbols, references, keptValues));
+
+	// The base page has Content = CreateContent(); and this class overrides View CreateContent() => new VerticalStackLayout { title };
+	ImmutableArray<StatementFacts> ReadOverridesCalledBy(RebuildAnalysis baseAnalysis) =>
+	[
+		.. baseAnalysis.ReadUi().SelectMany(static ui => ui.Copied).SelectMany(static statement => statement.CalledMethods)
+			.Select(symbols.GetImplementation)
+			.Where(method => method.IsOverride && SymbolEqualityComparer.Default.Equals(method.ContainingType.OriginalDefinition, type.OriginalDefinition))
+			.Select(ReadMethod)
+			.OfType<StatementFacts>()
+	];
 
 	/// <summary>Whether OnAppearing uses a view that the copy creates again. Until it runs, the new view stays empty</summary>
 	bool NeedsOnAppearing(IEnumerable<string> replacedMembers, IEnumerable<IMethodSymbol> methodsOfCopy)
@@ -320,19 +353,19 @@ sealed class RebuildAnalysis
 		.OfType<IMethodSymbol>()
 		.FirstOrDefault(static method => CodeSymbols.GetOverriddenMethods(method).Any(CodeSymbols.IsMauiSymbol));
 
-	RebuildResult CreateCopy(ImmutableArray<ImmutableArray<StatementFacts>> constructors, INamedTypeSymbol? baseClass, ImmutableArray<string> placesOfBaseClass)
+	RebuildResult CreateCopy(ImmutableArray<ImmutableArray<StatementFacts>> constructors, INamedTypeSymbol? baseClass, ImmutableArray<string> placesOfBaseClass, ImmutableArray<StatementFacts> methodsOfBaseClass)
 	{
 		RebuildCopy? copy = null;
 		foreach (var statements in constructors)
 		{
-			var ui = new UiStatements(statements, placesOfBaseClass, symbols, references, keptValues);
+			var ui = new UiStatements(statements, placesOfBaseClass, methodsOfBaseClass, symbols, references, keptValues);
 			var checks = new RebuildChecks(ui, symbols, keptValues);
 			if (checks.FindFailure() is RebuildFailure failure)
 			{
 				return new(null, failure);
 			}
 
-			var current = new RebuildCopy(WriteParts(ui, checks.GetKeptValues()), baseClass, NeedsOnAppearing(ui.ReplacedMembers, ui.Copied.SelectMany(static statement => statement.CalledMethods)));
+			var current = new RebuildCopy(WriteParts(ui, checks.GetKeptValues(), hasBaseClass: baseClass is not null), baseClass, NeedsOnAppearing(ui.ReplacedMembers, ui.Copied.SelectMany(static statement => statement.CalledMethods)));
 			if (copy is not null && !string.Equals(CopyWriter.GetTokenText(copy), CopyWriter.GetTokenText(current), StringComparison.Ordinal))
 			{
 				return new(null, new(RebuildFailureReason.DifferentContent, FindFirstDifference(copy, current, ui), [symbols.NameOfType]));
@@ -344,7 +377,7 @@ sealed class RebuildAnalysis
 		return new(copy, null);
 	}
 
-	ImmutableArray<RebuildCode> WriteParts(UiStatements ui, ImmutableDictionary<ISymbol, string> kept)
+	ImmutableArray<RebuildCode> WriteParts(UiStatements ui, ImmutableDictionary<ISymbol, string> kept, bool hasBaseClass)
 	{
 		var writer = new CopyWriter(symbols, kept);
 		var parts = new List<RebuildCode>();
@@ -353,13 +386,15 @@ sealed class RebuildAnalysis
 			var context = statement.Constructor ?? (statement.Node is MethodDeclarationSyntax ? parts.LastOrDefault()?.Context ?? GetAttributedDeclaration() : statement.Node);
 			ImmutableArray<string> code = [.. statement.AddedResourceKeys.Select(CopyWriter.WriteRemovalOfResource), writer.Write(statement.Node)];
 
-			if (parts.LastOrDefault() is RebuildCode last && CanShareMember(last.Context, context))
+			var runsBeforeBaseClass = hasBaseClass && statement.Constructor is null && statement.Node is not MethodDeclarationSyntax;
+
+			if (parts.LastOrDefault() is RebuildCode last && last.RunsBeforeBaseClass == runsBeforeBaseClass && CanShareMember(last.Context, context))
 			{
-				parts[parts.Count - 1] = new(context, last.Statements.AddRange(code));
+				parts[parts.Count - 1] = new(context, last.Statements.AddRange(code), runsBeforeBaseClass);
 			}
 			else
 			{
-				parts.Add(new(context, code));
+				parts.Add(new(context, code, runsBeforeBaseClass));
 			}
 		}
 

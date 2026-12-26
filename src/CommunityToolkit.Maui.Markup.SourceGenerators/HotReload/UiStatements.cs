@@ -18,6 +18,7 @@ sealed class UiStatements
 	readonly HashSet<StatementFacts> copied = [];
 	readonly HashSet<ISymbol> usedValues = new(SymbolEqualityComparer.Default);
 	readonly HashSet<string> readPlaces = [];
+	readonly HashSet<string> placesReadLater = [];
 
 	// Everything that the copy creates again, and the views among it
 	readonly HashSet<string> copiedPlaces = [ObjectReference.Content];
@@ -25,7 +26,8 @@ sealed class UiStatements
 
 	/// <param name="statements">What runs when the page is created, in this order</param>
 	/// <param name="placesOfBaseClass">The members that the rebuild of the base class creates again</param>
-	public UiStatements(IReadOnlyList<StatementFacts> statements, ImmutableArray<string> placesOfBaseClass, CodeSymbols symbols, ObjectReferenceFinder references, KeptValues keptValues)
+	/// <param name="methodsOfBaseClass">The overrides in this class that the rebuild of the base class calls</param>
+	public UiStatements(IReadOnlyList<StatementFacts> statements, ImmutableArray<string> placesOfBaseClass, ImmutableArray<StatementFacts> methodsOfBaseClass, CodeSymbols symbols, ObjectReferenceFinder references, KeptValues keptValues)
 	{
 		this.statements = statements;
 		this.symbols = symbols;
@@ -34,6 +36,8 @@ sealed class UiStatements
 		this.placesOfBaseClass = placesOfBaseClass;
 		copiedPlaces.UnionWith(placesOfBaseClass);
 		copiedViews.UnionWith(copiedPlaces);
+		readPlaces.UnionWith(methodsOfBaseClass.SelectMany(static method => method.ReadPlaces));
+		placesReadLater.UnionWith(methodsOfBaseClass.SelectMany(static method => method.PlacesReadLater));
 
 		FindStatements();
 	}
@@ -107,9 +111,10 @@ sealed class UiStatements
 
 	bool AddWhatItCreates(StatementFacts statement)
 	{
-		var count = copiedPlaces.Count + copiedViews.Count + usedValues.Count + readPlaces.Count;
+		var count = CountWhatIsKnown();
 		usedValues.UnionWith(statement.UsedValues.Keys);
 		readPlaces.UnionWith(statement.ReadPlaces);
+		placesReadLater.UnionWith(statement.PlacesReadLater);
 
 		// var binding = new Binding(nameof(Slider.Value), source: slider); belongs to the slider
 		var holdsCopiedView = GivesCopiedViewAway(statement);
@@ -123,8 +128,10 @@ sealed class UiStatements
 			AddPlace(assignment.Place, assignment.Kind, holdsCopiedView: false);
 		}
 
-		return copiedPlaces.Count + copiedViews.Count + usedValues.Count + readPlaces.Count != count;
+		return CountWhatIsKnown() != count;
 	}
+
+	int CountWhatIsKnown() => copiedPlaces.Count + copiedViews.Count + usedValues.Count + readPlaces.Count + placesReadLater.Count;
 
 	void AddPlace(string place, ValueKind kind, bool holdsCopiedView)
 	{
@@ -151,7 +158,12 @@ sealed class UiStatements
 		statement.Changes.Any(change => IsCopied(change.Target))
 		|| statement.Assignments.Any(assignment => assignment.Target is ILocalSymbol && copiedPlaces.Contains(assignment.Place));
 
-	bool CreatesMemberThatUiReads(StatementFacts statement) => statement.Assignments.Any(assignment => readPlaces.Contains(assignment.Place) && IsCreatedByCopy(assignment, statement));
+	bool CreatesMemberThatUiReads(StatementFacts statement) => statement.Assignments.Any(assignment => IsReadByUi(assignment) && IsCreatedByCopy(assignment, statement));
+
+	// A handler finds a new view through its member. But new DataTemplate(() => new Label { Style = titleStyle }) shows an edit of the style only when the copy creates it again. An array that only handlers use can be a buffer that they fill
+	bool IsReadByUi(Assignment assignment) =>
+		readPlaces.Contains(assignment.Place)
+		|| (assignment is { Kind: ValueKind.Value or ValueKind.Template, Target: IFieldSymbol { IsReadOnly: true, Type: not IArrayTypeSymbol } } && placesReadLater.Contains(assignment.Place));
 
 	bool HoldsNewObject(Assignment assignment) => assignment.Kind switch
 	{
@@ -163,11 +175,15 @@ sealed class UiStatements
 
 	bool IsCreatedByCopy(Assignment assignment, StatementFacts statement) => assignment.Kind switch
 	{
-		ValueKind.View or ValueKind.Template => HoldsNewObject(assignment),
-		// An edit can change readonly double spacing = 10;
-		ValueKind.Value => statement.Constructor is null && assignment is { Target: IFieldSymbol { IsReadOnly: true }, Value: ExpressionSyntax value } && IsSameEachTime(value),
+		ValueKind.View => HoldsNewObject(assignment),
+		ValueKind.Template => HoldsNewObject(assignment) || CanHaveNewValue(assignment, statement),
+		ValueKind.Value => CanHaveNewValue(assignment, statement),
 		_ => false
 	};
+
+	// An edit can change readonly double spacing = 10; and readonly Color accent = Colors.Red;
+	bool CanHaveNewValue(Assignment assignment, StatementFacts statement) =>
+		statement.Constructor is null && assignment is { Target: IFieldSymbol field, Value: ExpressionSyntax value } && IsSameEachTime(value) && keptValues.IsOnlyInitialized(field);
 
 	// A view that the page gets from other code stays the same view
 	bool IsNullOrGivenToPage(ExpressionSyntax value) => ObjectReferenceFinder.GetInnerExpression(value) switch
@@ -185,10 +201,15 @@ sealed class UiStatements
 		|| (value.Reference.Places is [var place, ..] && copiedViews.Contains(place)));
 
 	// SizeChanged += (_, _) => grid.IsVisible = Width > 300;  vm.ShowStatus = text => label.Text = text;
+	// Not timer.Tick += (_, _) => label.Text = GetTime(); because the copy would start one more timer after each edit
 	bool UpdatesCopiedViewLater(StatementFacts statement) => statement.Changes.Any(change =>
 		change is { Handler: LaterCode handler, Kind: ChangeKind.Subscribes or ChangeKind.SetsValue }
+		&& !IsStateThatUiDoesNotUse(change.Target, statement)
 		&& FindCopiedLocalView(handler) is not null
 		&& (change.Kind is ChangeKind.SetsValue || OnlyChangesCopiedObjects(handler)));
+
+	bool IsStateThatUiDoesNotUse(ObjectReference reference, StatementFacts statement) =>
+		statement.UsedValues.Keys.OfType<ILocalSymbol>().Any(local => !usedValues.Contains(local) && IsState(local) && reference.Places.Contains(references.GetPlace(local)));
 
 	bool CanEndConstructorBeforeUi(StatementFacts statement) =>
 		statement.HasReturn && statements.SkipWhile(other => other != statement).Any(later => later.Constructor == statement.Constructor && copied.Contains(later));

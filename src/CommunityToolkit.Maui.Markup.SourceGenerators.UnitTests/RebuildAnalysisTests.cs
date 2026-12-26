@@ -226,7 +226,69 @@ class RebuildAnalysisTests
 				_title = title;
 				Content = new Grid { RowSpacing = _spacing, WidthRequest = _width, AutomationId = _title };
 			}
-			""", "this._spacing = 10;", "Content = new Grid { RowSpacing = _spacing, WidthRequest = _width, AutomationId = _title };");
+			""", "this._spacing = 10;", "this._width = 5;", "Content = new Grid { RowSpacing = _spacing, WidthRequest = _width, AutomationId = _title };");
+		yield return Copied("ValuesThatTheConstructorOrAHandlerChanges", """
+			readonly double _spacing = 10;
+			int _count = 5;
+			public Page()
+			{
+				if (DeviceInfo.Idiom == DeviceIdiom.Phone)
+				{
+					_spacing = 5;
+				}
+
+				Content = new Grid { RowSpacing = _spacing, AutomationId = $"{_count}" };
+			}
+			void Add() => _count++;
+			""", """Content = new Grid { RowSpacing = _spacing, AutomationId = $"{_count}" };""");
+		yield return Copied("ColorsOfStaticMembers", """
+			readonly Color _accent = Colors.Red;
+			public Color Selected { get; set; } = Colors.Blue;
+			public Page() => Content = new Label { TextColor = _accent, BackgroundColor = Selected };
+			""", "this._accent = Colors.Red;", "Content = new Label { TextColor = _accent, BackgroundColor = Selected };");
+		yield return Copied("ValuesThatADataTemplateReads", """
+			readonly Style _titleStyle = new(typeof(Label));
+			readonly double _size = 20;
+			readonly ToolbarItem _save = new();
+			public Page()
+			{
+				ToolbarItems.Add(_save);
+				Content = new VerticalStackLayout { Children = { new CollectionView { ItemTemplate = new DataTemplate(CreateItem) }, new Button().OnClicked(() => _save.IsEnabled = true) } };
+			}
+			readonly float[] _samples = new float[10];
+			void Measure() => _samples[0] = 1;
+			View CreateItem() => new Label { Style = _titleStyle, FontSize = _size, Opacity = _samples[0] };
+			""", "this._titleStyle = new(typeof(Label));", "this._size = 20;", "Content = new VerticalStackLayout { Children = { new CollectionView { ItemTemplate = new DataTemplate(CreateItem) }, new Button().OnClicked(() => _save.IsEnabled = true) } };");
+		yield return Copied("ForEachThatFillsALocal", """
+			public Page(Model model)
+			{
+				List<string> names = ["a"];
+				var stack = new VerticalStackLayout();
+				names.ForEach(name => stack.Add(new Label { Text = name }));
+				Content = stack;
+			}
+			""", """List<string> names = ["a"];""", "var stack = new VerticalStackLayout();", "names.ForEach(name => stack.Add(new Label { Text = name }));", "Content = stack;");
+		yield return Copied("ForEachThatCallsAMethod", """
+			readonly VerticalStackLayout _stack = new();
+			readonly Model _model = new();
+			public Page()
+			{
+				_model.Items.ToList().ForEach(AddRow);
+				_model.Items.ToList().ForEach(_model.Attach);
+				Content = _stack;
+			}
+			void AddRow(string name) => _stack.Add(new Label { Text = name });
+			""", "this._stack = new();", "_model.Items.ToList().ForEach(AddRow);", "Content = _stack;");
+		yield return Copied("DebugOutputAndArgumentChecks", """
+			readonly Model _model = new();
+			public Page() => Content = CreateContent(_model);
+			static View CreateContent(Model model)
+			{
+				ArgumentNullException.ThrowIfNull(model);
+				System.Diagnostics.Debug.WriteLine("building");
+				return new Label { Text = model.Name };
+			}
+			""", "Content = CreateContent(_model);");
 		yield return Copied("InitializerThatTheConstructorReplaces", """
 			readonly Label _label = new();
 			public Page()
@@ -609,6 +671,13 @@ class RebuildAnalysisTests
 				if (Width > 0) { ToolbarItems.Add(new ToolbarItem()); Content = new Label(); }
 			}
 			""");
+		yield return Failure("ToolbarItemOfAMethodNextToTheContent", RebuildFailureReason.OtherWork, "ToolbarItems.Add(CreateItem())", [], """
+			public Page()
+			{
+				if (Width > 0) { ToolbarItems.Add(CreateItem()); Content = new Label(); }
+			}
+			static ToolbarItem CreateItem() => new();
+			""");
 		yield return Failure("ViewInACollectionOfTheViewModel", RebuildFailureReason.OtherWork, "_vm.Views.Add(label)", [], """
 			readonly Model _vm = new();
 			public Page()
@@ -846,9 +915,55 @@ class RebuildAnalysisTests
 			Assert.That(string.Join("\n", GetStatements(result)), Is.EqualTo(expected));
 			Assert.That(result.Copy?.BaseClass?.Name, Is.EqualTo("BasePage"));
 			Assert.That(output.GetDiagnostics().Where(static diagnostic => diagnostic.Severity is DiagnosticSeverity.Error), Is.Empty);
-			Assert.That(sources["Demo.BasePage"], Does.Match(@"protected void __RebuildContent_Demo_BasePage_T__[0-9a-f]{8}\(\)\n\{\n__SetHotReloadContent\(this, 0\);"));
-			Assert.That(sources["Demo.Page"], Does.Match(@"RebuildContent\(bool shouldRunOnDisappearing, bool shouldRunOnAppearing\)\n\{\nthis\.__RebuildContent_Demo_BasePage_T__[0-9a-f]{8}\(\);\n__SetHotReloadContent\(this, 0\);"));
+			Assert.That(sources["Demo.BasePage"], Does.Match(@"protected void __RebuildContent_Demo_BasePage_T__[0-9a-f]{8}\(\)\n\{\ntypeof\(global::Demo\.BasePage<T>\)\.GetProperty\("));
+			Assert.That(sources["Demo.Page"], Does.Match(@"RebuildContent\(bool shouldRunOnDisappearing, bool shouldRunOnAppearing\)\n\{\nthis\.__RebuildContent_Demo_BasePage_T__[0-9a-f]{8}\(\);\ntypeof\(global::Demo\.Page\)\.GetProperty\("));
 			Assert.That(sources["Demo.Page"], Does.Not.Contain("protected void"));
+		});
+	}
+
+	// C# runs the initializers of Page before the constructor of BasePage too
+	[Test]
+	public void FieldsThatTheBasePageShows_AreCreatedAgainBeforeTheBasePage()
+	{
+		// Arrange
+		var compilation = Compile("""
+			[RebuildOnHotReload] abstract partial class BasePage : ContentPage { protected BasePage() => Content = CreateContent(); protected abstract View CreateContent(); }
+			[RebuildOnHotReload] sealed partial class Page : BasePage { readonly Label _title = new() { Text = "a" }; protected override View CreateContent() => _title; }
+			""");
+
+		// Act
+		var result = Analyze(compilation);
+		var (output, run) = GeneratorTestHost.Run(compilation, debugOptions);
+		var page = run.Results.SelectMany(static generator => generator.GeneratedSources).Single(static source => source.HintName.StartsWith("Demo.Page_", StringComparison.Ordinal)).SourceText.ToString();
+
+		// Assert
+		Assert.Multiple(() =>
+		{
+			Assert.That(GetStatements(result), Is.EqualTo(new[] { "this._title = new() { Text = \"a\" };" }));
+			Assert.That(output.GetDiagnostics().Where(static diagnostic => diagnostic.Severity is DiagnosticSeverity.Error), Is.Empty);
+			Assert.That(page.IndexOf("GetProperty(\"__HotReloadContent\"", StringComparison.Ordinal), Is.GreaterThan(0).And.LessThan(page.IndexOf("this.__RebuildContent_Demo_BasePage_", StringComparison.Ordinal)));
+		});
+	}
+
+	// The compiler warns in the developer's file when only the generated code makes the class keep the parameter
+	[TestCase("sealed partial class Page(Model model) : ContentPage { readonly Model _model = model; readonly Label _title = new() { Text = model.Name }; void Build() => Content = _title; }", "this._title = new() { Text = this._model.Name };", null)]
+	[TestCase("sealed partial class Page(Model model) : ContentPage { readonly Label _title = new() { Text = model.Name }; void Build() => Content = _title; }", "this._title = new() { Text = model.Name };", null)]
+	[TestCase("sealed partial class Page(Model model) : BasePage(model) { readonly Label _title = new() { Text = model.Name }; void Build() => Content = _title; }\nclass BasePage(Model model) : ContentPage { protected Model Model { get; } = model; }", null, "KeepInField")]
+	public void ParameterOfAPrimaryConstructor_CausesNoCompilerWarning(string declarations, string? expected, string? reason)
+	{
+		// Arrange
+		var compilation = Compile($"[RebuildOnHotReload] {declarations}");
+
+		// Act
+		var result = Analyze(compilation);
+		var output = GeneratorTestHost.Run(compilation, debugOptions).Output;
+
+		// Assert
+		Assert.Multiple(() =>
+		{
+			Assert.That(result.Failure?.Reason.ToString(), Is.EqualTo(reason));
+			Assert.That(GetStatements(result), expected is null ? Is.Empty : Does.Contain(expected));
+			Assert.That(output.GetDiagnostics().Select(static diagnostic => diagnostic.Id), Has.None.EqualTo("CS9107").And.None.EqualTo("CS9124"));
 		});
 	}
 
@@ -860,7 +975,7 @@ class RebuildAnalysisTests
 		var result = Analyze(Compile($"{basePage}{declarations}"));
 
 		// Assert
-		Assert.That(result, Is.EqualTo(new RebuildResult(null, null)));
+		Assert.That(result, Is.EqualTo(new RebuildResult(null, null, InheritsRebuild: true)));
 	}
 
 	[TestCase("class BasePage : ContentPage { public BasePage() => Content = new Grid(); }\n[RebuildOnHotReload] partial class Page : BasePage { public Page() => ((Grid)Content).Add(new Label()); }", "BasePage")]

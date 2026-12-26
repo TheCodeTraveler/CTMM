@@ -129,7 +129,7 @@ sealed class RebuildChecks(UiStatements ui, CodeSymbols symbols, KeptValues kept
 		var found = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
 		foreach (var used in ui.Copied.SelectMany(static statement => statement.UsedValues.OrderBy(static used => used.Value.SpanStart)))
 		{
-			var isNeeded = used.Key is ILocalSymbol local ? ui.NeedsMember(local) : used.Key is IParameterSymbol && keptValues.GetConstructor(used.Key) is not null;
+			var isNeeded = used.Key is ILocalSymbol local ? ui.NeedsMember(local) : used.Key is IParameterSymbol parameter && keptValues.NeedsMember(parameter);
 			if (isNeeded && found.Add(used.Key))
 			{
 				yield return (used.Key, used.Value);

@@ -45,16 +45,20 @@ sealed class StatementReader : CSharpSyntaxWalker
 	{
 		var facts = new StatementFacts(statement);
 		new StatementReader(facts, symbols, references, LambdaReading.Separate).ReadCode(statement);
+		AddUsedValues(facts, statement, symbols);
 
-		foreach (var name in statement.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>())
+		return facts;
+	}
+
+	static void AddUsedValues(StatementFacts facts, SyntaxNode code, CodeSymbols symbols)
+	{
+		foreach (var name in code.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>())
 		{
 			if (symbols.GetSymbol(name) is ISymbol symbol && IsValueOfConstructor(symbol) && !IsInsideNameOf(name) && !facts.UsedValues.ContainsKey(symbol))
 			{
 				facts.UsedValues.Add(symbol, name);
 			}
 		}
-
-		return facts;
 	}
 
 	/// <summary>Reads the initializer like an assignment at the start of the constructor</summary>
@@ -63,6 +67,7 @@ sealed class StatementReader : CSharpSyntaxWalker
 		var facts = new StatementFacts(declaration);
 		new StatementReader(facts, symbols, references, LambdaReading.Separate).Visit(value);
 		facts.Assignments.Add(new(ObjectReferenceFinder.GetPlaceOfMember(member), symbols.GetKind(member), value, member));
+		AddUsedValues(facts, value, symbols);
 
 		return facts;
 	}
@@ -105,7 +110,8 @@ sealed class StatementReader : CSharpSyntaxWalker
 
 	public override void VisitReturnStatement(ReturnStatementSyntax node)
 	{
-		facts.HasReturn |= currentCall is null;
+		// A return in a lambda doesn't end the constructor
+		facts.HasReturn |= currentCall is null && node.FirstAncestorOrSelf<AnonymousFunctionExpressionSyntax>() is null;
 		base.VisitReturnStatement(node);
 	}
 
@@ -249,8 +255,8 @@ sealed class StatementReader : CSharpSyntaxWalker
 			case ISymbol { IsStatic: false } member and (IFieldSymbol or IPropertySymbol) when symbols.IsOwnMember(member):
 				ReadMember(member, node);
 				break;
-			case IMethodSymbol { MethodKind: MethodKind.Ordinary or MethodKind.LocalFunction } method when lambdaReading is LambdaReading.Included:
-				ReadHandedOverMethod(method, node);
+			case IMethodSymbol { MethodKind: MethodKind.Ordinary or MethodKind.LocalFunction } method:
+				ReadMethodGroup(method, node);
 				break;
 		}
 
@@ -266,8 +272,8 @@ sealed class StatementReader : CSharpSyntaxWalker
 				case ISymbol member and (IFieldSymbol or IPropertySymbol):
 					ReadMember(member, node);
 					break;
-				case IMethodSymbol method when lambdaReading is LambdaReading.Included:
-					ReadHandedOverMethod(method, node);
+				case IMethodSymbol method:
+					ReadMethodGroup(method, node);
 					break;
 			}
 		}
@@ -338,14 +344,37 @@ sealed class StatementReader : CSharpSyntaxWalker
 		// MainThread.BeginInvokeOnMainThread(() => Content = grid); in a method that builds the UI
 		var buildsContent = facts.Node is MethodDeclarationSyntax && FindContentAssignments(lambda, references).Any();
 
-		if (lambdaReading is LambdaReading.Included || buildsContent || references.IsInvokedAtOnce(lambda, out _))
+		if (lambdaReading is LambdaReading.Included || buildsContent || references.IsInvokedAtOnce(lambda, out _) || references.IsRunByCollection(lambda))
 		{
-			ReadCode(lambda.Body);
+			ReadBody(lambda.Body, symbols.GetSymbol(lambda) is ISymbol function && ReturnsResult(function));
 		}
-		else if (lambdaReading is LambdaReading.Separate && lambda.FirstAncestorOrSelf<ConstructorDeclarationSyntax>() is not null)
+		else if (lambdaReading is LambdaReading.Separate)
 		{
-			facts.LaterCode.Add(ReadLater(lambda, lambda.Body));
+			AddPlacesReadLater(reader => reader.ReadCode(lambda.Body));
+			if (lambda.FirstAncestorOrSelf<ConstructorDeclarationSyntax>() is not null)
+			{
+				facts.LaterCode.Add(ReadLater(lambda, lambda.Body));
+			}
 		}
+	}
+
+	void ReadMethodGroup(IMethodSymbol method, ExpressionSyntax site)
+	{
+		if (lambdaReading is LambdaReading.Included || references.IsRunByCollection(site))
+		{
+			ReadHandedOverMethod(method, site);
+		}
+		else if (lambdaReading is LambdaReading.Separate)
+		{
+			AddPlacesReadLater(reader => reader.ReadHandedOverMethod(method, site));
+		}
+	}
+
+	void AddPlacesReadLater(Action<StatementReader> read)
+	{
+		var laterFacts = new StatementFacts(facts.Node);
+		read(new StatementReader(laterFacts, symbols, references, LambdaReading.Included));
+		facts.PlacesReadLater.UnionWith(laterFacts.ReadPlaces);
 	}
 
 	LaterCode ReadLater(SyntaxNode function, SyntaxNode? body)
@@ -459,7 +488,7 @@ sealed class StatementReader : CSharpSyntaxWalker
 	{
 		if (FindLocalFunction(method) is SyntaxNode function)
 		{
-			ReadCalledCode(method, GetBody(function), site, isResultOfBodyUsed: false);
+			ReadCalledCode(method, GetBody(function), site, ReturnsResult(method));
 		}
 		else if (symbols.IsOwnMember(method))
 		{
@@ -489,6 +518,9 @@ sealed class StatementReader : CSharpSyntaxWalker
 
 	bool ReadMethodOfClass(IMethodSymbol method, SyntaxNode call)
 	{
+		// Also an abstract method, whose code is in a derived class
+		facts.CalledMethods.Add(method.OriginalDefinition);
+
 		if (GetBody(symbols.GetDeclarations<SyntaxNode>([method.OriginalDefinition]).FirstOrDefault()) is not SyntaxNode body)
 		{
 			return false;
@@ -505,26 +537,13 @@ sealed class StatementReader : CSharpSyntaxWalker
 			return;
 		}
 
-		if (member is IMethodSymbol { MethodKind: MethodKind.Ordinary } method)
-		{
-			facts.CalledMethods.Add(method);
-		}
-
 		var hasSetContentBefore = facts.SetsContent;
 		var firstChange = facts.Changes.Count;
 		var callAround = currentCall;
 		facts.SetsContent = false;
 		currentCall ??= call;
 
-		// View CreateHeader() => new Label();
-		if (isResultOfBodyUsed)
-		{
-			Visit(body);
-		}
-		else
-		{
-			ReadCode(body);
-		}
+		ReadBody(body, isResultOfBodyUsed);
 
 		currentCall = callAround;
 		if (facts.SetsContent)
@@ -536,6 +555,19 @@ sealed class StatementReader : CSharpSyntaxWalker
 		}
 
 		facts.SetsContent |= hasSetContentBefore;
+	}
+
+	void ReadBody(SyntaxNode body, bool isResultUsed)
+	{
+		// View CreateHeader() => new Label();
+		if (isResultUsed)
+		{
+			Visit(body);
+		}
+		else
+		{
+			ReadCode(body);
+		}
 	}
 
 	static bool ReturnsResult(ISymbol function) => function switch
@@ -563,8 +595,19 @@ sealed class StatementReader : CSharpSyntaxWalker
 		if (isResultUsed && call.Parent is not AwaitExpressionSyntax)
 		{
 			return call.Expression is MemberAccessExpressionSyntax receiver && !references.IsType(receiver.Expression) && !IsMethodOfDotNet(call) && symbols.GetKind(receiver.Expression) is ValueKind.View
-				? ChangeKind.CallsForResult
+				? AddsToView(call) ? ChangeKind.Adds : ChangeKind.CallsForResult
 				: null;
+		}
+
+		if (IsDebugOutputOrCheck(call))
+		{
+			return null;
+		}
+
+		// names.ForEach(AddRow) does what AddRow does, and nothing else
+		if (call.ArgumentList.Arguments.Any(argument => IsFunction(argument.Expression) && references.IsRunByCollection(argument.Expression)))
+		{
+			return ChangeKind.CallsForResult;
 		}
 
 		var isStatic = call.Expression is MemberAccessExpressionSyntax access && references.IsType(access.Expression);
@@ -572,6 +615,19 @@ sealed class StatementReader : CSharpSyntaxWalker
 			? ChangeKind.Adds
 			: ChangeKind.Calls;
 	}
+
+	// label.TapGesture(ShowDetails) and button.OnClicked(Save) return the view too, but a second call adds a second one
+	bool AddsToView(InvocationExpressionSyntax call) =>
+		symbols.GetSymbol(call) is IMethodSymbol { ContainingAssembly.Name: "CommunityToolkit.Maui.Markup", Name: string name }
+		&& (name.Contains("Gesture") || name is "Children" or "Behaviors" or "Effects" || (name.StartsWith("On", StringComparison.Ordinal) && name.Length > 2 && char.IsUpper(name[2])));
+
+	// Debug.WriteLine("building");  ArgumentNullException.ThrowIfNull(vm);
+	bool IsDebugOutputOrCheck(InvocationExpressionSyntax call) =>
+		symbols.GetSymbol(call) is IMethodSymbol { IsStatic: true } method
+		&& (method.ContainingType.ToDisplayString() is "System.Diagnostics.Debug" or "System.Diagnostics.Trace" or "System.Console"
+			|| (method.Name.StartsWith("ThrowIf", StringComparison.Ordinal) && IsMethodOfDotNet(call)));
+
+	bool IsFunction(ExpressionSyntax expression) => expression is AnonymousFunctionExpressionSyntax || symbols.GetSymbol(expression) is IMethodSymbol { MethodKind: MethodKind.Ordinary or MethodKind.LocalFunction };
 
 	// grid.Children.First() changes nothing
 	bool IsMethodOfDotNet(InvocationExpressionSyntax call) =>

@@ -40,8 +40,20 @@ class RebuildOnHotReloadGenerator : IIncrementalGenerator
 
 		try
 		{
-			return IsFirstAttributedDeclaration(type, context.TargetNode, token) && RebuildAnalysis.Analyze(type, context.SemanticModel.Compilation, token).Copy is RebuildCopy copy
-				? CreateFiles(type, copy, context.SemanticModel.Compilation)
+			if (!IsFirstAttributedDeclaration(type, context.TargetNode, token))
+			{
+				return ImmutableArray<RebuildModel>.Empty;
+			}
+
+			var result = RebuildAnalysis.Analyze(type, context.SemanticModel.Compilation, token);
+			if (result.Copy is RebuildCopy copy)
+			{
+				return CreateFiles(type, copy, context.SemanticModel.Compilation);
+			}
+
+			// .NET Hot Reload refuses an edit that adds or removes this interface, and then every later edit in the app. So the class also has it while it has a problem, or no UI of its own
+			return RebuildAnalysis.CanGetGeneratedCode(type, token) && (!result.InheritsRebuild || RebuildAnalysis.InheritsGeneratedCode(type, context.SemanticModel.Compilation, token))
+				? ImmutableArray.Create(new RebuildModel(GetHintName(type, ""), Emit(type, new(context.TargetNode, []), "", GetRebuildContent(result.InheritsRebuild ? "base.__RebuildContent(shouldRunOnDisappearing, shouldRunOnAppearing);" : "", needsOnAppearing: false), context.SemanticModel)))
 				: ImmutableArray<RebuildModel>.Empty;
 		}
 		catch (Exception exception) when (exception is not OperationCanceledException)
@@ -85,7 +97,6 @@ class RebuildOnHotReloadGenerator : IIncrementalGenerator
 		builder.Append(model.GetNullableContext(code.Context.SpanStart).AnnotationsEnabled() ? "#nullable enable\n" : "#nullable disable\n");
 
 		var blocks = 0;
-		var className = "";
 		foreach (var ancestor in code.Context.AncestorsAndSelf().Reverse())
 		{
 			switch (ancestor)
@@ -104,8 +115,7 @@ class RebuildOnHotReloadGenerator : IIncrementalGenerator
 						? $"<{string.Join(", ", list.Parameters.Select(static parameter => $"{parameter.VarianceKeyword.ValueText} {parameter.Identifier.Text}".Trim()))}>"
 						: "";
 
-					className = declaration.Identifier.Text + parameters;
-					builder.Append($"partial {keyword} {className}");
+					builder.Append($"partial {keyword} {declaration.Identifier.Text}{parameters}");
 					builder.Append(rebuildMethods.Length > 0 && SymbolEqualityComparer.Default.Equals(model.GetDeclaredSymbol(declaration), type)
 						? $" : global::{interfaceName}\n{{\n"
 						: "\n{\n");
@@ -128,14 +138,7 @@ class RebuildOnHotReloadGenerator : IIncrementalGenerator
 			builder.Append(statement).Append('\n');
 		}
 
-		builder.Append($$"""
-			}
-			}
-
-			[global::System.Runtime.CompilerServices.UnsafeAccessor(global::System.Runtime.CompilerServices.UnsafeAccessorKind.Method, Name = "set___HotReloadContent{{suffix}}")]
-			static extern void __SetHotReloadContent{{suffix}}({{className}} element, byte ignored);
-
-			""");
+		builder.Append("}\n}\n");
 
 		builder.Append(rebuildMethods);
 		builder.Append('}', blocks);
@@ -153,15 +156,17 @@ class RebuildOnHotReloadGenerator : IIncrementalGenerator
 
 	static string GetRebuildMethods(INamedTypeSymbol type, RebuildCopy copy, List<string> suffixes)
 	{
-		var calls = string.Join("\n", suffixes.Select(static suffix => $"__SetHotReloadContent{suffix}(this, 0);"));
+		// Code can call an init accessor only while it creates the object. UnsafeAccessor could call it too, but .NET Hot Reload refuses an edit that adds an extern method, also in a new page
+		var className = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+		var calls = suffixes.Select(suffix => $"typeof({className}).GetProperty(\"__HotReloadContent{suffix}\", global::System.Reflection.BindingFlags.Instance | global::System.Reflection.BindingFlags.NonPublic).SetMethod.Invoke(this, global::System.Reflection.BindingFlags.DoNotWrapExceptions, null, new object[] {{ (byte)0 }}, null);").ToList();
 		if (copy.BaseClass is INamedTypeSymbol baseClass)
 		{
-			calls = $"this.{RebuildAnalysis.GetNameOfRebuildMethod(baseClass)}();\n{calls}";
+			calls.Insert(copy.Parts.Count(static part => part.RunsBeforeBaseClass), $"this.{RebuildAnalysis.GetNameOfRebuildMethod(baseClass)}();");
 		}
 
 		if (type.IsSealed)
 		{
-			return GetRebuildContent(calls, copy.NeedsOnAppearing);
+			return GetRebuildContent(string.Join("\n", calls), copy.NeedsOnAppearing);
 		}
 
 		// A derived class that only changes this Content calls the method first
@@ -172,7 +177,7 @@ class RebuildOnHotReloadGenerator : IIncrementalGenerator
 			[global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
 			protected void {{method}}()
 			{
-			{{calls}}
+			{{string.Join("\n", calls)}}
 			}
 
 			""";
@@ -203,7 +208,8 @@ class RebuildOnHotReloadGenerator : IIncrementalGenerator
 
 		return $$"""
 
-			void global::{{interfaceName}}.RebuildContent(bool shouldRunOnDisappearing, bool shouldRunOnAppearing)
+			[global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+			public void __RebuildContent(bool shouldRunOnDisappearing, bool shouldRunOnAppearing)
 			{
 			{{body}}
 			}

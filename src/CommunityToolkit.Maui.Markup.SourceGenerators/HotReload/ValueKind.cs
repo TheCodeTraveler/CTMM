@@ -80,8 +80,8 @@ static class ValueKinds
 		|| GetTypeAndInterfaces(type).Any(static current => (current is { Name: "IValueConverter" or "IMultiValueConverter" } && IsInNamespace(current, "Microsoft.Maui.Controls"))
 			|| (current.Name is "IDrawable" && IsInNamespace(current, "Microsoft.Maui.Graphics")));
 
-	// The interfaces are services, such as IDispatcherTimer and IDeviceInfo
-	static bool IsMauiClass(ITypeSymbol type) => type.TypeKind is TypeKind.Class && IsInMauiAssembly(type);
+	// The interfaces are services, such as IDispatcherTimer and IDeviceInfo. A WeakEventManager keeps the handlers of other objects
+	static bool IsMauiClass(ITypeSymbol type) => type.TypeKind is TypeKind.Class && type.Name is not "WeakEventManager" && IsInMauiAssembly(type);
 
 	public static bool IsInMauiAssembly(ITypeSymbol type) =>
 		type.ContainingAssembly?.Name is string name && (name.StartsWith("Microsoft.Maui", StringComparison.Ordinal) || name is "CommunityToolkit.Maui.Markup");
