@@ -1,7 +1,7 @@
 #!/bin/bash
 # run.sh <tfm> <device id or ""> <log>: starts `dotnet watch`, applies six edits, writes the app's "@@" lines and stops what it started.
 cd "$(dirname "$0")/app" || exit 1; L="$3"; : > "$L"
-export DOTNET_WATCH_SUPPRESS_EMOJIS=1 DOTNET_CLI_TELEMETRY_OPTOUT=1
+export ProofFramework="$1" DOTNET_WATCH_SUPPRESS_EMOJIS=1 DOTNET_CLI_TELEMETRY_OPTOUT=1
 cp ../original/*.cs .
 device=(); [ -n "$2" ] && device=(--device "$2")
 waitfor(){ for _ in $(seq 1 "$2"); do grep -qE "$1" "$L" && return 0; kill -0 "$W" 2>/dev/null || { echo "WATCH EXITED" >> "$L"; return 1; }; sleep 0.25; done; echo "TIMEOUT waiting for $1" >> "$L"; return 1; }
@@ -19,4 +19,5 @@ edit 3 "only a view and a cell" Views.cs 's/card version 1/card version 2/; s/ce
 edit 4 "Build() of the page throws" RootPage.cs 's/\t\tbuilds\+\+;/\t\tbuilds++;\n\t\tthrow new InvalidOperationException("broken edit");/'
 edit 5 "repaired" RootPage.cs 's/\t\tthrow new InvalidOperationException\("broken edit"\);\r?\n//; s/root version 2/root version 3/'
 edit 6 "two closed pages" ClosedPages.cs 's/early version 1/early version 2/; s/later version 1/later version 2/g'
+edit 7 "a cell on a page without the interface" Views.cs 's/cell version 2/cell version 3/'
 grep -E '^## |@@|threw an exception|WATCH EXITED|TIMEOUT|rude|ENC[0-9]+|error' "$L" | cut -c1-260

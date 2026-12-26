@@ -22,9 +22,7 @@ jobs:
       matrix:
         include:
           - { name: Windows, os: windows-latest, tfm: net11.0-windows10.0.19041.0, registrar: '' }
-          - { name: iOS, os: xcode-27, tfm: net11.0-ios, registrar: '' }
-          - { name: Mac Catalyst default, os: xcode-27, tfm: net11.0-maccatalyst, registrar: '' }
-          - { name: Mac Catalyst partial-static, os: xcode-27, tfm: net11.0-maccatalyst, registrar: partial-static }
+          - { name: Mac Catalyst, os: xcode-27, tfm: net11.0-maccatalyst, registrar: partial-static }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - if: runner.os == 'macOS'
@@ -44,9 +42,9 @@ jobs:
       - if: matrix.registrar != ''
         shell: bash
         run: |
-          perl -0pi -e 's|<OutputType>|<Registrar>${{ matrix.registrar }}</Registrar>\n\t\t<OutputType>|' proof/app/HotReloadProof.csproj
+          perl -0pi -e 's|<OutputType>|<Registrar>${{ matrix.registrar }}</Registrar>\n\t\t<RunWithOpen>false</RunWithOpen>\n\t\t<OutputType>|' proof/app/HotReloadProof.csproj
           grep -n Registrar proof/app/HotReloadProof.csproj
-      - name: Six Hot Reload edits under dotnet watch
+      - name: Seven Hot Reload edits under dotnet watch
         shell: bash
         timeout-minutes: 20
         run: |

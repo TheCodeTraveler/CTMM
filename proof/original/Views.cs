@@ -13,7 +13,15 @@ public class CardView : ContentView, IRebuildOnHotReload
 
 public class CellView : ContentView, IRebuildOnHotReload
 {
-	public CellView() => Build();
+	public CellView()
+	{
+		CreatedCount++;
+		Build();
+	}
+
+	public static int CreatedCount { get; private set; }
+
+	public string Text => ((Label)Content).Text;
 
 	public static string LastText { get; private set; } = "";
 
