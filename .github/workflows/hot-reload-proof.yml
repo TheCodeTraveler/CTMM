@@ -1,0 +1,44 @@
+name: Hot Reload Proof
+
+on:
+  push:
+    branches:
+      - 'hot-reload-final*'
+
+permissions:
+  contents: read
+
+jobs:
+  cycles:
+    strategy:
+      fail-fast: false
+      matrix:
+        rebuild: ['0', '1']
+        attempt: [1, 2]
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with: { dotnet-version: '11.0.x', dotnet-quality: 'ga' }
+      - run: dotnet workload install maui --version 11.0.101.1
+      - name: Open, scroll and close the list again and again
+        shell: pwsh
+        timeout-minutes: 40
+        env: { ProofFramework: net11.0-windows10.0.19041.0, CsWinRTAotOptimizerEnabled: 'true', PROOF_CYCLES: '100', PROOF_REBUILD: '${{ matrix.rebuild }}' }
+        run: |
+          $key = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\HotReloadProof.exe'
+          New-Item $key -Force | Out-Null; New-ItemProperty $key DumpFolder -Value "$PWD\dumps" -PropertyType ExpandString | Out-Null; New-ItemProperty $key DumpType -Value 2 -PropertyType DWord | Out-Null
+          Copy-Item proof-final/original/*.cs proof-final/app
+          dotnet build proof-final/app/HotReloadProof.csproj -c Debug -f $env:ProofFramework -v q; if ($LASTEXITCODE) { exit 1 }
+          $exe = Get-ChildItem proof-final/app/bin -Recurse -Filter HotReloadProof.exe | Select-Object -First 1
+          $log = "$env:TEMP\hot-reload-proof.log"; $total = 0
+          foreach ($round in 1..5) {
+            Remove-Item $log -ErrorAction SilentlyContinue
+            $app = Start-Process $exe.FullName -PassThru; $null = $app.Handle; $watch = [Diagnostics.Stopwatch]::StartNew()
+            while (-not $app.HasExited -and $watch.Elapsed.TotalMinutes -lt 12) { Start-Sleep 2; if ((Get-Content $log -Raw -ErrorAction SilentlyContinue) -match 'CYCLES DONE') { break } }
+            $cycles = @(Select-String -Path $log -Pattern '@@ CYCLE ').Count; $total += $cycles
+            if ($app.HasExited) { "ROUND $round CRASHED after $cycles cycles, exit code 0x$('{0:x8}' -f $app.ExitCode)" } else { "ROUND $round OK, $cycles cycles"; $app.Kill() }
+            Get-Content $log | Select-Object -Last 3
+          }
+          "RESULT rebuild=$env:PROOF_REBUILD cycles=$total"; Get-ChildItem dumps -ErrorAction SilentlyContinue | ForEach-Object { "dump $($_.Name) $($_.Length)" }
