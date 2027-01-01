@@ -136,7 +136,7 @@ public static partial class SwipeViewExtensions
 	/// <typeparam name="TSwipeView">The type of the <paramref name="swipeView"/>.</typeparam>
 	/// <param name="swipeView">The <see cref="SwipeView"/> to change.</param>
 	/// <param name="mode"><see cref="SwipeMode.Reveal"/> shows the items. <see cref="SwipeMode.Execute"/> runs the first visible item when the user swipes far enough and lets go.</param>
-	/// <param name="swipeBehaviorOnInvoked">What happens to the swipe view after an item runs: <see cref="SwipeBehaviorOnInvoked.RemainOpen"/> keeps it open, and <see cref="SwipeBehaviorOnInvoked.Close"/> closes it. See <see cref="SwipeItems.SwipeBehaviorOnInvoked"/> for <see cref="SwipeBehaviorOnInvoked.Auto"/>.</param>
+	/// <param name="swipeBehaviorOnInvoked">What happens to the swipe view after an item runs: <see cref="SwipeBehaviorOnInvoked.RemainOpen"/> keeps it open, and <see cref="SwipeBehaviorOnInvoked.Close"/> closes it. <see cref="SwipeBehaviorOnInvoked.Auto"/> closes it too, except on Windows in <see cref="SwipeMode.Execute"/> mode, where it stays open.</param>
 	/// <param name="items">The items to show: <see cref="SwipeItem"/> and <see cref="SwipeItemView"/>, in any mix. Windows doesn't show a <see cref="SwipeItemView"/>. For an item that is only there sometimes, choose between two lists: <c>isAdmin ? [flagItem, deleteItem] : [flagItem]</c>. Without items, this side is empty.</param>
 	/// <returns>The same <paramref name="swipeView"/>, so calls chain.</returns>
 	public static TSwipeView LeftItems<TSwipeView>(this TSwipeView swipeView, SwipeMode mode, SwipeBehaviorOnInvoked swipeBehaviorOnInvoked, params ReadOnlySpan<Microsoft.Maui.Controls.ISwipeItem> items) where TSwipeView : SwipeView
@@ -150,7 +150,7 @@ public static partial class SwipeViewExtensions
 	/// <typeparam name="TSwipeView">The type of the <paramref name="swipeView"/>.</typeparam>
 	/// <param name="swipeView">The <see cref="SwipeView"/> to change.</param>
 	/// <param name="mode"><see cref="SwipeMode.Reveal"/> shows the items. <see cref="SwipeMode.Execute"/> runs the first visible item when the user swipes far enough and lets go.</param>
-	/// <param name="swipeBehaviorOnInvoked">What happens to the swipe view after an item runs: <see cref="SwipeBehaviorOnInvoked.RemainOpen"/> keeps it open, and <see cref="SwipeBehaviorOnInvoked.Close"/> closes it. See <see cref="SwipeItems.SwipeBehaviorOnInvoked"/> for <see cref="SwipeBehaviorOnInvoked.Auto"/>.</param>
+	/// <param name="swipeBehaviorOnInvoked">What happens to the swipe view after an item runs: <see cref="SwipeBehaviorOnInvoked.RemainOpen"/> keeps it open, and <see cref="SwipeBehaviorOnInvoked.Close"/> closes it. <see cref="SwipeBehaviorOnInvoked.Auto"/> closes it too, except on Windows in <see cref="SwipeMode.Execute"/> mode, where it stays open.</param>
 	/// <param name="items">The items to show: <see cref="SwipeItem"/> and <see cref="SwipeItemView"/>, in any mix. Windows doesn't show a <see cref="SwipeItemView"/>. For an item that is only there sometimes, choose between two lists: <c>isAdmin ? [flagItem, deleteItem] : [flagItem]</c>. Without items, this side is empty.</param>
 	/// <returns>The same <paramref name="swipeView"/>, so calls chain.</returns>
 	public static TSwipeView RightItems<TSwipeView>(this TSwipeView swipeView, SwipeMode mode, SwipeBehaviorOnInvoked swipeBehaviorOnInvoked, params ReadOnlySpan<Microsoft.Maui.Controls.ISwipeItem> items) where TSwipeView : SwipeView
@@ -164,7 +164,7 @@ public static partial class SwipeViewExtensions
 	/// <typeparam name="TSwipeView">The type of the <paramref name="swipeView"/>.</typeparam>
 	/// <param name="swipeView">The <see cref="SwipeView"/> to change.</param>
 	/// <param name="mode"><see cref="SwipeMode.Reveal"/> shows the items. <see cref="SwipeMode.Execute"/> runs the first visible item when the user swipes far enough and lets go.</param>
-	/// <param name="swipeBehaviorOnInvoked">What happens to the swipe view after an item runs: <see cref="SwipeBehaviorOnInvoked.RemainOpen"/> keeps it open, and <see cref="SwipeBehaviorOnInvoked.Close"/> closes it. See <see cref="SwipeItems.SwipeBehaviorOnInvoked"/> for <see cref="SwipeBehaviorOnInvoked.Auto"/>.</param>
+	/// <param name="swipeBehaviorOnInvoked">What happens to the swipe view after an item runs: <see cref="SwipeBehaviorOnInvoked.RemainOpen"/> keeps it open, and <see cref="SwipeBehaviorOnInvoked.Close"/> closes it. <see cref="SwipeBehaviorOnInvoked.Auto"/> closes it too, except on Windows in <see cref="SwipeMode.Execute"/> mode, where it stays open.</param>
 	/// <param name="items">The items to show: <see cref="SwipeItem"/> and <see cref="SwipeItemView"/>, in any mix. Windows doesn't show a <see cref="SwipeItemView"/>. For an item that is only there sometimes, choose between two lists: <c>isAdmin ? [flagItem, deleteItem] : [flagItem]</c>. Without items, this side is empty.</param>
 	/// <returns>The same <paramref name="swipeView"/>, so calls chain.</returns>
 	public static TSwipeView TopItems<TSwipeView>(this TSwipeView swipeView, SwipeMode mode, SwipeBehaviorOnInvoked swipeBehaviorOnInvoked, params ReadOnlySpan<Microsoft.Maui.Controls.ISwipeItem> items) where TSwipeView : SwipeView
@@ -178,7 +178,7 @@ public static partial class SwipeViewExtensions
 	/// <typeparam name="TSwipeView">The type of the <paramref name="swipeView"/>.</typeparam>
 	/// <param name="swipeView">The <see cref="SwipeView"/> to change.</param>
 	/// <param name="mode"><see cref="SwipeMode.Reveal"/> shows the items. <see cref="SwipeMode.Execute"/> runs the first visible item when the user swipes far enough and lets go.</param>
-	/// <param name="swipeBehaviorOnInvoked">What happens to the swipe view after an item runs: <see cref="SwipeBehaviorOnInvoked.RemainOpen"/> keeps it open, and <see cref="SwipeBehaviorOnInvoked.Close"/> closes it. See <see cref="SwipeItems.SwipeBehaviorOnInvoked"/> for <see cref="SwipeBehaviorOnInvoked.Auto"/>.</param>
+	/// <param name="swipeBehaviorOnInvoked">What happens to the swipe view after an item runs: <see cref="SwipeBehaviorOnInvoked.RemainOpen"/> keeps it open, and <see cref="SwipeBehaviorOnInvoked.Close"/> closes it. <see cref="SwipeBehaviorOnInvoked.Auto"/> closes it too, except on Windows in <see cref="SwipeMode.Execute"/> mode, where it stays open.</param>
 	/// <param name="items">The items to show: <see cref="SwipeItem"/> and <see cref="SwipeItemView"/>, in any mix. Windows doesn't show a <see cref="SwipeItemView"/>. For an item that is only there sometimes, choose between two lists: <c>isAdmin ? [flagItem, deleteItem] : [flagItem]</c>. Without items, this side is empty.</param>
 	/// <returns>The same <paramref name="swipeView"/>, so calls chain.</returns>
 	public static TSwipeView BottomItems<TSwipeView>(this TSwipeView swipeView, SwipeMode mode, SwipeBehaviorOnInvoked swipeBehaviorOnInvoked, params ReadOnlySpan<Microsoft.Maui.Controls.ISwipeItem> items) where TSwipeView : SwipeView
