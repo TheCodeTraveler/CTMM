@@ -71,7 +71,7 @@ public class ObjectInitializerWindowTests
 				MenuItem F() => new MenuItem { Text = "Delete", IsDestructive = true };
 				ContentPage G() => new ContentPage { Visual = VisualMarker.Default, ToolbarItems = { new ToolbarItem() } };
 				ContentPage H() => [|new ContentPage|] { Visual = VisualMarker.Default, ToolbarItems = { new ToolbarItem() }, Content = new Label() };
-				SwipeItem I() => new SwipeItem { Text = "Delete", BackgroundColor = Colors.Red, IconImageSource = "x.png" };
+				SwipeItem I() => [|new SwipeItem|] { Text = "Delete", BackgroundColor = Colors.Red, IconImageSource = "x.png" };
 			}
 			""";
 		const string after = """
@@ -85,7 +85,7 @@ public class ObjectInitializerWindowTests
 				MenuItem F() => new MenuItem { Text = "Delete", IsDestructive = true };
 				ContentPage G() => new ContentPage { Visual = VisualMarker.Default, ToolbarItems = { new ToolbarItem() } };
 				ContentPage H() => new ContentPage { Visual = VisualMarker.Default }.ToolbarItems(new ToolbarItem()).Content(new Label());
-				SwipeItem I() => new SwipeItem { Text = "Delete", BackgroundColor = Colors.Red, IconImageSource = "x.png" };
+				SwipeItem I() => new SwipeItem().Text("Delete").BackgroundColor(Colors.Red).IconImageSource("x.png");
 			}
 			""";
 

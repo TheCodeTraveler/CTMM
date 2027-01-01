@@ -151,6 +151,8 @@ public class TypedBindingContextTypeHandedOverViewTests
 
 	[TestCase("new RefreshView { Command = new Command(() => companyLayout.ShowCompany()) }", TestName = "Bind_CommandLambdaInTheContentSetsTheContextOfALayout_ReportsNothing")]
 	[TestCase("new RefreshView { Command = new Command(ShowCompany) }", TestName = "Bind_CommandMethodInTheContentSetsTheContextOfALayout_ReportsNothing")]
+	[TestCase("new RefreshView().Command(new Command(() => companyLayout.ShowCompany()))", TestName = "Bind_CommandMethodCallWithALambdaInTheContentSetsTheContextOfALayout_ReportsNothing")]
+	[TestCase("new RefreshView().Command(new Command(ShowCompany))", TestName = "Bind_CommandMethodCallInTheContentSetsTheContextOfALayout_ReportsNothing")]
 	public async Task Bind_CommandInTheContentRunsBeforeThePageGetsItsContext_ReportsNothing(string refreshView)
 	{
 		// Arrange

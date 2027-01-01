@@ -383,6 +383,43 @@ public class ObjectInitializerCodeFixTests
 	}
 
 	[Test]
+	public async Task Fix_SwipeAndRefreshViews_CallsTheirMethods()
+	{
+		// Arrange
+		const string before = """
+			class V
+			{
+				SwipeView A() => [|new SwipeView|]
+				{
+					Threshold = 60,
+					RightItems = [|new SwipeItems|] { Mode = SwipeMode.Execute, SwipeBehaviorOnInvoked = SwipeBehaviorOnInvoked.Close }
+				};
+				// A collection initializer adds to the collection, and RightItems(items) would replace it
+				SwipeView KeepsItsItems() => new SwipeView { LeftItems = { new SwipeItem() } };
+				SwipeView MovesTheView() => [|new SwipeView|] { LeftItems = { new SwipeItem() }, Threshold = 60, Content = new Label() };
+				SwipeItemView B(System.Windows.Input.ICommand delete) => [|new SwipeItemView|] { Command = delete, CommandParameter = "a" };
+				RefreshView C(System.Windows.Input.ICommand refresh) => [|new RefreshView|] { Command = refresh, CommandParameter = "b", RefreshColor = Colors.Red, IsRefreshEnabled = false };
+			}
+			""";
+		const string after = """
+			class V
+			{
+				SwipeView A() => new SwipeView()
+					.Threshold(60)
+					.RightItems(new SwipeItems().Mode(SwipeMode.Execute).SwipeBehaviorOnInvoked(SwipeBehaviorOnInvoked.Close));
+				// A collection initializer adds to the collection, and RightItems(items) would replace it
+				SwipeView KeepsItsItems() => new SwipeView { LeftItems = { new SwipeItem() } };
+				SwipeView MovesTheView() => new SwipeView { LeftItems = { new SwipeItem() } }.Threshold(60).Content(new Label());
+				SwipeItemView B(System.Windows.Input.ICommand delete) => new SwipeItemView().Command(delete).CommandParameter("a");
+				RefreshView C(System.Windows.Input.ICommand refresh) => new RefreshView().Command(refresh).CommandParameter("b").RefreshColor(Colors.Red).IsRefreshEnabled(false);
+			}
+			""";
+
+		// Act & Assert
+		await VerifyFixAsync(before, after);
+	}
+
+	[Test]
 	public async Task Fix_SwipeItemTextColor_CallsTextColor()
 	{
 		// Arrange

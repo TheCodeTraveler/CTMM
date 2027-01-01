@@ -15,6 +15,7 @@ public class NullArgumentCodeFixTests
 	[TestCase("var tabs = new TabbedPage()\n\t.Title(\"a\")\n\t.ItemTemplate([|(DataTemplate)null|]);", "var tabs = new TabbedPage()\n\t.Title(\"a\");")]
 	[TestCase("page.Title(\"a\").ItemTemplate([|null|]);", "page.Title(\"a\");")]
 	[TestCase("page.Title(\"a\");\npage.ItemTemplate([|null|]);\npage.IsEnabled(true);", "page.Title(\"a\");\npage.IsEnabled(true);")]
+	[TestCase("var view = new SwipeView().Threshold(60).RightItems([|null|]);", "var view = new SwipeView().Threshold(60);")]
 	public async Task Fix_Null_RemovesTheCall(string before, string after)
 	{
 		// Act & Assert
@@ -73,6 +74,7 @@ public class NullArgumentCodeFixTests
 	}
 
 	[TestCase("label.Behaviors(behavior, flag ? behavior : [|null|]);", TestName = "OneItemOfSeveral")]
+	[TestCase("new SwipeView().RightItems(Microsoft.Maui.SwipeMode.Reveal, new SwipeItem(), [|null|]);", TestName = "NullItemAfterTheSwipeMode")]
 	[TestCase("label.Behaviors([behavior, flag ? behavior : [|null|]]);", TestName = "OneItemOfSeveralInBrackets")]
 	[TestCase("label.Behaviors(flag ? behavior /* digits */ : [|null|]);", TestName = "CommentInTheList")]
 	[TestCase("label.Behaviors(flag ? [behavior, [|null|]] : []);", TestName = "NullInAChosenList")]

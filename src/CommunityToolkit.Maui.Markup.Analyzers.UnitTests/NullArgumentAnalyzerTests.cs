@@ -10,6 +10,7 @@ namespace CommunityToolkit.Maui.Markup.Analyzers.UnitTests;
 public class NullArgumentAnalyzerTests(string nullable)
 {
 	[TestCase("page.ItemTemplate([|null|]);")]
+	[TestCase("new SwipeView().RightItems([|null|]);")]
 	[TestCase("page.ItemTemplate(([|null|]));")]
 	[TestCase("page.ItemTemplate([|null|]!);")]
 	[TestCase("page.ItemTemplate([|default|]);")]
@@ -63,6 +64,7 @@ public class NullArgumentAnalyzerTests(string nullable)
 	[TestCase("page.Children(flag ? inbox : {|#0:null|});", "Children", "children")]
 	[TestCase("page.Children(inbox, flag ? inbox : {|#0:null|});", "Children", "children")]
 	[TestCase("page.Children([flag ? inbox : {|#0:null|}]);", "Children", "children")]
+	[TestCase("new SwipeView().RightItems(Microsoft.Maui.SwipeMode.Reveal, new SwipeItem(), {|#0:null|});", "RightItems", "items")]
 	[TestCase("page.Children(new Page[] { {|#0:null|} });", "Children", "children")]
 	[TestCase("page.Children(new[] { inbox, flag ? inbox : {|#0:null|} });", "Children", "children")]
 	[TestCase("label.FormattedText(new Span[] { {|#0:null|} });", "FormattedText", "spans")]

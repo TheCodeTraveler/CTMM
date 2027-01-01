@@ -24,7 +24,8 @@ public class MarkupMethodPropertiesTests
 
 	delegate TBindable MethodWithItems<TBindable, TItem>(TBindable bindable, ReadOnlySpan<TItem> items);
 
-	delegate TBindable MethodWithFlagAndItems<TBindable, TItem>(TBindable bindable, bool flag, ReadOnlySpan<TItem> items);
+	delegate TBindable MethodWithValueAndItems<TBindable, TValue, TItem>(TBindable bindable, TValue value, ReadOnlySpan<TItem> items);
+	delegate TBindable MethodWithTwoValuesAndItems<TBindable, TFirst, TSecond, TItem>(TBindable bindable, TFirst first, TSecond second, ReadOnlySpan<TItem> items);
 
 	// ListView and TabbedPage need a dispatcher
 	[OneTimeSetUp]
@@ -200,6 +201,8 @@ public class MarkupMethodPropertiesTests
 				.Where(name => bindable is not Picker || name is not (nameof(Picker.SelectedIndex) or nameof(Picker.SelectedItem)) || method.Name is not (nameof(Picker.Items) or nameof(Picker.ItemsSource)))
 				// A SearchBar sets IsEnabled again when its command or parameter changes
 				.Where(name => bindable is not SearchBar || name is not "IsEnabled" || method.Name == name)
+				// A RefreshView works out IsRefreshEnabled again when its command or parameter changes
+				.Where(name => bindable is not RefreshView || name is not nameof(RefreshView.IsRefreshEnabled) || method.Name == name)
 				// A TabbedPage selects a page when its pages change
 				.Where(name => bindable is not TabbedPage || name is not ("SelectedItem" or "CurrentPage") || method.Name == name)
 		];
@@ -220,10 +223,17 @@ public class MarkupMethodPropertiesTests
 			return;
 		}
 
-		// Behaviors(inheritBindingContext, behaviors)
-		if (valueTypes is [Type flagType, { IsByRefLike: true, GenericTypeArguments: [Type flaggedItemType] }] && flagType == typeof(bool))
+		// Behaviors(inheritBindingContext, behaviors) and LeftItems(mode, items)
+		if (valueTypes is [{ IsValueType: true } valueType, { IsByRefLike: true, GenericTypeArguments: [Type valuedItemType] }])
 		{
-			typeof(MarkupMethodPropertiesTests).GetMethod(nameof(CallWithFlagAndItem), BindingFlags.NonPublic | BindingFlags.Static)!.MakeGenericMethod(method.ReturnType, flaggedItemType).Invoke(null, [method, bindable, CreateValue(flaggedItemType)]);
+			typeof(MarkupMethodPropertiesTests).GetMethod(nameof(CallWithValueAndItem), BindingFlags.NonPublic | BindingFlags.Static)!.MakeGenericMethod(method.ReturnType, valueType, valuedItemType).Invoke(null, [method, bindable, CreateValue(valuedItemType)]);
+			return;
+		}
+
+		// LeftItems(mode, swipeBehaviorOnInvoked, items)
+		if (valueTypes is [{ IsValueType: true } firstType, { IsValueType: true } secondType, { IsByRefLike: true, GenericTypeArguments: [Type twiceValuedItemType] }])
+		{
+			typeof(MarkupMethodPropertiesTests).GetMethod(nameof(CallWithTwoValuesAndItem), BindingFlags.NonPublic | BindingFlags.Static)!.MakeGenericMethod(method.ReturnType, firstType, secondType, twiceValuedItemType).Invoke(null, [method, bindable, CreateValue(twiceValuedItemType)]);
 			return;
 		}
 
@@ -235,7 +245,10 @@ public class MarkupMethodPropertiesTests
 	}
 
 	// Reflection can't pass a span
-	static void CallWithFlagAndItem<TBindable, TItem>(MethodInfo method, TBindable bindable, TItem item) => method.CreateDelegate<MethodWithFlagAndItems<TBindable, TItem>>()(bindable, false, [item]);
+	static void CallWithValueAndItem<TBindable, TValue, TItem>(MethodInfo method, TBindable bindable, TItem item) where TValue : struct => method.CreateDelegate<MethodWithValueAndItems<TBindable, TValue, TItem>>()(bindable, default, [item]);
+
+	static void CallWithTwoValuesAndItem<TBindable, TFirst, TSecond, TItem>(MethodInfo method, TBindable bindable, TItem item) where TFirst : struct where TSecond : struct =>
+		method.CreateDelegate<MethodWithTwoValuesAndItems<TBindable, TFirst, TSecond, TItem>>()(bindable, default, default, [item]);
 
 	static void CallWithItem<TBindable, TItem>(MethodInfo method, TBindable bindable, TItem item) => method.CreateDelegate<MethodWithItems<TBindable, TItem>>()(bindable, [item]);
 
@@ -298,6 +311,8 @@ public class MarkupMethodPropertiesTests
 		var valueType when valueType == typeof(DataTemplateSelector) => new LabelTemplateSelector(),
 		var valueType when valueType == typeof(Behavior) => new EmptyBehavior(),
 		var valueType when valueType == typeof(Shadow) => new Shadow(),
+		var valueType when valueType == typeof(SwipeItems) => new SwipeItems(),
+		var valueType when valueType == typeof(Microsoft.Maui.Controls.ISwipeItem) => new SwipeItem(),
 		var valueType when valueType == typeof(ResourceDictionary) => new ResourceDictionary(),
 		var valueType when valueType == typeof(Effect) => Effect.Resolve("Tests.Unknown"),
 		var valueType when valueType.IsSubclassOf(typeof(Delegate)) => CreateEmptyDelegate(valueType),
