@@ -1,4 +1,5 @@
 using static CommunityToolkit.Maui.Markup.GridRowsColumns;
+using static CommunityToolkit.Maui.Markup.MarkupValues;
 
 namespace CommunityToolkit.Maui.Markup.Sample.Pages;
 
@@ -8,8 +9,14 @@ sealed partial class SwipeAndRefreshPage : BaseContentPage<SwipeAndRefreshViewMo
 	static readonly Color rowBackgroundColorLight = Colors.White,
 							rowBackgroundColorDark = Color.FromArgb("#2B2B2B");
 
+	static readonly Color archiveBackgroundColorLight = Color.FromArgb("#1E6B47"),
+							archiveBackgroundColorDark = Color.FromArgb("#17533A");
+
 	public SwipeAndRefreshPage(SwipeAndRefreshViewModel swipeAndRefreshViewModel) : base(swipeAndRefreshViewModel, "Swipe and Refresh")
 	{
+		// A mouse can't pull a list down
+		this.ToolbarItems(new ToolbarItem().Text("Refresh").Command(new RelayCommand(() => swipeAndRefreshViewModel.IsRefreshing = true)));
+
 		Content = new Grid()
 			.RowDefinitions(
 				(Row.Header, Auto),
@@ -19,15 +26,21 @@ sealed partial class SwipeAndRefreshPage : BaseContentPage<SwipeAndRefreshViewMo
 				new Label()
 					.Row(Row.Header).Column(0)
 					.Margin(16, 12)
-					.Text("A list of messages. Pull down to load them again. Swipe a row to the left to delete it, or to the right for more actions."),
+					.Text(OnPlatform(
+						"A list of messages. Pull down or choose Refresh to load them again. Swipe a row to the left to delete it, or to the right for more actions.",
+						macCatalyst: "A list of messages. Pull down with two fingers or choose Refresh to load them again. Click and drag a row to the left to delete it, or to the right for more actions.",
+						windows: "A list of messages. Pull down or choose Refresh to load them again. On a touch screen, swipe a row to the left to delete it, or to the right for more actions.")),
 
 				new RefreshView()
 					.Row(Row.Messages).Column(0)
-					// Android draws the indicator on a white circle in the dark theme too, so the dark color can't be pale
-					.RefreshColor(light: Color.FromArgb("#C3560E"), dark: Color.FromArgb("#E06A14"))
+					// Android draws the indicator on a white circle in the dark theme too, so its dark color can't be pale.
+					// iOS and Mac Catalyst draw a saturated color much darker, so theirs has to be pale
+					.RefreshColor(
+						light: Color.FromArgb("#C3560E"),
+						dark: OnPlatform(Color.FromArgb("#E06A14"), iOS: Color.FromArgb("#FFC940"), macCatalyst: Color.FromArgb("#FFC940")))
 					.Content(new CollectionView()
 						.VerticalList(itemSpacing: 4)
-						.EmptyView("No messages. Pull down to load them again.")
+						.EmptyView("No messages. Pull down or choose Refresh to load them again.")
 						.ItemTemplate(() => CreateMessageRow(swipeAndRefreshViewModel))
 						.Bind(ItemsView.ItemsSourceProperty, static (SwipeAndRefreshViewModel vm) => vm.Messages))
 					.Command(swipeAndRefreshViewModel.RefreshCommand)
@@ -57,9 +70,14 @@ sealed partial class SwipeAndRefreshPage : BaseContentPage<SwipeAndRefreshViewMo
 				static (MailMessage message) => message.IsStarred,
 				convert: static (bool isStarred) => isStarred ? "Unstar" : "Star");
 
-		var archiveItem = new SwipeItemView()
+#if IOS || MACCATALYST
+		// .NET MAUI centers the icon over the title only when it lays the items out, so a new title needs that again
+		starItem.OnInvoked(() => starItem.IsVisible(false).IsVisible(true));
+#endif
+
+		var archiveItemView = new SwipeItemView()
 			.Width(100)
-			.BackgroundColor(light: Color.FromArgb("#1E6B47"), dark: Color.FromArgb("#17533A"))
+			.BackgroundColor(light: archiveBackgroundColorLight, dark: archiveBackgroundColorDark)
 			.Content(new Label()
 				.TextColor(Colors.White)
 				.TextCenter()
@@ -67,7 +85,15 @@ sealed partial class SwipeAndRefreshPage : BaseContentPage<SwipeAndRefreshViewMo
 				.SemanticDescription("Archive")
 				.FormattedText(
 					new Span().Text(IconConstants.Archive).Font(family: "FontAwesome", size: 20),
-					new Span().Text("\nArchive").FontSize(14)));
+					// The native swipe items beside it use a bigger title on iOS and Mac Catalyst
+					new Span().Text("\nArchive").FontSize(OnPlatform(14.0, iOS: 18, macCatalyst: 18))));
+
+		// Windows doesn't show a SwipeItemView, so there Archive is a SwipeItem
+		var archiveItemForWindows = new SwipeItem()
+			.Text("Archive", Colors.White)
+			.IconImageSource(CreateIcon(IconConstants.Archive))
+			.IconColor(Colors.White)
+			.BackgroundColor(light: archiveBackgroundColorLight, dark: archiveBackgroundColorDark);
 
 		// Hidden until the app has a spam folder
 		var spamItem = new SwipeItem()
@@ -78,7 +104,8 @@ sealed partial class SwipeAndRefreshPage : BaseContentPage<SwipeAndRefreshViewMo
 		return new SwipeView()
 			.Threshold(60)
 			.RightItems(SwipeMode.Execute, deleteItem)
-			.LeftItems(SwipeMode.Reveal, SwipeBehaviorOnInvoked.RemainOpen, starItem, archiveItem, spamItem)
+			.LeftItems(SwipeMode.Reveal, SwipeBehaviorOnInvoked.RemainOpen,
+				OperatingSystem.IsWindows() ? [starItem, archiveItemForWindows, spamItem] : [starItem, archiveItemView, spamItem])
 			.Content(CreateMessageContent())
 			// A template builds the row before it has a message, so the commands get the message here
 			.OnBindingContextChanged((SwipeView swipeView, MailMessage message) =>
@@ -87,7 +114,8 @@ sealed partial class SwipeAndRefreshPage : BaseContentPage<SwipeAndRefreshViewMo
 				swipeView.Close(animated: false);
 				deleteItem.Command(viewModel.DeleteCommand, message);
 				starItem.Command(viewModel.ToggleStarCommand, message);
-				archiveItem.Command(viewModel.ArchiveCommand, message);
+				archiveItemView.Command(viewModel.ArchiveCommand, message);
+				archiveItemForWindows.Command(viewModel.ArchiveCommand, message);
 			});
 	}
 
