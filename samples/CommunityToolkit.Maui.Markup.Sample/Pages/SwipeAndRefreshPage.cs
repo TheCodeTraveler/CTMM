@@ -81,8 +81,10 @@ sealed partial class SwipeAndRefreshPage : BaseContentPage<SwipeAndRefreshViewMo
 			.LeftItems(SwipeMode.Reveal, SwipeBehaviorOnInvoked.RemainOpen, starItem, archiveItem, spamItem)
 			.Content(CreateMessageContent())
 			// A template builds the row before it has a message, so the commands get the message here
-			.OnBindingContextChanged((SwipeView _, MailMessage message) =>
+			.OnBindingContextChanged((SwipeView swipeView, MailMessage message) =>
 			{
+				// Android reuses an open row for another message; .NET MAUI closes it only on iOS and Mac Catalyst
+				swipeView.Close(animated: false);
 				deleteItem.Command(viewModel.DeleteCommand, message);
 				starItem.Command(viewModel.ToggleStarCommand, message);
 				archiveItem.Command(viewModel.ArchiveCommand, message);
