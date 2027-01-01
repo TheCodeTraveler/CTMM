@@ -52,6 +52,7 @@ public class MauiProgram
 		builder.Services.AddTransient<ShapesPage, ShapesViewModel>();
 		builder.Services.AddTransient<PickersPage, PickersViewModel>();
 		builder.Services.AddTransient<InputsPage, InputsViewModel>();
+		builder.Services.AddTransient<SwipeAndRefreshPage, SwipeAndRefreshViewModel>();
 		builder.Services.AddTransient<SubmitStoryPage, SubmitStoryViewModel>();
 		builder.Services.AddTransient<StoryFeedPage, StoryFeedViewModel>();
 		builder.Services.AddTransient<ChatPage, ChatViewModel>();

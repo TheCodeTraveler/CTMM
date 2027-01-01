@@ -33,6 +33,7 @@ sealed partial class NewsPage : BaseContentPage<NewsViewModel>
 			new ToolbarItem().Text("Chat").Command(new AsyncRelayCommand(NavigateToPage<ChatPage, ChatViewModel>)).Order(ToolbarItemOrder.Secondary),
 			new ToolbarItem().Text("Onboarding").Command(new AsyncRelayCommand(NavigateToPage<OnboardingPage, OnboardingViewModel>)).Order(ToolbarItemOrder.Secondary),
 			new ToolbarItem().Text("Text").Command(new AsyncRelayCommand(NavigateToPage<TextPage, TextViewModel>)).Order(ToolbarItemOrder.Secondary),
+			new ToolbarItem().Text("Swipe and Refresh").Command(new AsyncRelayCommand(NavigateToPage<SwipeAndRefreshPage, SwipeAndRefreshViewModel>)).Order(ToolbarItemOrder.Secondary),
 			new ToolbarItem().Text("Pages").Command(new RelayCommand(ShowPagesSample)).Order(ToolbarItemOrder.Secondary));
 
 		Content = new RefreshView()
@@ -45,7 +46,7 @@ sealed partial class NewsPage : BaseContentPage<NewsViewModel>
 				.AutomationId("NewsCollectionView"))
 			.BindTwoWay(RefreshView.IsRefreshingProperty, static (NewsViewModel vm) => vm.IsListRefreshing)
 			.BindCommand(static (NewsViewModel vm) => vm.PullToRefreshCommand, mode: BindingMode.OneTime)
-			.AppThemeBinding(RefreshView.RefreshColorProperty, Colors.Black, Colors.LightGray)
+			.RefreshColor(light: Colors.Black, dark: Colors.LightGray)
 			.Assign(out refreshView);
 	}
 

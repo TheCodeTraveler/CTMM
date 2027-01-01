@@ -3,6 +3,8 @@
 // Glyphs of Resources/Fonts/FontAwesome.otf
 static class IconConstants
 {
+	public const string Archive = "\uf187";
 	public const string Heart = "\uf004";
 	public const string Star = "\uf005";
+	public const string Trash = "\uf2ed";
 }
