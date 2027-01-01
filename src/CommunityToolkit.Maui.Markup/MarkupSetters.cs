@@ -765,3 +765,32 @@ using Path = Microsoft.Maui.Controls.Shapes.Path;
 [assembly: GenerateMarkupExtensions(typeof(MultiPage<Page>))]
 [assembly: GenerateMarkupExtensions(typeof(TabbedPage))]
 [assembly: GenerateMarkupExtensions(typeof(FlyoutPage))]
+
+// The swipe and refresh types are generated whole too. These rows only replace a MAUI summary that is missing or wrong.
+[assembly: MarkupSetter(typeof(SwipeView), nameof(SwipeView.Threshold),
+	// MAUI's summary doesn't say what 0, the default, or a large value does, or that Windows ignores it
+	Description = "Gets or sets how far the user must swipe, in device-independent units, before the items stay open or the first visible one runs. 0, the default, means 60% of the size of the items. A value above that size counts as that size. Windows ignores it.")]
+[assembly: MarkupSetter(typeof(SwipeItems), nameof(SwipeItems.Mode),
+	// MAUI's summary doesn't say what the two values do
+	Description = "Gets or sets whether a swipe shows the items (<see cref=\"global::Microsoft.Maui.SwipeMode.Reveal\"/>, the default) or runs the first visible one (<see cref=\"global::Microsoft.Maui.SwipeMode.Execute\"/>).")]
+[assembly: MarkupSetter(typeof(SwipeItems), nameof(SwipeItems.SwipeBehaviorOnInvoked),
+	// MAUI's enum docs say that Auto stays open in Execute mode, which is true only on Windows (WinUI's SwipeBehaviorOnInvoked docs)
+	Description = "Gets or sets whether the swipe view closes after an item runs. <see cref=\"global::Microsoft.Maui.SwipeBehaviorOnInvoked.RemainOpen\"/> keeps it open and <see cref=\"global::Microsoft.Maui.SwipeBehaviorOnInvoked.Close\"/> closes it. <see cref=\"global::Microsoft.Maui.SwipeBehaviorOnInvoked.Auto\"/>, the default, closes it too, except on Windows in <see cref=\"global::Microsoft.Maui.SwipeMode.Execute\"/> mode, where it stays open.")]
+[assembly: MarkupSetter(typeof(SwipeItem), nameof(SwipeItem.IconColor),
+	// The generator doesn't copy MAUI's remarks, which say which icons the color changes
+	Description = "Gets or sets the color of the icon. Without one, an image keeps its own colors. On Windows it changes only font icons and images from the app's package.")]
+[assembly: MarkupSetter(typeof(RefreshView), nameof(RefreshView.IsRefreshing),
+	// MAUI's summary doesn't say that a command that is set later doesn't run, or when true is ignored
+	Description = "Gets or sets whether the refresh indicator shows. Each change to <see langword=\"true\"/> runs the <see cref=\"global::Microsoft.Maui.Controls.RefreshView.Command\"/> that is set at that moment; one that is set later doesn't run. While <see cref=\"global::Microsoft.Maui.Controls.VisualElement.IsEnabled\"/> or <see cref=\"global::Microsoft.Maui.Controls.RefreshView.IsRefreshEnabled\"/> is <see langword=\"false\"/>, it stays <see langword=\"false\"/>.")]
+[assembly: MarkupSetter(typeof(RefreshView), nameof(RefreshView.IsRefreshEnabled),
+	// MAUI's summary doesn't say that the command can turn it off, or that it ends a running refresh
+	Description = "Gets or sets whether the user can pull to refresh. A <see cref=\"global::Microsoft.Maui.Controls.RefreshView.Command\"/> that can't execute also turns it off. Setting <see langword=\"false\"/> ends a refresh that is running. The default is <see langword=\"true\"/>.")]
+[assembly: MarkupSetter(typeof(RefreshView), nameof(RefreshView.Command),
+	// MAUI's summary doesn't say that the command also runs when code sets IsRefreshing
+	Description = "Gets or sets the command that runs every time <see cref=\"global::Microsoft.Maui.Controls.RefreshView.IsRefreshing\"/> becomes <see langword=\"true\"/>, also when code or a binding sets it.")]
+
+[assembly: GenerateMarkupExtensions(typeof(SwipeView))]
+[assembly: GenerateMarkupExtensions(typeof(SwipeItems))]
+[assembly: GenerateMarkupExtensions(typeof(SwipeItem))]
+[assembly: GenerateMarkupExtensions(typeof(SwipeItemView))]
+[assembly: GenerateMarkupExtensions(typeof(RefreshView))]
