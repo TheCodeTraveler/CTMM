@@ -448,6 +448,11 @@ class GeneratedMethodTests : BaseMarkupTestFixture
 			nameof(BoxView) => new DerivedBoxView(),
 			nameof(GraphicsView) => new DerivedGraphicsView(),
 			nameof(Shape) => new DerivedShape(),
+			nameof(SwipeView) => new DerivedSwipeView(),
+			nameof(SwipeItems) => new DerivedSwipeItems(),
+			nameof(SwipeItem) => new DerivedSwipeItem(),
+			nameof(SwipeItemView) => new DerivedSwipeItemView(),
+			nameof(RefreshView) => new DerivedRefreshView(),
 			nameof(Shadow) => new DerivedShadow(),
 			nameof(LinearGradientBrush) => new DerivedLinearGradientBrush(),
 			nameof(RadialGradientBrush) => new DerivedRadialGradientBrush(),
@@ -545,6 +550,16 @@ class GeneratedMethodTests : BaseMarkupTestFixture
 	sealed class DerivedHtmlWebViewSource : HtmlWebViewSource;
 
 	sealed class DerivedHybridWebView : HybridWebView;
+
+	sealed class DerivedSwipeView : SwipeView;
+
+	sealed class DerivedSwipeItems : SwipeItems;
+
+	sealed class DerivedSwipeItem : SwipeItem;
+
+	sealed class DerivedSwipeItemView : SwipeItemView;
+
+	sealed class DerivedRefreshView : RefreshView;
 
 	sealed class DerivedSpan : Span;
 

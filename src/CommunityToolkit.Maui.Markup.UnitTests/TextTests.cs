@@ -124,6 +124,66 @@ class SwipeItemTextTests : BaseMarkupTestFixture<SwipeItem>
 		// Assert
 		Assert.That(swipeItem.TextColor, Is.EqualTo(Colors.Red));
 	}
+
+	[Test]
+	public void Text_SwipeItemWithColor_SetsTextAndTextColor()
+	{
+		// Arrange
+		var swipeItem = new SwipeItem();
+
+		// Act
+		swipeItem.Text("Delete", Colors.White);
+
+		// Assert
+		using (Assert.EnterMultipleScope())
+		{
+			Assert.That(swipeItem.Text, Is.EqualTo("Delete"));
+			Assert.That(swipeItem.TextColor, Is.EqualTo(Colors.White));
+		}
+	}
+
+	[Test]
+	public void TextColor_NullAfterAColor_ClearsTheColor()
+	{
+		// Arrange
+		var swipeItem = new SwipeItem().TextColor(Colors.Red);
+
+		// Act
+		swipeItem.TextColor(null);
+
+		// Assert
+		Assert.That(swipeItem.TextColor, Is.Null);
+	}
+
+	[Test]
+	public void Text_DerivedSwipeItemWithColor_SetsBothAndReturnsTheDerivedType()
+	{
+		// Arrange
+		var swipeItem = new DerivedSwipeItem();
+
+		// Act
+		DerivedSwipeItem actual = swipeItem.Text("Delete", Colors.White);
+
+		// Assert
+		using (Assert.EnterMultipleScope())
+		{
+			Assert.That(actual, Is.SameAs(swipeItem));
+			Assert.That(actual.Text, Is.EqualTo("Delete"));
+			Assert.That(actual.TextColor, Is.EqualTo(Colors.White));
+		}
+	}
+
+	[Test]
+	public void TextColor_ToolbarItem_ThrowsNotSupportedException()
+	{
+		// Arrange
+		var toolbarItem = new ToolbarItem();
+
+		// Act & Assert
+		Assert.That(() => toolbarItem.TextColor(Colors.Red), Throws.TypeOf<NotSupportedException>());
+	}
+
+	sealed class DerivedSwipeItem : SwipeItem;
 }
 
 class EditorTextTests : BaseMarkupTestFixture<Editor>
