@@ -101,6 +101,11 @@ static partial class Calls
 	static readonly GradientStop gradientStop = new();
 	static readonly GradientStopCollection gradientStopCollection = [];
 	static readonly Shadow shadow = new();
+	static readonly SwipeView swipeView = new();
+	static readonly SwipeItems swipeItems = [];
+	static readonly SwipeItem swipeItem = new();
+	static readonly SwipeItemView swipeItemView = new();
+	static readonly RefreshView refreshView = new();
 	static readonly IDrawable drawable = null!;
 	static readonly List<Point> points = [];
 	static readonly ViewModel viewModel = new();
