@@ -14,8 +14,9 @@ sealed partial class SwipeAndRefreshPage : BaseContentPage<SwipeAndRefreshViewMo
 
 	public SwipeAndRefreshPage(SwipeAndRefreshViewModel swipeAndRefreshViewModel) : base(swipeAndRefreshViewModel, "Swipe and Refresh")
 	{
-		// A mouse can't pull a list down
-		this.ToolbarItems(new ToolbarItem().Text("Refresh").Command(new RelayCommand(() => swipeAndRefreshViewModel.IsRefreshing = true)));
+		// A mouse can't pull a list down.
+		// Android's reused toolbar button keeps the last page's description, so this one needs its own
+		this.ToolbarItems(new ToolbarItem().Text("Refresh").SemanticDescription("Refresh").Command(new RelayCommand(() => swipeAndRefreshViewModel.IsRefreshing = true)));
 
 		Content = new Grid()
 			.RowDefinitions(
@@ -40,7 +41,8 @@ sealed partial class SwipeAndRefreshPage : BaseContentPage<SwipeAndRefreshViewMo
 						dark: OnPlatform(Color.FromArgb("#E06A14"), iOS: Color.FromArgb("#FFC940"), macCatalyst: Color.FromArgb("#FFC940")))
 					.Content(new CollectionView()
 						.VerticalList(itemSpacing: 4)
-						.EmptyView("No messages. Pull down or choose Refresh to load them again.")
+						// A text EmptyView is cut off on iOS instead of wrapping
+						.EmptyView(new Label().Text("No messages. Pull down or choose Refresh to load them again.").TextCenter().Padding(16))
 						.ItemTemplate(() => CreateMessageRow(swipeAndRefreshViewModel))
 						.Bind(ItemsView.ItemsSourceProperty, static (SwipeAndRefreshViewModel vm) => vm.Messages))
 					.Command(swipeAndRefreshViewModel.RefreshCommand)
