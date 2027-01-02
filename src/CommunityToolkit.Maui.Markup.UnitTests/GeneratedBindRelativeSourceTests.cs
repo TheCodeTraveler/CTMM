@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Globalization;
 using System.Linq.Expressions;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
@@ -17,6 +18,10 @@ class GeneratedBindRelativeSourceTests : BaseMarkupTestFixture
 	static readonly Expression<Func<Answer, int>> indexGetter = static answer => answer.Details.Index;
 	static readonly Expression<Func<SearchPage, string?>> filterGetter = static page => page.Filter.Text;
 	static readonly Expression<Func<Radio, double>> volumeGetter = static radio => radio.Settings.Volume;
+	static readonly Expression<Func<Quiz, double>> capGetter = static quiz => quiz.Rules.Cap!.Value;
+	static readonly Expression<Func<Quiz, double>> highestScoreGetter = static quiz => quiz.Rules.HighestScore;
+	static readonly Expression<Func<Quiz, string>> capTextGetter = static quiz => quiz.Rules.CapText;
+	static readonly Expression<Func<Player, double>> scoreGetter = static player => player.Result.Score;
 
 	// MAUI holds a parent weakly, so the tests keep the page around a row alive
 	Page? page;
@@ -35,6 +40,13 @@ class GeneratedBindRelativeSourceTests : BaseMarkupTestFixture
 		InAVariable
 	}
 
+	internal enum UnreadableMaximum
+	{
+		OwnerIsNull,
+		PropertyThrows,
+		ConverterThrows
+	}
+
 	[Test]
 #if DEBUG
 	[Ignore("A Debug build gets no generated getters, so that .NET Hot Reload works")]
@@ -47,15 +59,15 @@ class GeneratedBindRelativeSourceTests : BaseMarkupTestFixture
 			.GetMethods().Where(static method => method.IsStatic);
 
 		// Assert
-		// The 22 calls need fewer methods, because calls with the same signature and the same generated getter share one
-		Assert.That(interceptors.Count(), Is.EqualTo(16));
+		// The 28 calls need fewer methods, because calls with the same signature and the same generated getter share one
+		Assert.That(interceptors.Count(), Is.EqualTo(21));
 	}
 
 	[Test]
-	public void EmptyPageListLoadsLater_KeepsTheItemsChoiceAndShowsIt([Values] Overload overload, [Values] LambdaKind lambdaKind)
+	public void PageListLoadsLater_KeepsTheItemsChoiceAndShowsIt([Values] Overload overload, [Values] LambdaKind lambdaKind)
 	{
 		// Arrange
-		var survey = new Survey { Options = new() { Choices = [] } };
+		var survey = new Survey { Options = new() { Choices = null! } };
 		var answer = new Answer("b");
 		var picker = CreateChoicePicker(overload, lambdaKind);
 		picker.BindingContext = answer;
@@ -185,6 +197,73 @@ class GeneratedBindRelativeSourceTests : BaseMarkupTestFixture
 	}
 
 	[Test]
+	public void MaximumOfThePageCannotBeReadYet_RowGetsAnotherItem_KeepsTheItemsValueAndShowsIt([Values] UnreadableMaximum unreadableMaximum, [Values] LambdaKind lambdaKind, [Values] bool isBoundWithASetter)
+	{
+		// Arrange
+		using var warnings = new TraceWarningRecorder();
+		var quiz = new Quiz();
+		var player = new Player(180);
+		var stepper = CreateScoreStepper(unreadableMaximum, lambdaKind, isBoundWithASetter);
+		stepper.BindingContext = new Player(40);
+		ShowInAWindow(stepper, quiz);
+
+		// Act
+		stepper.BindingContext = player;
+		var scoreBeforeTheMaximum = player.GetScore(lambdaKind);
+		quiz.Rules = new() { Cap = 200, CapText = "200", Scores = [200] };
+
+		// Assert
+		using (Assert.EnterMultipleScope())
+		{
+			Assert.That((scoreBeforeTheMaximum, player.GetScore(lambdaKind), stepper.Value), Is.EqualTo((180d, 180d, 180d)));
+			Assert.That(warnings.Messages, Is.Empty);
+		}
+	}
+
+	[Test]
+	public void MaximumOfThePageCanNeverBeRead_UserEdits_WritesEveryEditAndWarnsOnce([Values] UnreadableMaximum unreadableMaximum, [Values] LambdaKind lambdaKind, [Values] bool isBoundWithASetter)
+	{
+		// Arrange
+		using var warnings = new TraceWarningRecorder();
+		var player = new Player(180);
+		var stepper = CreateScoreStepper(unreadableMaximum, lambdaKind, isBoundWithASetter);
+		stepper.BindingContext = player;
+		ShowInAWindow(stepper, new Quiz());
+
+		// Act
+		var (shownScore, keptScore) = (stepper.Value, player.GetScore(lambdaKind));
+		stepper.Value = 90;
+		var scoreAfterTheFirstEdit = player.GetScore(lambdaKind);
+		stepper.Value = 100;
+
+		// Assert
+		using (Assert.EnterMultipleScope())
+		{
+			Assert.That((shownScore, keptScore), Is.EqualTo((100d, 180d)));
+			Assert.That((scoreAfterTheFirstEdit, player.GetScore(lambdaKind), stepper.Value), Is.EqualTo((90d, 100d, 100d)));
+			Assert.That(warnings.Messages, Has.Exactly(1).Contains("outside the control's minimum and maximum"));
+		}
+	}
+
+	// .NET MAUI shows only the fallback value for a maximum that it can't read, so only that one is the limit
+	[Test]
+	public void MaximumOfThePageCannotBeRead_FallbackOrTargetNullValueEqualsTheDefault_OnlyTheFallbackValueIsTheLimit([Values] UnreadableMaximum unreadableMaximum, [Values] LambdaKind lambdaKind, [Values] bool isFallbackValue)
+	{
+		// Arrange
+		const double defaultMaximum = 100;
+		var player = new Player(180);
+		var stepper = CreateScoreStepper(unreadableMaximum, lambdaKind, isBoundWithASetter: false, isFallbackValue ? defaultMaximum : null, isFallbackValue ? null : defaultMaximum);
+		stepper.BindingContext = new Player(40);
+		ShowInAWindow(stepper, new Quiz());
+
+		// Act
+		stepper.BindingContext = player;
+
+		// Assert
+		Assert.That((player.GetScore(lambdaKind), stepper.Value), Is.EqualTo((isFallbackValue ? defaultMaximum : 180d, defaultMaximum)));
+	}
+
+	[Test]
 	public void RelativeSource_TargetThatIsNotAnElement_ThrowsBeforeTheCommandIsBound()
 	{
 		// Arrange
@@ -215,6 +294,40 @@ class GeneratedBindRelativeSourceTests : BaseMarkupTestFixture
 	}
 
 	void ShowOnAPage(View list, Survey survey) => page = new ContentPage { BindingContext = survey, Content = list };
+
+	void ShowInAWindow(View control, Quiz quiz)
+	{
+		page = new ContentPage { BindingContext = quiz, Content = new VerticalStackLayout { control } };
+		_ = new Window(page);
+	}
+
+	static Stepper CreateScoreStepper(UnreadableMaximum unreadableMaximum, LambdaKind lambdaKind, bool isBoundWithASetter, double? fallbackValue = null, double? targetNullValue = null)
+	{
+		var source = Relative.AncestorBindingContext<Quiz>();
+		var stepper = new Stepper();
+		_ = (unreadableMaximum, lambdaKind) switch
+		{
+			(UnreadableMaximum.OwnerIsNull, LambdaKind.InAVariable) => stepper.Bind(Stepper.MaximumProperty, capGetter, convert: ToMaximum, source: source, targetNullValue: targetNullValue, fallbackValue: fallbackValue),
+			(UnreadableMaximum.OwnerIsNull, _) => stepper.Bind(Stepper.MaximumProperty, static (Quiz quiz) => quiz.Rules.Cap!.Value, convert: ToMaximum, source: source, targetNullValue: targetNullValue, fallbackValue: fallbackValue),
+			(UnreadableMaximum.PropertyThrows, LambdaKind.InAVariable) => stepper.Bind(Stepper.MaximumProperty, highestScoreGetter, convert: ToMaximum, source: source, targetNullValue: targetNullValue, fallbackValue: fallbackValue),
+			(UnreadableMaximum.PropertyThrows, _) => stepper.Bind(Stepper.MaximumProperty, static (Quiz quiz) => quiz.Rules.HighestScore, convert: ToMaximum, source: source, targetNullValue: targetNullValue, fallbackValue: fallbackValue),
+			(_, LambdaKind.InAVariable) => stepper.Bind(Stepper.MaximumProperty, capTextGetter, convert: ParseMaximum, source: source, targetNullValue: targetNullValue, fallbackValue: fallbackValue),
+			_ => stepper.Bind(Stepper.MaximumProperty, static (Quiz quiz) => quiz.Rules.CapText, convert: ParseMaximum, source: source, targetNullValue: targetNullValue, fallbackValue: fallbackValue)
+		};
+
+		return (lambdaKind, isBoundWithASetter) switch
+		{
+			(LambdaKind.OwnPrivateSetter, _) => Player.BindOwnScore(stepper, isBoundWithASetter),
+			(LambdaKind.InAVariable, true) => stepper.Bind(Stepper.ValueProperty, scoreGetter, static (player, score) => player.Result.Score = score),
+			(LambdaKind.InAVariable, false) => stepper.BindTwoWay(Stepper.ValueProperty, scoreGetter),
+			(_, true) => stepper.Bind(Stepper.ValueProperty, static (Player player) => player.Result.Score, static (player, score) => player.Result.Score = score),
+			_ => stepper.BindTwoWay(Stepper.ValueProperty, static (Player player) => player.Result.Score)
+		};
+	}
+
+	static double? ToMaximum(double maximum) => maximum;
+
+	static double? ParseMaximum(string? text) => double.Parse(text ?? string.Empty, CultureInfo.InvariantCulture);
 
 	static Picker CreateChoicePicker(Overload overload, LambdaKind lambdaKind)
 	{
@@ -330,6 +443,42 @@ class GeneratedBindRelativeSourceTests : BaseMarkupTestFixture
 		public double GetVolume(LambdaKind lambdaKind) => lambdaKind is LambdaKind.OwnPrivateSetter ? OwnVolume : Settings.Volume;
 
 		static double KeepNumber(double number) => number;
+	}
+
+	internal sealed class Quiz : INotifyPropertyChanged
+	{
+		public event PropertyChangedEventHandler? PropertyChanged;
+
+		public Rules Rules { get; set { field = value; PropertyChanged?.Invoke(this, new(nameof(Rules))); } } = new();
+	}
+
+	internal sealed class Rules
+	{
+		public double? Cap { get; init; }
+
+		public string CapText { get; init; } = "";
+
+		public IReadOnlyList<double> Scores { get; init; } = [];
+
+		public double HighestScore => Scores.Max();
+	}
+
+	internal sealed class Player(double score)
+	{
+		public Result Result { get; } = new() { Score = score };
+
+		public double OwnScore { get; private set; } = score;
+
+		public static Stepper BindOwnScore(Stepper stepper, bool isBoundWithASetter) => isBoundWithASetter
+			? stepper.Bind(Stepper.ValueProperty, static (Player player) => player.OwnScore, static (player, score) => player.OwnScore = score)
+			: stepper.BindTwoWay(Stepper.ValueProperty, static (Player player) => player.OwnScore);
+
+		public double GetScore(LambdaKind lambdaKind) => lambdaKind is LambdaKind.OwnPrivateSetter ? OwnScore : Result.Score;
+	}
+
+	internal sealed class Result
+	{
+		public double Score { get; set; }
 	}
 
 	internal sealed class Filter
