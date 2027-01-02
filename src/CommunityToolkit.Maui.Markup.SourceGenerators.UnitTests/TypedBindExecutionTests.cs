@@ -1,3 +1,5 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using NUnit.Framework;
 
 namespace CommunityToolkit.Maui.Markup.SourceGenerators.UnitTests;
@@ -51,6 +53,41 @@ class TypedBindExecutionTests
 			Assert.That(generated, Is.EqualTo([
 				"secret>2", "name>2", "name>2", "keyword>2", "0>2", "name>2", "name>2", "name>2",
 				"point>2", "maybe>maybe", "True>True", "title>2", "initial>initial", "old>2"]));
+		}
+	}
+
+	// .NET MAUI's SetBinding writes in all of these, although Markup's generator can't resolve the call: it doesn't see what another generator adds
+	[TestCase("SearchEntry.BindTwoWay(Entry.TextProperty, static (Page page) => page.Search, source: this).Text = \"typed\"; return Search;", "typed", TestName = "ControlNamedInXaml")]
+	[TestCase("SearchEntry.BindTwoWay(static (Page page) => page.Search, source: this).Text = \"typed\"; return Search;", "typed", TestName = "DefaultPropertyOfAControlNamedInXaml")]
+	[TestCase("new RatingEntry().Stars(3).BindTwoWay(static (Page page) => page.Search, source: this).Text = \"typed\"; return Search;", "typed", TestName = "AfterAGeneratedMethod")]
+	[TestCase("var entry = new RatingEntry().Stars(3); entry.BindTwoWay(static (Page page) => page.Search, source: this).Text = \"typed\"; return Search;", "typed", TestName = "AfterAGeneratedMethodThroughALocal")]
+	[TestCase("new RatingEntry().BindTwoWay(RatingEntry.StarsProperty, static (Page page) => page.Rating, source: this).Stars = 5; return $\"{Rating}\";", "5", TestName = "GeneratedControlProperty")]
+	[TestCase("new RatingEntry().BindTwoWay(RatingEntry.StarsProperty, static (Page page) => page.Rating, convert: static (int rating) => rating, convertBack: static (int stars) => stars + 1, source: this).Stars = 5; return $\"{Rating}\";", "6", TestName = "GeneratedControlPropertyWithConverters")]
+	[TestCase("SearchEntry.BindTwoWay(source: this, sourceProperty: static (Page page) => page.Rating, targetProperty: RatingEntry.StarsProperty).Stars = 5; return $\"{Rating}\";", "5", TestName = "GeneratedPropertyOfAControlNamedInXaml")]
+	[TestCase("new RatingEntry().Bind(RatingEntry.StarsProperty, static (Page page) => page.Rating, source: this).BindTwoWay(Entry.TextProperty, static (Page page) => page.Search, source: this).Text = \"typed\"; return Search;", "typed", TestName = "AfterABindOfAGeneratedProperty")]
+	public void OwnPrivateSetterBesideWhatAnotherGeneratorAdds_IsWritten(string body, string expected)
+	{
+		foreach (var optimizationLevel in new[] { OptimizationLevel.Debug, OptimizationLevel.Release })
+		{
+			// Arrange
+			var compilation = TypedBindHost.CreateCompilation(null, ("Cases.cs", TypedBindOtherGenerator.CreatePage(body)));
+			compilation = compilation.WithOptions(compilation.Options.WithOptimizationLevel(optimizationLevel));
+			CSharpGeneratorDriver.Create([new TypedBindOtherGenerator().AsSourceGenerator()], parseOptions: TypedBindHost.ParseOptions)
+				.RunGeneratorsAndUpdateCompilation(compilation, out var withoutInterceptors, out _);
+
+			// Act
+			var (output, sources) = TypedBindHost.Run(compilation, otherGenerators: new TypedBindOtherGenerator().AsSourceGenerator());
+			var runTime = TypedBindHost.Execute(withoutInterceptors)["Edit"];
+			var generated = TypedBindHost.Execute(output)["Edit"];
+
+			// Assert
+			using (Assert.EnterMultipleScope())
+			{
+				Assert.That(TypedBindHost.GetProblems(output), Is.Empty, $"{optimizationLevel}");
+				Assert.That(TypedBindHost.CountInterceptedCalls(sources), Is.EqualTo(1), $"{optimizationLevel}");
+				Assert.That(runTime, Is.Not.EqualTo(expected), $"{optimizationLevel}");
+				Assert.That(generated, Is.EqualTo(expected), $"{optimizationLevel}");
+			}
 		}
 	}
 

@@ -35,15 +35,16 @@ static class TypedBindHost
 		return compilation.WithOptions(compilation.Options.WithOptimizationLevel(OptimizationLevel.Debug));
 	}
 
-	public static GeneratorDriver CreateDriver(CSharpParseOptions? parseOptions = null) => CSharpGeneratorDriver.Create(
-		[new TypedBindGenerator().AsSourceGenerator()],
+	public static GeneratorDriver CreateDriver(CSharpParseOptions? parseOptions = null, params IEnumerable<ISourceGenerator> otherGenerators) => CSharpGeneratorDriver.Create(
+		[new TypedBindGenerator().AsSourceGenerator(), .. otherGenerators],
 		parseOptions: parseOptions ?? ParseOptions,
 		driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackIncrementalGeneratorSteps: true));
 
-	public static (Compilation Output, IReadOnlyList<GeneratedSourceResult> Sources) Run(Compilation compilation, CSharpParseOptions? parseOptions = null)
+	// Only the sources of Markup's binding generator are returned
+	public static (Compilation Output, IReadOnlyList<GeneratedSourceResult> Sources) Run(Compilation compilation, CSharpParseOptions? parseOptions = null, params IEnumerable<ISourceGenerator> otherGenerators)
 	{
-		var driver = CreateDriver(parseOptions).RunGeneratorsAndUpdateCompilation(compilation, out var output, out _);
-		var result = driver.GetRunResult().Results.Single();
+		var driver = CreateDriver(parseOptions, otherGenerators).RunGeneratorsAndUpdateCompilation(compilation, out var output, out _);
+		var result = driver.GetRunResult().Results[0];
 
 		using (Assert.EnterMultipleScope())
 		{

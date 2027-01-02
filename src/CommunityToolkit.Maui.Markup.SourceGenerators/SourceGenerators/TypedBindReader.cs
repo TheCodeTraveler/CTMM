@@ -10,6 +10,10 @@ static class TypedBindReader
 	static readonly SymbolDisplayFormat typeFormat = SymbolDisplayFormat.FullyQualifiedFormat.WithMiscellaneousOptions(
 		SymbolDisplayFormat.FullyQualifiedFormat.MiscellaneousOptions | SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
 
+	// Stand in for what has no type here. They only have to satisfy BindTwoWay's parameters
+	static readonly ExpressionSyntax anyControl = SyntaxFactory.ParseExpression("default(global::Microsoft.Maui.Controls.BindableObject)!");
+	static readonly ExpressionSyntax anyControlProperty = SyntaxFactory.ParseExpression("default(global::Microsoft.Maui.Controls.BindableProperty)!");
+
 	public static TypedBindCallModel? Read(InvocationExpressionSyntax call, SemanticModel model, CancellationToken token) =>
 		Read(call, TypedBindSyntax.IsTwoWayCall(call), model, token);
 
@@ -39,8 +43,14 @@ static class TypedBindReader
 	{
 		if (!InterceptorSupport.IsEnabled(call.SyntaxTree.Options)
 			|| (!isTwoWay && IsDebugBuild(model.Compilation))
-			|| !CanGain(call, isTwoWay, model, token)
-			|| model.GetSymbolInfo(call, token).Symbol is not IMethodSymbol symbol)
+			|| !CanGain(call, isTwoWay, model, token))
+		{
+			return null;
+		}
+
+		var resolvedSymbol = model.GetSymbolInfo(call, token).Symbol as IMethodSymbol;
+		var symbol = resolvedSymbol is null && isTwoWay ? ResolveWithoutUnknownTypes(call, model, token) : resolvedSymbol;
+		if (symbol is null)
 		{
 			return null;
 		}
@@ -55,7 +65,7 @@ static class TypedBindReader
 		var interceptor = CreateInterceptor(method, parameter => ReadGetterTypes(parameter) is var (contextType, sourceType)
 			&& FindArgument(call, symbol, parameter.Name) is ExpressionSyntax argument
 			&& TypedBindSyntax.WithoutParentheses(argument) is LambdaExpressionSyntax lambda
-				? ReadGetter(lambda, contextType, sourceType, symbol, isTwoWay, model, token)
+				? ReadGetter(lambda, contextType, sourceType, symbol, isTwoWay, isSetterOnly: resolvedSymbol is null, model, token)
 				: null);
 
 		if (interceptor.Parameters.All(static parameter => parameter.Getter is null) || model.GetInterceptableLocation(call, token) is not InterceptableLocation location)
@@ -65,6 +75,46 @@ static class TypedBindReader
 
 		return new(call.SyntaxTree.FilePath, location.GetInterceptsLocationAttributeSyntax(), interceptor);
 	}
+
+	// Another generator can add the control's field, a method before this call or the control's property, such as for x:Name or [BindableProperty].
+	// .NET MAUI writes in such a call too. BindTwoWay is generic over the control, so neither type decides the method or has to be named.
+	static IMethodSymbol? ResolveWithoutUnknownTypes(InvocationExpressionSyntax call, SemanticModel model, CancellationToken token)
+	{
+		if (call.Expression is not MemberAccessExpressionSyntax access)
+		{
+			return null;
+		}
+
+		var replacements = new Dictionary<ExpressionSyntax, ExpressionSyntax>();
+		if (IsTypeUnknown(access.Expression, model, token))
+		{
+			replacements.Add(access.Expression, anyControl);
+		}
+
+		if (FindTargetProperty(call) is ExpressionSyntax targetProperty && IsTypeUnknown(targetProperty, model, token))
+		{
+			replacements.Add(targetProperty, anyControlProperty);
+		}
+
+		// The call may run a BindTwoWay of the app's own, and an interceptor for any other method breaks the build
+		if (replacements.Count is 0 || model.Compilation.ContainsSymbolsWithName("BindTwoWay", SymbolFilter.Member, token))
+		{
+			return null;
+		}
+
+		var resolvableCall = call.ReplaceNodes(replacements.Keys, (original, _) => replacements[original]);
+
+		return model.GetSpeculativeSymbolInfo(call.SpanStart, resolvableCall, SpeculativeBindingOption.BindAsExpression).Symbol as IMethodSymbol;
+	}
+
+	static bool IsTypeUnknown(ExpressionSyntax expression, SemanticModel model, CancellationToken token) =>
+		model.GetTypeInfo(expression, token).Type is null or IErrorTypeSymbol;
+
+	static ExpressionSyntax? FindTargetProperty(InvocationExpressionSyntax call) => call.ArgumentList.Arguments
+		.FirstOrDefault(static argument => argument.NameColon is NameColonSyntax name
+			? name.Name.Identifier.ValueText is "targetProperty"
+			: TypedBindSyntax.WithoutParentheses(argument.Expression) is not LambdaExpressionSyntax)
+		?.Expression;
 
 	static InterceptorModel CreateInterceptor(IMethodSymbol method, Func<IParameterSymbol, GetterModel?> readGetter) => new(
 		method.ReturnType.ToDisplayString(typeFormat),
@@ -140,7 +190,7 @@ static class TypedBindReader
 		return null;
 	}
 
-	static GetterModel? ReadGetter(LambdaExpressionSyntax lambda, ITypeSymbol contextParameter, ITypeSymbol sourceParameter, IMethodSymbol symbol, bool isTwoWay, SemanticModel model, CancellationToken token)
+	static GetterModel? ReadGetter(LambdaExpressionSyntax lambda, ITypeSymbol contextParameter, ITypeSymbol sourceParameter, IMethodSymbol symbol, bool isTwoWay, bool isSetterOnly, SemanticModel model, CancellationToken token)
 	{
 		var compilation = model.Compilation;
 		var enclosingSymbol = model.GetEnclosingSymbol(lambda.SpanStart, token);
@@ -160,7 +210,8 @@ static class TypedBindReader
 		var sourceType = Substitute(sourceParameter);
 
 		// The run-time path already reads a single member without compiling anything
-		if (path.Count is 1
+		if (isSetterOnly
+			|| path.Count is 1
 			|| IsDebugBuild(compilation)
 			|| !CanBeNamed(contextType, compilation)
 			|| !CanBeNamed(sourceType, compilation)

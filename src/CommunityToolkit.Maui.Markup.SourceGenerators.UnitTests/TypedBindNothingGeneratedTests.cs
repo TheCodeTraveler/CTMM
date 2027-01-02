@@ -74,6 +74,52 @@ class TypedBindNothingGeneratedTests
 		}
 	}
 
+	// The control's type is unknown to Markup's generator, and there is nothing that generated code would do for these calls
+	[TestCase("SearchEntry.Bind(Entry.TextProperty, static (Page page) => page.Search, mode: BindingMode.TwoWay, source: this)", TestName = "BindOfAControlNamedInXaml")]
+	[TestCase("SearchEntry.Bind(Entry.TextProperty, static (Page page) => page.Place.Name, source: this)", TestName = "NestedGetterOfAControlNamedInXaml")]
+	[TestCase("SearchEntry.BindTwoWay(Entry.TextProperty, static (Page page) => page.Title2, source: this)", TestName = "PublicSetterOfAControlNamedInXaml")]
+	[TestCase("SearchEntry.BindTwoWay(Entry.TextProperty, static (Page page) => page.Place.Name, source: this)", TestName = "NestedPublicSetterOfAControlNamedInXaml")]
+	public void CallOnAControlThatAnotherGeneratorAdds_GainsNothing_GeneratesNothing(string call)
+	{
+		// Arrange
+		var compilation = TypedBindHost.CreateCompilation(null, ("Cases.cs", TypedBindOtherGenerator.CreatePage($"{call}; return Search;")));
+
+		// Act
+		var (output, sources) = TypedBindHost.Run(compilation, otherGenerators: new TypedBindOtherGenerator().AsSourceGenerator());
+
+		// Assert
+		using (Assert.EnterMultipleScope())
+		{
+			Assert.That(TypedBindHost.GetProblems(output), Is.Empty);
+			Assert.That(sources, Is.Empty);
+		}
+	}
+
+	// An interceptor for Markup's method wouldn't compile where the call runs the app's own
+	[Test]
+	public void AppWithItsOwnBindTwoWay_ControlThatAnotherGeneratorAdds_GeneratesNothing()
+	{
+		// Arrange
+		const string ownMethod =
+			"""
+			public static class AppExtensions
+			{
+				public static Entry BindTwoWay<TSource>(this Entry entry, System.Linq.Expressions.Expression<Func<Page, TSource>> sourceProperty, BindingSource<Page>? source = null) => entry;
+			}
+			""";
+		var compilation = TypedBindHost.CreateCompilation(null, ("Cases.cs", TypedBindOtherGenerator.CreatePage("SearchEntry.BindTwoWay(static (Page page) => page.Search, source: this); return Search;", ownMethod)));
+
+		// Act
+		var (output, sources) = TypedBindHost.Run(compilation, otherGenerators: new TypedBindOtherGenerator().AsSourceGenerator());
+
+		// Assert
+		using (Assert.EnterMultipleScope())
+		{
+			Assert.That(TypedBindHost.GetProblems(output), Is.Empty);
+			Assert.That(sources, Is.Empty);
+		}
+	}
+
 	[TestCase("BindTwoWay", true)]
 	[TestCase("Bind", false)]
 	public void OwnPrivateSetterThroughAStruct_IsOnlyPassedOnByBindTwoWay(string methodName, bool isPassedOn)

@@ -6,6 +6,7 @@ using CommunityToolkit.Maui.Markup.UnitTests.Mocks;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
+using Microsoft.CodeAnalysis.Text;
 using NUnit.Framework;
 
 namespace CommunityToolkit.Maui.Markup.Analyzers.UnitTests;
@@ -32,7 +33,21 @@ public class TypedBindingWriteBackGeneratorTests(OptimizationLevel optimizationL
 		"return new Entry().BindTwoWay(static (ProfilePage page) => page.Status, source: this);",
 		"return new Entry().TextCenter().BindTwoWay(static (ProfilePage page) => page.Search, source: this);",
 		"return new RatingEntry().BindTwoWay(static (ProfilePage page) => page.Search, source: this).Stars(3);",
+		"return new RatingEntry().Stars(3).BindTwoWay(static (ProfilePage page) => page.Search, source: this);",
+		"return new RatingEntry().Stars(3).BindTwoWay(static (ProfilePage page) => page.Status, source: this);",
+		"var entry = new RatingEntry().Stars(3); return entry.BindTwoWay(static (ProfilePage page) => page.Search, source: this);",
+		"return NamedInXaml.BindTwoWay(static (ProfilePage page) => page.Search, source: this);",
+		"return NamedInXaml.BindTwoWay(Entry.TextProperty, static (ProfilePage page) => page.Self.Search, source: this);",
+		"return new RatingEntry().Bind(RatingEntry.AddedPlaceholderProperty, static (ProfilePage page) => page.GetOnly, source: this).BindTwoWay(static (ProfilePage page) => page.Search, source: this);",
 		"Entry? entry = new(); return entry?.BindTwoWay(static (ProfilePage page) => page.Search, source: this)!;"
+	];
+
+	// Apart from the others, because MCTM010 can't know the default mode of a property that another generator adds
+	static readonly string[] writtenCallsOfAGeneratedControlProperty =
+	[
+		"return new RatingEntry().BindTwoWay(RatingEntry.AddedTextProperty, static (ProfilePage page) => page.Search, source: this);",
+		"return new RatingEntry().BindTwoWay(RatingEntry.AddedTextProperty, static (ProfilePage page) => page.Search, convert: static search => search, convertBack: static text => text, source: this);",
+		"return new RatingEntry().BindTwoWay(source: this, sourceProperty: static (ProfilePage page) => page.Search, targetProperty: RatingEntry.AddedTextProperty);"
 	];
 
 	static readonly string[] onlyReadCalls =
@@ -40,15 +55,16 @@ public class TypedBindingWriteBackGeneratorTests(OptimizationLevel optimizationL
 		"return new Entry().BindTwoWay(static (SamePage page) => page.Search, source: this);",
 		"System.Linq.Expressions.Expression<Func<ProfilePage, string?>> getSearch = static page => page.Search; return new Entry().BindTwoWay(getSearch, source: this);",
 		"BindingSource<ProfilePage>? source = this; return new Entry().BindTwoWay(Entry.TextProperty, page => page.Search, source: source);",
-		"return new RatingEntry().Stars(3).BindTwoWay(static (ProfilePage page) => page.Search, source: this);",
-		"return new RatingEntry().Stars(3).BindTwoWay(static (ProfilePage page) => page.Status, source: this);",
-		"var entry = new RatingEntry().Stars(3); return entry.BindTwoWay(static (ProfilePage page) => page.Search, source: this);",
-		"return NamedInXaml.BindTwoWay(static (ProfilePage page) => page.Search, source: this);",
 		"return new Entry().BindTwoWay(static (ProfilePage page) => page.Search, source: AddedByAGenerator);",
-		"return new Entry().BindTwoWay(static (ProfilePage page) => page.AddedByAGenerator.Search, source: this);"
+		"return new Entry().BindTwoWay(static (ProfilePage page) => page.AddedByAGenerator.Search, source: this);",
+		"return NamedInXaml.BindTwoWay(static (SamePage page) => page.Search, source: this);",
+		"System.Linq.Expressions.Expression<Func<ProfilePage, string?>> getSearch = static page => page.Search; return NamedInXaml.BindTwoWay(getSearch, source: this);",
+		"return NamedInXaml.BindTwoWay(static (ProfilePage page) => page.Search, source: AddedByAGenerator);",
+		"return NamedInXaml.BindTwoWay(static (ProfilePage page) => page.AddedByAGenerator.Search, source: this);"
 	];
 
 	[TestCaseSource(nameof(writtenCalls))]
+	[TestCaseSource(nameof(writtenCallsOfAGeneratedControlProperty))]
 	public async Task BindTwoWay_GeneratedCodeWritesTheOwnSetter_ReportsNothing(string call)
 	{
 		// Act
@@ -79,6 +95,7 @@ public class TypedBindingWriteBackGeneratorTests(OptimizationLevel optimizationL
 	}
 
 	[TestCaseSource(nameof(writtenCalls))]
+	[TestCaseSource(nameof(writtenCallsOfAGeneratedControlProperty))]
 	public async Task BindTwoWay_ProjectWithoutTheInterceptorsNamespace_ReportsMCTM012(string call)
 	{
 		// Act
@@ -116,6 +133,22 @@ public class TypedBindingWriteBackGeneratorTests(OptimizationLevel optimizationL
 		}
 	}
 
+	[Test]
+	public async Task Bind_TwoWayOnAPropertyThatAnotherGeneratorAdds_AdvisesBindTwoWay()
+	{
+		// Act
+		var result = await GenerateAnalyzeAndEdit("return new RatingEntry().Bind(RatingEntry.AddedTextProperty, static (ProfilePage page) => page.Search, mode: BindingMode.TwoWay, source: this);");
+
+		// Assert
+		using (Assert.EnterMultipleScope())
+		{
+			Assert.That(result.IsEditWritten, Is.False);
+			Assert.That(result.BuildMessages, Has.Length.EqualTo(1));
+			Assert.That(result.BuildMessages[0], Does.StartWith("MCTM010: ").And.EndsWith("Use BindTwoWay, pass a setter, or only read with mode: BindingMode.OneWay."));
+			Assert.That(result.EditorMessages, Is.EqualTo(result.BuildMessages));
+		}
+	}
+
 	[TestCase("return new Entry().BindTwoWay(static (ProfilePage page) => page.GetOnly, source: this);", "'GetOnly': it has no setter")]
 	[TestCase("return new Entry().BindTwoWay(static (ProfilePage page) => page.Init, source: this);", "'Init': its setter is init-only")]
 	[TestCase("return new Entry().BindTwoWay(static (SearchViewModel vm) => vm.Query, source: new SearchViewModel());", "'Query': its setter is private")]
@@ -133,6 +166,32 @@ public class TypedBindingWriteBackGeneratorTests(OptimizationLevel optimizationL
 			Assert.That(result.BuildMessages, Has.Length.EqualTo(1));
 			Assert.That(result.BuildMessages[0], Does.StartWith("MCTM012: ").And.EndsWith($"{problem}. Give it a setter that this code can use, or use Bind to only read it."));
 			Assert.That(result.EditorMessages, Is.EqualTo(result.BuildMessages));
+		}
+	}
+
+	[Test]
+	public async Task BindTwoWay_AfterTheMCTM007FixCallsAGeneratedMethod_StillWritesTheOwnSetter()
+	{
+		// Arrange
+		const string initializerCall = "return new RatingEntry { Stars = 3 }.BindTwoWay(static (ProfilePage page) => page.Search, source: this);";
+		const string fixedCall = "return new RatingEntry().Stars(3).BindTwoWay(static (ProfilePage page) => page.Search, source: this);";
+		using var workspace = await ObjectInitializerWorkspace.CreateAsync(
+			SourceText.From(CreatePage(initializerCall)),
+			SourceText.From(basePage),
+			SourceText.From("global using global::Microsoft.Maui.Controls;"));
+		await ObjectInitializerWorkspace.AddGeneratedDocumentsAsync(workspace, new GenerateMarkupExtensionsGenerator());
+
+		// Act
+		await ObjectInitializerWorkspace.FixAllAsync(workspace);
+		var fixedPage = await workspace.CurrentSolution.Projects.Single().Documents.First().GetTextAsync(TestContext.CurrentContext.CancellationToken);
+		var result = await GenerateAnalyzeAndEdit(fixedCall);
+
+		// Assert
+		using (Assert.EnterMultipleScope())
+		{
+			Assert.That(fixedPage.ToString(), Does.Contain(fixedCall));
+			Assert.That(result.IsEditWritten, Is.True);
+			Assert.That(result.BuildMessages, Is.Empty);
 		}
 	}
 
@@ -159,7 +218,7 @@ public class TypedBindingWriteBackGeneratorTests(OptimizationLevel optimizationL
 
 		var library = CSharpCompilation.Create(
 			"Library",
-			[Parse("namespace Library { public class BasePage : Microsoft.Maui.Controls.ContentPage { public string? Status { get; protected set; } } }", "/library/BasePage.cs")],
+			[Parse(basePage, "/library/BasePage.cs")],
 			references,
 			options);
 		using var libraryImage = Emit(library);
@@ -215,7 +274,9 @@ public class TypedBindingWriteBackGeneratorTests(OptimizationLevel optimizationL
 		return isEditWritten;
 	}
 
-	// Markup's generator doesn't see what another one adds, such as the property for an x:Name.
+	const string basePage = "namespace Library { public class BasePage : Microsoft.Maui.Controls.ContentPage { public string? Status { get; protected set; } } }";
+
+	// Markup's generator doesn't see what another one adds, such as the property for an x:Name or the field of a bindable property.
 	const string addedByAnotherGenerator =
 		"""
 		namespace Sample;
@@ -224,6 +285,12 @@ public class TypedBindingWriteBackGeneratorTests(OptimizationLevel optimizationL
 		{
 			public ProfilePage AddedByAGenerator => this;
 			public Microsoft.Maui.Controls.Entry NamedInXaml { get; } = new();
+		}
+
+		partial class RatingEntry
+		{
+			public static readonly Microsoft.Maui.Controls.BindableProperty AddedTextProperty = Microsoft.Maui.Controls.Entry.TextProperty;
+			public static readonly Microsoft.Maui.Controls.BindableProperty AddedPlaceholderProperty = Microsoft.Maui.Controls.Entry.PlaceholderProperty;
 		}
 		""";
 
@@ -268,7 +335,7 @@ public class TypedBindingWriteBackGeneratorTests(OptimizationLevel optimizationL
 				public string? Query { get; private set; }
 			}
 
-			public class RatingEntry : Entry
+			public partial class RatingEntry : Entry
 			{
 				public static readonly BindableProperty StarsProperty = BindableProperty.Create(nameof(Stars), typeof(int), typeof(RatingEntry), 0);
 
