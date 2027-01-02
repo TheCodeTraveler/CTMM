@@ -92,8 +92,7 @@ sealed partial class SwipeAndRefreshPage : BaseContentPage<SwipeAndRefreshViewMo
 		// Windows doesn't show a SwipeItemView, so there Archive is a SwipeItem
 		var archiveItemForWindows = new SwipeItem()
 			.Text("Archive", Colors.White)
-			.IconImageSource(CreateIcon(IconConstants.Archive))
-			.IconColor(Colors.White)
+			.IconImageSource(CreateIcon(IconConstants.Archive).Color(Colors.White))
 			.BackgroundColor(light: archiveBackgroundColorLight, dark: archiveBackgroundColorDark);
 
 		// Hidden until the app has a spam folder
