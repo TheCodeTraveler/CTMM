@@ -81,9 +81,41 @@ Other codes from 78 to 92 are failures of the device or the tools. Windows, Andr
 
 On CI, a failure of the device or the tools (78, 81, 83, 84, 86 and 88 to 92) is retried once. A failed test, a crash of your app, a hang and missing results are never retried. Every retry shows in the summary, and the first attempt's files stay in `attempt-1`.
 
+## Code coverage
+
+`-Coverage` measures which lines of `CommunityToolkit.Maui.Markup` the device tests run, with [coverlet](https://github.com/coverlet-coverage/coverlet):
+
+```shell
+pwsh eng/devices/catalyst.ps1 -Configuration Release -Coverage    # also ios.ps1, android.ps1 and windows.ps1
+```
+
+`run.ps1` has no `-Coverage`: set the variable `DEVICE_TEST_COVERAGE` to `true` instead.
+
+The script builds the library, instruments a copy of it, puts that copy in place of the library's build output and builds the app with it. After the tests it writes `<Results>/coverage/<name of the Results folder>.cobertura.xml`, such as `maccatalyst.cobertura.xml`, and puts the original assembly back. coverlet's log is `coverlet.log` in the same folder.
+
+* A `-Coverage` run builds the app itself, also with `-Target testOnly`: the coverlet process that instrumented the library writes the report, so it must still run when the tests have run.
+* The app keeps the instrumented assembly until it's built again.
+* The headless runner writes what ran (`CoverageRecorder` in `CommunityToolkit.Maui.Markup.DeviceTests.Runners`), because the apps end without the process exit at which coverlet would write it.
+
+In CI, a job without its coverage report fails, also when every test passed: rerun the job. On your computer, such a run only shows a warning. Three things fail it there too:
+
+* A failed build of the instrumented app, as any failed build does.
+* On Android, iOS and Mac Catalyst, a `dotnet tool restore` that can't restore coverlet, because XHarness is in the same tool manifest.
+* On Android, a failed copy of the coverage files from the device (84). On Android 11 (API 30) the copy never works, so don't collect coverage there.
+
+To merge a device report with the unit tests' report, pass both folders to `eng/coverage-report.ps1`:
+
+```shell
+pwsh eng/coverage-report.ps1 -Report artifacts/coverage,artifacts/device-tests/maccatalyst/coverage
+```
+
 ## CI
 
-`.github/workflows/device-tests.yml` runs on every pull request: Android, the iOS simulator, Mac Catalyst and Windows, packaged and unpackaged. Require its check `Device Tests` in your ruleset. You can also start it by hand with a filter.
+The `Build` workflow (`dotnet-build.yml`) runs `.github/workflows/device-tests.yml` as its `Device Tests` job, on pushes and pull requests to `main`: Android, the iOS simulator, Mac Catalyst and Windows, packaged and unpackaged. Require the check `Device Tests / Device Tests` in your ruleset. It fails when any platform's tests fail.
+
+Each platform collects coverage, and the `Code Coverage` job merges it with the unit tests' coverage into one report: its job summary and the `code-coverage-report` artifact.
+
+You can also start the `Device Tests` workflow by hand with a filter. A run by hand collects no coverage.
 
 `.github/workflows/shared.env` names the .NET workload set and its Xcode. Change the two together. If `global.json` names a workload set too, keep them the same: this workflow uses the one in `shared.env`.
 

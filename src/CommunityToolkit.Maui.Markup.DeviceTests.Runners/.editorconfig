@@ -1,3 +1,7 @@
 # Copied code, used as it is: the repo's formatting and style rules leave it alone.
 [*.cs]
 generated_code = true
+
+# Not copied from dotnet/maui (see the header of the file): the repo's analyzers apply.
+[CoverageRecorder.cs]
+generated_code = false

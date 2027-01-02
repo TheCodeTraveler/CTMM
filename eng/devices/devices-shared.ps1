@@ -427,7 +427,9 @@ function Initialize-DeviceTestRun {
         [bool]$TestFilterIsBound,
         [string]$Timeout,
         [string]$LaunchTimeout,
-        [int]$InfraRetries
+        [int]$InfraRetries,
+        [bool]$Coverage,
+        [bool]$CoverageIsBound
     )
 
     $projects = Resolve-DeviceTestProjects -Project $Project
@@ -446,6 +448,10 @@ function Initialize-DeviceTestRun {
         }
     }
 
+    if (-not $CoverageIsBound) {
+        $Coverage = $env:DEVICE_TEST_COVERAGE -eq 'true'
+    }
+
     $context = New-Object PSObject -Property @{
         Platform        = $Platform
         Leg             = $Leg
@@ -460,6 +466,7 @@ function Initialize-DeviceTestRun {
         LaunchTimeout   = $LaunchTimeout
         LaunchSeconds   = (ConvertTo-DeviceTestSeconds -TimeSpan $LaunchTimeout -Name 'LaunchTimeout')
         InfraRetries    = $InfraRetries
+        Coverage        = $Coverage
         BuildFailures   = @{}
         Builds          = (New-Object System.Collections.ArrayList)
         Verdicts        = (New-Object System.Collections.ArrayList)
@@ -476,6 +483,9 @@ function Initialize-DeviceTestRun {
     Write-Host "Results:       $($context.Results)"
     Write-Host "Binlogs:       $($context.BinlogDir)"
     Write-Host "Timeouts:      run $Timeout, launch $LaunchTimeout, infra retries $InfraRetries"
+    if ($Coverage -and $Target -ne 'buildOnly') {
+        Write-Host "Coverage:      the library instrumented with coverlet, report in $(Join-Path $context.Results 'coverage')"
+    }
 
     return $context
 }
@@ -589,25 +599,6 @@ function Invoke-DeviceTestBuild {
 
     Write-Host "Built $label in $([int]$stopwatch.Elapsed.TotalSeconds) s"
     return $true
-}
-
-function Invoke-DeviceTestAppBuilds {
-    param(
-        [Parameter(Mandatory = $true)]$Context,
-        [Parameter(Mandatory = $true)][string]$Platform,
-        [string[]]$Property = @(),
-        [string[]]$BuildArgs = @(),
-        [string]$Command = 'build'
-    )
-
-    if ($Context.Target -eq 'testOnly') {
-        return
-    }
-
-    foreach ($item in $Context.Projects) {
-        $framework = Get-DeviceTestTargetFramework -Project $item -Platform $Platform
-        [void](Invoke-DeviceTestBuild -Context $Context -Project $item -TargetFramework $framework -Command $Command -BuildArgs $BuildArgs -Property $Property)
-    }
 }
 
 function Add-DeviceTestVerdict {

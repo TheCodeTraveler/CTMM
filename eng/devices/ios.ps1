@@ -54,6 +54,11 @@ param(
     # Retries for infrastructure failures only. Defaults to 1 on CI and 0 locally.
     [int]$InfraRetries = -1,
 
+    # Collect code coverage of the library with coverlet: the app is built with the instrumented assembly (a -Target testOnly run
+    # builds it too), and <Results>/coverage/<Results folder name>.cobertura.xml gets the report. Defaults to $env:DEVICE_TEST_COVERAGE,
+    # which only the CI jobs set.
+    [switch]$Coverage,
+
     # Use this existing simulator instead of creating one.
     [string]$Udid,
 
@@ -82,6 +87,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'devices-shared.ps1')
+. (Join-Path $PSScriptRoot 'devices-coverage.ps1')
 
 # simctl talks to CoreSimulatorService, which can take minutes to answer on a busy CI runner (3 cores): the first device listing loads every
 # simulator of the runner image, and a create or a delete waits for the service. Every simctl call therefore has a timeout, and no simctl
@@ -308,6 +314,7 @@ function Get-AppExecutableName {
 
 $exitCode = 71
 $simulator = $null
+$coverageSession = $null
 try {
     if (-not $IsMacOS) {
         throw (New-Object System.ArgumentException 'iOS device tests need macOS with Xcode.')
@@ -315,12 +322,13 @@ try {
 
     $context = Initialize-DeviceTestRun -Platform 'ios' -Leg 'ios' -Target $Target -Project $Project -Configuration $Configuration `
         -Results $Results -BinlogDir $BinlogDir -TestFilter $TestFilter -TestFilterIsBound $PSBoundParameters.ContainsKey('TestFilter') `
-        -Timeout $Timeout -LaunchTimeout $LaunchTimeout -InfraRetries $InfraRetries
+        -Timeout $Timeout -LaunchTimeout $LaunchTimeout -InfraRetries $InfraRetries `
+        -Coverage $Coverage.IsPresent -CoverageIsBound $PSBoundParameters.ContainsKey('Coverage')
 
     $runtimeIdentifier = "iossimulator-$(Get-DeviceTestHostArchitecture)"
     $buildProperties = @("RuntimeIdentifier=$runtimeIdentifier", 'CodesignRequireProvisioningProfile=false')
 
-    Invoke-DeviceTestAppBuilds -Context $context -Platform 'ios' -Property $buildProperties -BuildArgs $BuildArgs
+    $coverageSession = Invoke-DeviceTestAppBuilds -Context $context -Platform 'ios' -Target $Target -Property $buildProperties -BuildArgs $BuildArgs
 
     if ($Target -ne 'buildOnly') {
         Invoke-DeviceTestToolRestore
@@ -410,7 +418,7 @@ try {
                 $launchStarted = [datetime]::UtcNow.AddSeconds(-5)
                 $verdict = Invoke-AppleDeviceTests -Context $context -Project $item -Platform 'ios' -RuntimeIdentifier $runtimeIdentifier `
                     -XHarnessTarget 'ios-simulator-64' -Device $simulator.Udid -XcodeRoot $xcodeRoot `
-                    -ExtraArguments $XHarnessArgs `
+                    -ExtraArguments ($XHarnessArgs + (Get-DeviceTestCoverageArguments -Session $coverageSession -Project $item)) `
                     -BeforeRetry {
                         if ($simulator.Created) {
                             [void](Invoke-Simctl -ArgumentList @('shutdown', $simulator.Udid))
@@ -439,6 +447,9 @@ try {
             New-Item -ItemType Directory -Force -Path $verdict.Directory | Out-Null
             Add-DeviceTestVerdict -Context $context -Verdict $verdict
         }
+
+        Complete-DeviceTestCoverage -Session $coverageSession
+        $coverageSession = $null
     }
 
     $exitCode = Complete-DeviceTestRun -Context $context
@@ -447,6 +458,9 @@ catch {
     $exitCode = Write-DeviceTestException $_
 }
 finally {
+    # Only when an error stopped the run: reports the coverage recorded so far and puts the original library assembly back.
+    Complete-DeviceTestCoverage -Session $coverageSession
+
     if ($null -ne $simulator -and -not $KeepDevice) {
         if ($simulator.Created) {
             Remove-Simulator -Identifier $simulator.Udid

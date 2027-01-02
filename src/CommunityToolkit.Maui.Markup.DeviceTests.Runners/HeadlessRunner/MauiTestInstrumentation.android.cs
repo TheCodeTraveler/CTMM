@@ -3,6 +3,7 @@
 // Copyright (c) .NET Foundation and Contributors. Licensed under the MIT License (see LICENSE-dotnet-maui.txt).
 // Change from dotnet/maui: namespaces renamed from Microsoft.Maui.TestUtils.DeviceTests.Runners* to DeviceTests.Runners*.
 // Change from dotnet/maui: moved from HeadlessRunner/Android to HeadlessRunner, with the platform as a suffix of the file name.
+// Change from dotnet/maui: OnStart writes the coverage of the instrumented library (CoverageRecorder) before it finishes, in coverage runs only.
 // Change from dotnet/maui: OnStart starts UiThreadWatchdog, which ends the run when the UI thread stops answering for 90 s.
 // Change from dotnet/maui: OnTestActivityRecreated points the pass at the activity that Android recreated (MauiTestActivity).
 #nullable enable
@@ -83,7 +84,21 @@ namespace DeviceTests.Runners.HeadlessRunner
 
 			CopyFile(bundle);
 
+			FlushCoverage();
+
 			Finish(Result.Ok, bundle);
+		}
+
+		void FlushCoverage()
+		{
+			// Coverage runs pass a folder under the external files directory, which xharness --device-out-folder copies to the host before
+			// it uninstalls the app. Only the system can create the external files directory, so it is requested first.
+			var coverageDirectory = Arguments?.GetString(CoverageRecorder.DirectoryVariable);
+			if (string.IsNullOrEmpty(coverageDirectory))
+				return;
+
+			Context?.GetExternalFilesDir(null);
+			Console.WriteLine(CoverageRecorder.Flush(coverageDirectory));
 		}
 
 		void CopyFile(Bundle bundle)

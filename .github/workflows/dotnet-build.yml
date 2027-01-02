@@ -277,11 +277,18 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # Runs whatever the tests' results, so that a failing build still has a coverage report.
+  # Tag builds only build, sign and publish the packages, so they skip the device tests.
+  device_tests:
+    name: Device Tests
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+    uses: ./.github/workflows/device-tests.yml
+
+  # Runs whatever the tests' results, so that a failing build still has a coverage report. What a called workflow uploads belongs to the run
+  # of the workflow that called it, so this job waits for the whole device_tests job.
   code_coverage:
     name: Code Coverage
     if: ${{ !cancelled() }}
-    needs: [build_library]
+    needs: [build_library, device_tests]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -307,7 +314,7 @@ jobs:
         shell: pwsh
         run: |
           ./eng/coverage-report.ps1 -Report artifacts/coverage -Output artifacts/coverage-report -Note @(
-              'Reports: `ut` is the unit tests, `ut-generators` is the source generator tests and `ut-analyzers` is the analyzer and code fix tests (Release, Windows).',
+              'Reports: `ut` is the unit tests, `ut-generators` is the source generator tests and `ut-analyzers` is the analyzer and code fix tests (Release, Windows). `android`, `ios`, `maccatalyst`, `windows-packaged` and `windows-unpackaged` are the device tests on those platforms (Release).',
               'The generated code of the library build (obj/generated/) counts too: Markup''s generated methods, and MAUI''s binding source generator helper, which the library never calls and the tests do not run.')
 
       - name: Upload coverage report

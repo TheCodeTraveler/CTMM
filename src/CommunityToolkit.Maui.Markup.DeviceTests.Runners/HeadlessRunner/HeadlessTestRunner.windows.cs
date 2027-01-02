@@ -5,6 +5,7 @@
 // Change from dotnet/maui: moved from HeadlessRunner/Windows to HeadlessRunner, with the platform as a suffix of the file name.
 // Change from dotnet/maui: UI.Xaml.Application is fully qualified (the enclosing Microsoft namespace no longer resolves it).
 // Change from dotnet/maui: the run's log goes to TestRunLog (<results>.log next to the results file) as well, with the test that starts and every unhandled exception.
+// Change from dotnet/maui: OnTestsCompleted writes the coverage of the instrumented library (CoverageRecorder), in coverage runs only.
 // Change from dotnet/maui: the assembly path falls back to the base directory when Assembly.Location is empty (NativeAOT).
 #nullable enable
 using System;
@@ -101,6 +102,10 @@ namespace DeviceTests.Runners.HeadlessRunner
 
 				_logger.WriteLine("test-execution-summary" + message);
 				_logger.WriteLine("return-code " + (results.FailedTests == 0 ? 0 : 1));
+
+				var coverage = CoverageRecorder.Flush(CoverageRecorder.ReadDirectoryFile(TestsResultsFinalPath));
+				if (coverage is not null)
+					_logger.WriteLine(coverage);
 			}
 		}
 	}

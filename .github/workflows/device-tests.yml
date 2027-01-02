@@ -1,12 +1,10 @@
 name: Device Tests
 
 # Builds the device test app and runs its tests on every platform with eng/devices/run.ps1, the command that also runs them on a
-# developer's computer (eng/devices/README.md). Require the check "Device Tests" in the ruleset.
-# There is no path filter: a required check that never starts blocks the pull request.
+# developer's computer (eng/devices/README.md). dotnet-build.yml calls this workflow as its "Device Tests" job, so that its
+# "Code Coverage" job can wait for the device tests. Require the check "Device Tests / Device Tests" in the ruleset.
 on:
-    push:
-        branches: [ main ]
-    pull_request:
+    workflow_call:
     workflow_dispatch:
         inputs:
             test-filter:
@@ -25,9 +23,8 @@ on:
 permissions:
     contents: read
 
-concurrency:
-    group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
-    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+# No concurrency group: called from dotnet-build.yml, the Build run's group cancels this workflow with the rest of the run (a group of
+# its own would be the caller's, since github.workflow is the caller's name there, and deadlock with it); a manual run cancels nothing.
 
 env:
     DOTNET_NOLOGO: true
@@ -35,6 +32,10 @@ env:
     TEST_FILTER: ${{ inputs.test-filter }}
     # Both steps of a job use it: the test step looks for the app that the build step made for this configuration.
     DEVICE_TEST_CONFIGURATION: ${{ inputs.configuration || 'Release' }}
+    # A run by hand has no coverage report to merge; in a called workflow the event is the caller's. A job that collects coverage builds
+    # in its test step, not before it: the coverlet process that instrumented the library writes the report, so it must still run then.
+    # A job whose coverage report is missing fails at its upload, so that no platform drops out of the merged report unnoticed: rerun it.
+    DEVICE_TEST_COVERAGE: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
     # The newest Android only, so one job builds and tests. To test more API levels, add entries here; building the app once in a job of
@@ -47,6 +48,7 @@ jobs:
             fail-fast: false
             matrix:
                 include:
+                    # A second entry needs its own -Results folder: the coverage report is named after it, and one would replace the other.
                     # Quoted: the emulator action passes the value to sdkmanager as it is, and YAML would turn 37.0 into 37.
                     -   api-level: '37.2'
         steps:
@@ -124,17 +126,10 @@ jobs:
                 run: sudo rm -rf "$ANDROID_HOME/cmdline-tools"
 
             -   name: Build device test app
-                id: build
+                if: ${{ env.DEVICE_TEST_COVERAGE != 'true' }}
                 run: pwsh ./eng/devices/run.ps1 -Platform android -Target buildOnly -Configuration "$DEVICE_TEST_CONFIGURATION"
 
-            # Google Play requires this of apps that target Android 15 or later. The maui layer brings the check.
-            -   name: Check that the app works with 16 KB memory pages
-                if: hashFiles('eng/check-16kb-pages.cs') != ''
-                shell: bash
-                run: find src/CommunityToolkit.Maui.Markup.DeviceTests -name '*-Signed.apk' -exec dotnet run --file eng/check-16kb-pages.cs -- {} +
-
             -   name: Run device tests
-                if: ${{ !cancelled() && steps.build.outcome == 'success' }}
                 uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
                 with:
                     api-level: ${{ matrix.api-level }}
@@ -151,7 +146,14 @@ jobs:
                     # own shell.
                     script: |
                         avd="${ANDROID_AVD_HOME:-$HOME/.android/avd}"; grep -s '^target=' "$avd/test.ini" "$avd/test.avd/config.ini"; if [ ! -f "$avd/test.ini" ] || grep -qs '^target=android-0$' "$avd/test.ini" "$avd/test.avd/config.ini"; then echo "::error::The AVD in $avd is missing or has target=android-0 (old cmdline-tools)."; exit 1; fi
-                        pwsh ./eng/devices/run.ps1 -Platform android -Target testOnly -Configuration "$DEVICE_TEST_CONFIGURATION" -DeviceId emulator-5554 -Timeout 00:20:00
+                        pwsh ./eng/devices/run.ps1 -Platform android -Target ${{ env.DEVICE_TEST_COVERAGE == 'true' && 'buildAndTest' || 'testOnly' }} -Configuration "$DEVICE_TEST_CONFIGURATION" -DeviceId emulator-5554 -Timeout 00:20:00
+
+            # Google Play requires this of apps that target Android 15 or later. The maui layer brings the check.
+            -   name: Check that the app works with 16 KB memory pages
+                # After the tests, because a coverage run builds the app in their step.
+                if: ${{ !cancelled() && hashFiles('eng/check-16kb-pages.cs') != '' }}
+                shell: bash
+                run: find src/CommunityToolkit.Maui.Markup.DeviceTests -name '*-Signed.apk' -exec dotnet run --file eng/check-16kb-pages.cs -- {} +
 
             -   name: Upload device test results
                 if: always()
@@ -161,6 +163,14 @@ jobs:
                     path: |
                         artifacts/device-tests/
                         artifacts/logs/
+
+            -   name: Upload device test coverage
+                if: ${{ !cancelled() && env.DEVICE_TEST_COVERAGE == 'true' }}
+                uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+                with:
+                    name: coverage-device-tests-android-api${{ matrix.api-level }}
+                    path: artifacts/device-tests/android/coverage/*.cobertura.xml
+                    if-no-files-found: error
 
     device_tests_ios:
         name: Device Tests (iOS Simulator)
@@ -221,10 +231,11 @@ jobs:
                 run: dotnet workload install maui --version ${{ env.DeviceTests_WorkloadSet_Version }}
 
             -   name: Build device test app
+                if: ${{ env.DEVICE_TEST_COVERAGE != 'true' }}
                 run: pwsh ./eng/devices/run.ps1 -Platform ios -Target buildOnly -Configuration "$DEVICE_TEST_CONFIGURATION"
 
             -   name: Run device tests
-                run: pwsh ./eng/devices/run.ps1 -Platform ios -Target testOnly -Configuration "$DEVICE_TEST_CONFIGURATION" -Timeout 00:20:00
+                run: pwsh ./eng/devices/run.ps1 -Platform ios -Target ${{ env.DEVICE_TEST_COVERAGE == 'true' && 'buildAndTest' || 'testOnly' }} -Configuration "$DEVICE_TEST_CONFIGURATION" -Timeout 00:20:00
 
             -   name: Upload device test results
                 if: always()
@@ -234,6 +245,14 @@ jobs:
                     path: |
                         artifacts/device-tests/
                         artifacts/logs/
+
+            -   name: Upload device test coverage
+                if: ${{ !cancelled() && env.DEVICE_TEST_COVERAGE == 'true' }}
+                uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+                with:
+                    name: coverage-device-tests-ios
+                    path: artifacts/device-tests/ios/coverage/*.cobertura.xml
+                    if-no-files-found: error
 
     device_tests_maccatalyst:
         name: Device Tests (Mac Catalyst)
@@ -294,10 +313,11 @@ jobs:
                 run: dotnet workload install maui --version ${{ env.DeviceTests_WorkloadSet_Version }}
 
             -   name: Build device test app
+                if: ${{ env.DEVICE_TEST_COVERAGE != 'true' }}
                 run: pwsh ./eng/devices/run.ps1 -Platform maccatalyst -Target buildOnly -Configuration "$DEVICE_TEST_CONFIGURATION"
 
             -   name: Run device tests
-                run: pwsh ./eng/devices/run.ps1 -Platform maccatalyst -Target testOnly -Configuration "$DEVICE_TEST_CONFIGURATION" -Timeout 00:20:00
+                run: pwsh ./eng/devices/run.ps1 -Platform maccatalyst -Target ${{ env.DEVICE_TEST_COVERAGE == 'true' && 'buildAndTest' || 'testOnly' }} -Configuration "$DEVICE_TEST_CONFIGURATION" -Timeout 00:20:00
 
             -   name: Upload device test results
                 if: always()
@@ -307,6 +327,14 @@ jobs:
                     path: |
                         artifacts/device-tests/
                         artifacts/logs/
+
+            -   name: Upload device test coverage
+                if: ${{ !cancelled() && env.DEVICE_TEST_COVERAGE == 'true' }}
+                uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+                with:
+                    name: coverage-device-tests-maccatalyst
+                    path: artifacts/device-tests/maccatalyst/coverage/*.cobertura.xml
+                    if-no-files-found: error
 
     device_tests_windows:
         name: Device Tests (Windows ${{ matrix.packaging }})
@@ -356,12 +384,13 @@ jobs:
 
             # Windows PowerShell 5.1 has the Appx and PKI cmdlets that the packaged run needs.
             -   name: Build device test app
+                if: ${{ env.DEVICE_TEST_COVERAGE != 'true' }}
                 shell: powershell
                 run: .\eng\devices\run.ps1 -Platform windows-${{ matrix.packaging }} -Target buildOnly -Configuration $env:DEVICE_TEST_CONFIGURATION
 
             -   name: Run device tests
                 shell: powershell
-                run: .\eng\devices\run.ps1 -Platform windows-${{ matrix.packaging }} -Target testOnly -Configuration $env:DEVICE_TEST_CONFIGURATION -Timeout 00:20:00
+                run: .\eng\devices\run.ps1 -Platform windows-${{ matrix.packaging }} -Target ${{ env.DEVICE_TEST_COVERAGE == 'true' && 'buildAndTest' || 'testOnly' }} -Configuration $env:DEVICE_TEST_CONFIGURATION -Timeout 00:20:00
 
             -   name: Upload device test results
                 if: always()
@@ -371,6 +400,14 @@ jobs:
                     path: |
                         artifacts/device-tests/
                         artifacts/logs/
+
+            -   name: Upload device test coverage
+                if: ${{ !cancelled() && env.DEVICE_TEST_COVERAGE == 'true' }}
+                uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+                with:
+                    name: coverage-device-tests-windows-${{ matrix.packaging }}
+                    path: artifacts/device-tests/windows-${{ matrix.packaging }}/coverage/*.cobertura.xml
+                    if-no-files-found: error
 
     # The single check to require in the ruleset. A skipped job passes it: none of these jobs needs another, so only an `if` that this
     # repo wrote skips one. A job that one of them comes to need belongs in `needs` here too, or its failure goes unseen.
