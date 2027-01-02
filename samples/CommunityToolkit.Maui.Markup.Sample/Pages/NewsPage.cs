@@ -1,4 +1,6 @@
-﻿namespace CommunityToolkit.Maui.Markup.Sample.Pages;
+﻿using static CommunityToolkit.Maui.Markup.MarkupValues;
+
+namespace CommunityToolkit.Maui.Markup.Sample.Pages;
 
 sealed partial class NewsPage : BaseContentPage<NewsViewModel>
 {
@@ -46,7 +48,8 @@ sealed partial class NewsPage : BaseContentPage<NewsViewModel>
 				.AutomationId("NewsCollectionView"))
 			.BindTwoWay(RefreshView.IsRefreshingProperty, static (NewsViewModel vm) => vm.IsListRefreshing)
 			.BindCommand(static (NewsViewModel vm) => vm.PullToRefreshCommand, mode: BindingMode.OneTime)
-			.RefreshColor(light: Colors.Black, dark: Colors.LightGray)
+			// Android draws the indicator on a white circle in the dark theme too, so it can't be pale there
+			.RefreshColor(light: Colors.Black, dark: OnPlatform(Colors.LightGray, android: Colors.DimGray))
 			.Assign(out refreshView);
 	}
 
