@@ -1,6 +1,6 @@
 # Agent instructions
 
-This is the .NET MAUI Community Toolkit Markup library (a sibling of [CommunityToolkit.Maui](https://github.com/CommunityToolkit/Maui), "CTM"): one NuGet package (`CommunityToolkit.Maui.Markup`) of C# fluent extension methods for building .NET MAUI UIs in code, with no XAML. It lives in `src/`, next to its source generators (`CommunityToolkit.Maui.Markup.SourceGenerators`, which ships in the package, and `.SourceGenerators.Internal`, which runs only on Markup's own build), its analyzer and code fixes (`CommunityToolkit.Maui.Markup.Analyzers`, `.Analyzers.CodeFixes`), unit tests (`CommunityToolkit.Maui.Markup.UnitTests`, `.SourceGenerators.UnitTests` and `.Analyzers.UnitTests`) and benchmarks. A sample app is in `samples/`. There are no device tests, platform handlers, Camera or MediaElement here.
+This is the .NET MAUI Community Toolkit Markup library (a sibling of [CommunityToolkit.Maui](https://github.com/CommunityToolkit/Maui), "CTM"): one NuGet package (`CommunityToolkit.Maui.Markup`) of C# fluent extension methods for building .NET MAUI UIs in code, with no XAML. It lives in `src/`, next to its source generators (`CommunityToolkit.Maui.Markup.SourceGenerators`, which ships in the package, and `.SourceGenerators.Internal`, which runs only on Markup's own build), its analyzer and code fixes (`CommunityToolkit.Maui.Markup.Analyzers`, `.Analyzers.CodeFixes`), unit tests (`CommunityToolkit.Maui.Markup.UnitTests`, `.SourceGenerators.UnitTests` and `.Analyzers.UnitTests`), device tests (`CommunityToolkit.Maui.Markup.DeviceTests`) and benchmarks. A sample app is in `samples/`. There are no platform handlers, Camera or MediaElement here.
 
 ## Keep the guidance in sync with CommunityToolkit.Maui
 
@@ -15,8 +15,9 @@ This is the .NET MAUI Community Toolkit Markup library (a sibling of [CommunityT
 * We don't guarantee backwards compatibility beyond the .NET version the library targets, and that includes its C# version: no code, tests, docs or release notes for older .NET versions or older `LangVersion` settings. Full rules: [CONTRIBUTING.md](CONTRIBUTING.md#supported-net-and-c-versions).
 * Build the library: `dotnet build src/CommunityToolkit.Maui.Markup/CommunityToolkit.Maui.Markup.csproj -c Release`
 * Unit tests: `dotnet run -c Release --project src/CommunityToolkit.Maui.Markup.UnitTests` (NUnit on the Microsoft Testing Platform, as CI runs them; `dotnet test` doesn't work here). For code that touches strings, numbers or cultures also run them under Turkish: `LANG=tr_TR.UTF-8 LC_ALL=tr_TR.UTF-8 dotnet run -c Release --project src/CommunityToolkit.Maui.Markup.UnitTests`. There is no CLI culture switch; inside a test use NUnit `[SetCulture("tr-TR")]` and `[SetUICulture("tr-TR")]`.
-* Generator tests: `dotnet run -c Release --project src/CommunityToolkit.Maui.Markup.SourceGenerators.UnitTests`, and the same command under `LANG=tr_TR.UTF-8 LC_ALL=tr_TR.UTF-8`. CI runs all three test projects.
+* Generator tests: `dotnet run -c Release --project src/CommunityToolkit.Maui.Markup.SourceGenerators.UnitTests`, and the same command under `LANG=tr_TR.UTF-8 LC_ALL=tr_TR.UTF-8`. CI runs all three unit test projects.
 * Analyzer and code fix tests: `dotnet run -c Release --project src/CommunityToolkit.Maui.Markup.Analyzers.UnitTests` (NUnit and `Microsoft.CodeAnalysis.Testing`; under Turkish, set `LANG` and `LC_ALL` as above). Run them when you change an analyzer, its code fix or the typed `Bind` overloads, and when you add or change a Markup method.
+* Device tests: `pwsh eng/devices/run.ps1` runs them on every platform that your machine can run ([eng/devices/README.md](eng/devices/README.md)); `dotnet test` doesn't run them. The `Device Tests` check of every PR runs them on Android, iOS, Mac Catalyst and Windows. The app and its three helper projects are in `src/` and in neither solution.
 * Code coverage: run the unit tests in Release with `--coverage --coverage-output-format cobertura --coverage-output "$PWD/artifacts/coverage/ut.cobertura.xml"`, and the generator and analyzer tests the same way with `--project src/CommunityToolkit.Maui.Markup.SourceGenerators.UnitTests` and `ut-generators.cobertura.xml`, and `--project src/CommunityToolkit.Maui.Markup.Analyzers.UnitTests` and `ut-analyzers.cobertura.xml`, then `pwsh eng/coverage-report.ps1 -Report artifacts/coverage` writes `artifacts/coverage-report/summary.md` and `artifacts/coverage-report/report/index.html`. CI's `Code Coverage` job publishes the same report (job summary and the `code-coverage-report` artifact).
 * Format and member order: a nightly bot runs `eng/format.ps1` and opens a pull request with the result. Running `pwsh eng/format.ps1` yourself is optional. Don't run plain `dotnet format`: it adds `[Obsolete]` attributes.
 
@@ -90,7 +91,12 @@ When a feature needs a newer OS version than the library's minimum for that plat
 
 ## Tests
 
-* Every test method is split into three parts marked with the comments `// Arrange`, `// Act` and `// Assert`, in that order. With nothing to arrange, still mark `// Act` and `// Assert`; when acting and asserting interleave, label each step (`// Act`, `// Assert`, `// Act`, `// Assert`). A step with its own setup starts with `// Arrange`; an act that runs inside the assertion (`Assert.Throws`) is marked `// Act & Assert`. Full rules: [CONTRIBUTING.md](CONTRIBUTING.md#added-features-should-have-tests-a-sample-and-documentation).
+* Every test method (unit and device) is split into three parts marked with the comments `// Arrange`, `// Act` and `// Assert`, in that order. With nothing to arrange, still mark `// Act` and `// Assert`; when acting and asserting interleave, label each step (`// Act`, `// Assert`, `// Act`, `// Assert`). A step with its own setup starts with `// Arrange`; an act that runs inside the assertion (`Assert.Throws`) is marked `// Act & Assert`. Full rules: [CONTRIBUTING.md](CONTRIBUTING.md#added-features-should-have-tests-a-sample-and-documentation).
+
+## Device tests
+
+* A change that depends on what a platform does comes with a device test that proves it: a handler, a platform view, a platform service, a window, the app's lifecycle, a claim about how a platform behaves (an analyzer rule, an exception, XML docs or a docs page that says what happens there, such as "crashes on Android"), or a workaround for a .NET MAUI bug. What a unit test can check stays a unit test: most Markup methods only set a property or a binding. If you leave a device test out, the PR says why. When you review a PR, flag a change of this kind that has no device test.
+* A .NET MAUI bug that Markup works around on a platform, or a platform behavior that Markup documents, also gets a test that fails when .NET MAUI changes it. Full rules: [CONTRIBUTING.md](CONTRIBUTING.md#device-tests).
 
 ## Sample pages
 
@@ -121,6 +127,7 @@ When a feature needs a newer OS version than the library's minimum for that plat
 * [.github/instructions/codestyle.instructions.md](.github/instructions/codestyle.instructions.md): C# style
 * [.github/instructions/async.instructions.md](.github/instructions/async.instructions.md): asynchronous code
 * [.github/instructions/culture.instructions.md](.github/instructions/culture.instructions.md): culture-safe code and Turkish tests
+* [.github/instructions/device-tests.instructions.md](.github/instructions/device-tests.instructions.md): device tests
 * [.github/instructions/mobile-memory-leaks.instructions.md](.github/instructions/mobile-memory-leaks.instructions.md): memory leaks on mobile
 * [.github/instructions/sample-pages.instructions.md](.github/instructions/sample-pages.instructions.md): Sample page headers
 * [.github/instructions/docs.instructions.md](.github/instructions/docs.instructions.md): the docs PR: pages, format, samples, text, review

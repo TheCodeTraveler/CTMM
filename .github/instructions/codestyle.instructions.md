@@ -8,7 +8,7 @@ This guide provides a set of best practices and coding standards for writing C# 
 
 ## C# File Naming
 
-- Markup targets `net11.0` only and has no platform code, so file names carry no platform suffix (`LabelExtensions.cs`, not `LabelExtensions.shared.cs`).
+- The library targets `net11.0` only and has no platform code, so its file names carry no platform suffix (`LabelExtensions.cs`, not `LabelExtensions.shared.cs`). The [device test app](device-tests.instructions.md) is the exception.
 - Name an extension class file after the class, and a partial class file after the class plus what it adds (`BindableObjectExtensions.Obsolete.cs`).
 - Generated patterns like `*.xaml.cs` and `*.Designer.cs` keep their names.
 

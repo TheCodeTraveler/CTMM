@@ -31,7 +31,7 @@ This document provides guidelines for using GitHub Copilot to contribute to the 
 * The rules, the local checks and the platform support table are in [.github/instructions/trimming-aot.instructions.md](https://github.com/CommunityToolkit/Maui.Markup/blob/main/.github/instructions/trimming-aot.instructions.md). Read it before changing package code, MSBuild files or the source generator, and flag violations when reviewing.
 
 ### C# File Naming
-* Markup has no platform code, so C# files carry no platform suffix. Name a file after its class, and a partial file after the class plus what it adds (`BindableObjectExtensions.Obsolete.cs`).
+* The library has no platform code, so its C# files carry no platform suffix (the device test app is the exception, see "Device Tests"). Name a file after its class, and a partial file after the class plus what it adds (`BindableObjectExtensions.Obsolete.cs`).
 
 ## Best Practices
 * Use **Trace.WriteLine()** for debug logging instead of **Debug.WriteLine()**.
@@ -41,7 +41,7 @@ This document provides guidelines for using GitHub Copilot to contribute to the 
 * Write comments only to explain **why** (a non-intuitive decision, a platform quirk or workaround, code that looks out of scope); never to explain **what** the code does. Use descriptive names instead.
 * Avoid using the **!** null forgiving operator.
 * Keep view hierarchies flat: never add a layout or `ContentView` level only to wrap a view, for example to clip, animate or pad it. Every level adds its own measure and arrange to each layout pass. Full rules: [CONTRIBUTING.md](https://github.com/CommunityToolkit/Maui.Markup/blob/main/CONTRIBUTING.md#keep-view-hierarchies-flat).
-* Split every test method into three parts marked with the comments `// Arrange`, `// Act` and `// Assert`, in that order. A test with nothing to arrange still marks `// Act` and `// Assert`; when acting and asserting interleave, label each step (`// Act`, `// Assert`, `// Act`, `// Assert`). A step that needs its own setup starts with `// Arrange`. When the act runs inside the assertion, such as `Assert.Throws`, mark it `// Act & Assert`.
+* Split every test method (unit and device) into three parts marked with the comments `// Arrange`, `// Act` and `// Assert`, in that order. A test with nothing to arrange still marks `// Act` and `// Assert`; when acting and asserting interleave, label each step (`// Act`, `// Assert`, `// Act`, `// Assert`). A step that needs its own setup starts with `// Arrange`. When the act runs inside the assertion, such as `Assert.Throws`, mark it `// Act & Assert`.
 * Follow the Naming Conventions section below, and the naming guidelines for enums and property names.
 * Code that reads or formats with **CurrentCulture** or takes a **CultureInfo** must be tested in Turkish (tr-TR, az-Latn-AZ) and the other notorious cultures; see `.github/instructions/culture.instructions.md`.
 * Every pattern that an analyzer reports, and every similar pattern that it must not report, needs a test, with `tr-TR` and `az-Latn-AZ` cases for what the analyzer and its code fixes emit.
@@ -300,14 +300,21 @@ Read and follow our [Pull Request template](https://github.com/CommunityToolkit/
 
 ## Tests
 * Analyzer and code fix tests live in `src/CommunityToolkit.Maui.Markup.Analyzers.UnitTests` (NUnit and `Microsoft.CodeAnalysis.Testing`). "Best Practices" above says which patterns need a test. A new Markup method that isn't named after the one property it sets needs a line in `MarkupMethodProperties`, which MCTM003 and MCTM007 use (see CONTRIBUTING.md). A new `Shell...` method needs a row in `ShellSetting`, which MCTM019 and MCTM020 use. MCTM022 reports only the calls in `UnsupportedCall`.
-* Markup has no platform code, so there are no device tests. Everything else is covered by NUnit unit tests in `src/CommunityToolkit.Maui.Markup.UnitTests`, which derive from `BaseTestFixture` or `BaseMarkupTestFixture<TBindable>`.
+* The library is covered by NUnit unit tests in `src/CommunityToolkit.Maui.Markup.UnitTests`, which derive from `BaseTestFixture` or `BaseMarkupTestFixture<TBindable>`.
 * Name test files after the class under test (`LabelExtensionsTests.cs`) and add right-to-left variants (`...RightToLeftTests.cs`) for layout-direction behavior.
 * Run them with `dotnet run -c Release --project src/CommunityToolkit.Maui.Markup.UnitTests` (`dotnet test` doesn't work here); also run them under Turkish: `LANG=tr_TR.UTF-8 LC_ALL=tr_TR.UTF-8 dotnet run -c Release --project src/CommunityToolkit.Maui.Markup.UnitTests`.
 * The generators have their own tests, which CI runs too: `dotnet run -c Release --project src/CommunityToolkit.Maui.Markup.SourceGenerators.UnitTests`, and the same command under `LANG=tr_TR.UTF-8 LC_ALL=tr_TR.UTF-8`.
 * Every new public Markup method needs a call in the generator tests' `Snapshots/CallShapes.txt`, or `CallShapes_CoverEveryPublicMethod` fails. The generated `On<Event>` methods are the exception: all events have the same overloads, so the file has one event of each kind, and `EventMethodTests` runs every method. `UPDATE_MARKUP_SNAPSHOTS=1` rewrites the snapshots; review the diff before committing it.
 
+## Device Tests
+* A change that depends on what a platform does comes with a device test that proves it: a handler, a platform view, a platform service, a window, the app's lifecycle, a claim about how a platform behaves (an analyzer rule, an exception, XML docs or a docs page that says what happens there, such as "crashes on Android"), or a workaround for a .NET MAUI bug. What a unit test can check stays a unit test: most Markup methods only set a property or a binding. If a device test is left out, the pull request says why.
+* When reviewing a pull request, flag a change of this kind without a device test.
+* The device test app is `src/CommunityToolkit.Maui.Markup.DeviceTests`. It uses xUnit v2; every other test project uses NUnit. Give every test class a `[Category(TestCategory.X)]` and name platform-specific test files with the suffixes `.android.cs`, `.ios.cs`, `.macos.cs` (Mac Catalyst), `.macios.cs` and `.windows.cs`. How to write them is in [src/CommunityToolkit.Maui.Markup.DeviceTests/README.md](https://github.com/CommunityToolkit/Maui.Markup/blob/main/src/CommunityToolkit.Maui.Markup.DeviceTests/README.md).
+* `dotnet test` does not run them. Use `eng/devices/run.ps1`, which runs every platform the machine can run and is the command of the `Device Tests` workflow on every pull request, as described in [eng/devices/README.md](https://github.com/CommunityToolkit/Maui.Markup/blob/main/eng/devices/README.md).
+* A .NET MAUI bug that Markup works around on a platform, or a platform behavior that Markup documents, also gets a test that fails when .NET MAUI changes it: [CONTRIBUTING.md](https://github.com/CommunityToolkit/Maui.Markup/blob/main/CONTRIBUTING.md#pinned-net-maui-behavior).
+
 ## Failing and Flaky Tests
-* A failed CI run blocks a release. Keep every unit-test check green.
+* A failed CI run blocks a release. Keep every unit-test and device-test check green.
 * Fixing a flaky test is welcome: find the race (in the test, the library or the platform), prove it with evidence (logs, stacks, repeated runs) and fix the cause.
 * Never delete, skip, weaken or blanket-retry a valid test to get green. Improve the test instead.
 * Retry only a proven infrastructure failure (a runner or feed outage), never a test failure.
@@ -372,7 +379,7 @@ Derived from the library's source in `src/CommunityToolkit.Maui.Markup`. Follow 
 
 ## Keep These Guidance Files in Sync with CommunityToolkit.Maui
 * [CommunityToolkit.Maui](https://github.com/CommunityToolkit/Maui) (CTM) is the source of these guidance files and is usually ahead: `CONTRIBUTING.md`, `AGENTS.md`, `CLAUDE.md`, `.editorconfig`, `.github/copilot-instructions.md`, `.github/instructions/*`, `.github/prompts/*`, the PR template and the issue forms.
-* Before changing any of them, compare with CTM's `main` and pull in what changed there. Adapt names and paths, and drop what can't apply to Markup (device tests, platform handlers, Camera, MediaElement).
+* Before changing any of them, compare with CTM's `main` and pull in what changed there. Adapt names and paths, and drop what can't apply to Markup (platform handlers, Camera, MediaElement).
 * A rule added in Markup must also be added to CTM, unless it is specific to Markup's C# extension methods (for example "Markup API Conventions" above).
 * Flag a pull request that changes these files in Markup without that comparison. The same applies to the Claude rules: `CLAUDE.md` and each maintainer's local Claude memory for this repository follow CTM's, and Markup-only additions go back to CTM unless they are Markup-specific.
 

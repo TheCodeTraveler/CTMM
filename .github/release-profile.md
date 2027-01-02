@@ -57,13 +57,14 @@ Shared build files that count for the package: `Directory.Build.props`, `Directo
 
 ## Before release
 
-- Unit tests and the sample build are green. There are no device tests.
+- Unit tests, device tests and the sample build are green.
 - Build a new-template app with the CI-built package before publishing (standard check).
 
 ## CI gate
 
 - The `Build` run (`dotnet-build.yml`) at the target commit is green. It builds on Windows and macOS (Xcode), runs unit tests with coverage, and packs.
 - A merge to the default branch cancels the previous run.
+- The `Device Tests` run (`device-tests.yml`) at the target commit is green too: `Build` doesn't run the device tests.
 
 ## Publish
 

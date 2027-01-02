@@ -98,9 +98,9 @@ Reviewers, people and AI alike, report such a case at most once, as a Low and op
 
 #### Added features should have tests, a sample and documentation
 
-We like quality as much as the next person, so please provide tests in `src/CommunityToolkit.Maui.Markup.UnitTests`.
+We like quality as much as the next person, so please provide tests in `src/CommunityToolkit.Maui.Markup.UnitTests`, and a [device test](#device-tests) for a change that depends on a platform.
 
-Every test method is split into three parts marked with the comments `// Arrange`, `// Act` and `// Assert`, in that order. A test with nothing to arrange still marks `// Act` and `// Assert`. When acting and asserting interleave, such as a sequence of calls that are each checked, use the labels per step: `// Act`, `// Assert`, `// Act`, `// Assert`. A step that needs its own setup starts with `// Arrange`. When the act runs inside the assertion, such as `Assert.Throws`, mark it `// Act & Assert`.
+Every test method (unit and device) is split into three parts marked with the comments `// Arrange`, `// Act` and `// Assert`, in that order. A test with nothing to arrange still marks `// Act` and `// Assert`. When acting and asserting interleave, such as a sequence of calls that are each checked, use the labels per step: `// Act`, `// Assert`, `// Act`, `// Assert`. A step that needs its own setup starts with `// Arrange`. When the act runs inside the assertion, such as `Assert.Throws`, mark it `// Act & Assert`.
 
 In addition, we would want a new feature or change to be as clear as possible for other developers. Please add a sample to the sample app (`samples/CommunityToolkit.Maui.Markup.Sample`) as part of your PR and also provide a PR to our [documentation repository](https://github.com/MicrosoftDocs/CommunityToolkit).
 
@@ -327,6 +327,37 @@ The guidance files in this repository (`CONTRIBUTING.md`, `AGENTS.md`, `CLAUDE.m
 * A rule you add here must also be added to CommunityToolkit.Maui, unless it is specific to Markup's C# extension methods (the "Markup API conventions" above).
 * The same goes for the Claude rules: `CLAUDE.md` and each maintainer's local Claude memory for this repository follow CommunityToolkit.Maui's. Markup-only additions go back there unless they are Markup-specific.
 
+## Device tests
+
+A change that depends on what a platform does comes with a device test that proves it: a handler, a platform view, a platform service, a window, the app's lifecycle, a claim about how a platform behaves (an analyzer rule, an exception, XML docs or a docs page that says what happens there, such as "crashes on Android"), or a workaround for a .NET MAUI bug. A unit test runs none of the platform's code, so it passes while the feature is broken on a device.
+
+What a unit test can check stays a unit test. Most Markup methods only set a property or a binding and need only a unit test, and the analyzers, code fixes and source generators keep their own unit tests. If you leave a device test out, the PR says why. When you review a PR, a change of this kind without a device test is a finding.
+
+The device test app is `src/CommunityToolkit.Maui.Markup.DeviceTests`. Its tests use xUnit v2 (every other test project uses NUnit), and its Mac Catalyst files end in `.macos.cs`. The app and its three helper projects are in `src/` and in neither solution, so building a solution doesn't build them. The `Device Tests` check of every pull request builds and runs the app on Android, iOS, Mac Catalyst and Windows. `dotnet test` does not run device tests.
+
+When your change needs a device test, run them on your machine before you push, with one command from the repository root:
+
+```bash
+pwsh eng/devices/run.ps1
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File eng\devices\run.ps1
+```
+
+It runs every platform that your machine can run and ends with a summary. `-DryRun` shows what it would run. If you changed one feature, narrow the run with `-Platform` and `-TestFilter`, for example `pwsh eng/devices/run.ps1 -Platform ios -TestFilter 'Category=Gradients'`.
+
+* [Device test scripts and CI](eng/devices/README.md): what each platform needs, the scripts, the exit codes and the CI run.
+* [Writing device tests](src/CommunityToolkit.Maui.Markup.DeviceTests/README.md): the base class, the categories and how to show a view.
+
+### Pinned .NET MAUI behavior
+
+When Markup works around a .NET MAUI bug on a platform, or documents what .NET MAUI does there, a device test pins it: the test passes only as long as .NET MAUI behaves that way. For a workaround, it comes in addition to the test of Markup's own result, such as what the workaround draws, because that one keeps passing after .NET MAUI's fix.
+
+* When a pinning test fails after a .NET MAUI update, its message says what changed, what that means for Markup and what to remove. For a workaround that no other platform needs, it says plainly that .NET MAUI fixed the bug and that Markup no longer needs the workaround. Write the message with `PinnedMauiBehavior.DescribeChange`.
+* [PinnedMauiBehavior.md](src/CommunityToolkit.Maui.Markup.DeviceTests/PinnedMauiBehavior.md) lists every pin. Add a row for each new one.
+* A bug that .NET MAUI plans to fix, but hasn't fixed yet, gets a pin, not an `#if` on the .NET version. Plans move, and the test fails when the fix really arrives.
+
 ## Trimming and NativeAOT
 
 The library must stay fully trim-safe and NativeAOT-safe. Every `IL2xxx`, `IL3xxx` and `IL4xxx` warning is a build error, so avoid reflection on unannotated types and string-path bindings, and do not add `[RequiresUnreferencedCode]`, `[RequiresDynamicCode]` or trim or AOT (`IL`) warning suppressions. See [the trimming and NativeAOT instructions](.github/instructions/trimming-aot.instructions.md) for the rules and how to check your change locally with one command: `pwsh eng/trim-audit/run.ps1`.
@@ -355,10 +386,10 @@ When a feature needs a newer OS version than the library's minimum for that plat
 
 ### Code Formatting
 
-`EnforceCodeStyleInBuild` is on, so style problems fail the build. A nightly bot runs `eng/format.ps1` and opens a pull request with the result, so you don't have to run it. To format your code yourself, run the script. It runs [`dotnet format`](https://learn.microsoft.com/dotnet/core/tools/dotnet-format) on the sample solution (it contains the Sample and every `src` project), and then puts members in order:
+`EnforceCodeStyleInBuild` is on, so style problems fail the build. A nightly bot runs `eng/format.ps1` and opens a pull request with the result, so you don't have to run it. To format your code yourself, run the script. It runs [`dotnet format`](https://learn.microsoft.com/dotnet/core/tools/dotnet-format) on the sample solution (it contains the Sample and every `src` project except the device tests), and then puts members in order:
 
 ```bash
-pwsh eng/format.ps1           # format every project
+pwsh eng/format.ps1           # format every project in the sample solution
 pwsh eng/format.ps1 -Verify   # change nothing; fail if a file needs formatting or reordering
 ```
 
@@ -372,7 +403,7 @@ For the member order, the script references `StyleCop.Analyzers` ([eng/member-or
 
 Write members in order from the start: by kind (fields, constructors, finalizers, delegates, events, enums, interfaces, extension blocks, properties, indexers, conversion operators, operators, methods, nested types), then by access level, static before instance, readonly fields first. The full order, and how to keep members that must not move, are in [Element Positioning](.github/instructions/codestyle.instructions.md#element-positioning).
 
-In a review, don't comment on member order or formatting: the nightly bot fixes them, so they never block a pull request.
+In a review, don't comment on member order or formatting: the nightly bot fixes them, so they never block a pull request. The bot doesn't format the device tests, and their formatting doesn't block a pull request either.
 
 ### Comments
 
@@ -590,7 +621,7 @@ Always test Turkish (`tr-TR`), Azerbaijani (`az-Latn-AZ`) and a comma-decimal cu
 * Machine strings (keywords, enum names, binding paths, URLs, generated code, dictionary keys) use `Ordinal`/`OrdinalIgnoreCase`, `ToLowerInvariant`/`ToUpperInvariant`, `CultureInfo.InvariantCulture` and `FormattableString.Invariant`. Only user-visible text uses the current culture.
 * Both source generators run in the developer's culture, so everything they emit must be invariant.
 * Every culture-taking API gets tr-TR test cases, both with a passed culture and with `CurrentCulture`/`CurrentUICulture` set and restored.
-* Before every push that touches strings, numbers or cultures, run all three test projects once more under Turkish. On macOS or Linux: `LANG=tr_TR.UTF-8 LC_ALL=tr_TR.UTF-8 dotnet run -c Release --project <test project>` for `src/CommunityToolkit.Maui.Markup.UnitTests`, `.SourceGenerators.UnitTests` and `.Analyzers.UnitTests`. There is no CLI culture switch; inside a test use NUnit `[SetCulture("tr-TR")]` and `[SetUICulture("tr-TR")]` (`BaseTestFixture` restores both cultures).
+* Before every push that touches strings, numbers or cultures, run all three unit test projects once more under Turkish. On macOS or Linux: `LANG=tr_TR.UTF-8 LC_ALL=tr_TR.UTF-8 dotnet run -c Release --project <test project>` for `src/CommunityToolkit.Maui.Markup.UnitTests`, `.SourceGenerators.UnitTests` and `.Analyzers.UnitTests`. There is no CLI culture switch; inside a test use NUnit `[SetCulture("tr-TR")]` and `[SetUICulture("tr-TR")]` (`BaseTestFixture` restores both cultures).
 * See [.github/instructions/culture.instructions.md](.github/instructions/culture.instructions.md).
 
 ### Obsolete APIs
