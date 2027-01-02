@@ -3,7 +3,7 @@
     Formats the repository with dotnet format and puts type members in order, without letting it add [Obsolete] attributes.
 
 .DESCRIPTION
-    Runs 'dotnet format' on the samples solution, which includes every project in this repository.
+    Runs 'dotnet format' on the samples solution, which includes every project in this repository except the device tests.
 
     CS0612, CS0618, CS0672, CS1062 and CS1064 are excluded because, for these compiler warnings, dotnet format applies
     Roslyn's "Add [Obsolete]" code fix: it adds the [Obsolete] attribute to every member that uses (CS0612, CS0618,

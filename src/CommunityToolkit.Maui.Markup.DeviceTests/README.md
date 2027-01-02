@@ -14,11 +14,18 @@ They use xUnit v2, the runner of dotnet/maui and [XHarness](https://github.com/d
 
 The projects are in `src/`, where CommunityToolkit.Maui keeps its own, and in neither solution on purpose.
 
-The app is set up: skip steps 1, 2, 4 and 5 under "Set up". Don't add a `NuGet.config` in the root, because it would change the restore of every project.
+The app is set up: skip steps 1, 2, 4, 5 and 9 under "Set up", and expect 10 tests in step 3. Don't add a `NuGet.config` in the root, because it would change the restore of every project.
 
+**To write a test**
+
+* The layer's `ExampleTests` are gone. Copy `TextTransformTests.cs` for a test that shows a view, and `GradientsTests.cs` for one that reads what a view draws.
+* Use the methods of `AppTestBase`: `ShowAsync` instead of `AttachAndRun`, `WaitUntilAsync` instead of `AssertEventually`, and `DrawMiddleRowAsync`. They have time limits, and their messages say what never happened.
 * Mac Catalyst files end in `.macos.cs`, not `.maccatalyst.cs`.
-* The layer's `ExampleTests` are gone. Copy `GradientsTests.cs` for a test that draws a view without a window, and `TextTransformTests.cs` for one that shows it.
 * A test that passes only as long as .NET MAUI behaves in a certain way gets a row in [PinnedMauiBehavior.md](PinnedMauiBehavior.md).
+
+**To update**
+
+* The workload set and the Xcode version are in two files: `.github/workflows/shared.env` and `.github/workflows/dotnet-build.yml`. Change both.
 * To take a layer update, run `pwsh ../dotnet-best-practices/apply.ps1` in the repo's root. `.github/best-practices.json` tells it where the files are.
 
 ## Set up
