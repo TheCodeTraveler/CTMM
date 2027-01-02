@@ -16,6 +16,8 @@ The projects are in `src/`, where CommunityToolkit.Maui keeps its own, and in ne
 
 The app is set up: skip steps 1, 2, 4, 5 and 9 under "Set up", and expect 10 tests in step 3. Don't add a `NuGet.config` in the root, because it would change the restore of every project.
 
+In CI the tests are the `Device Tests` job of the `Build` workflow, and the check to require is `Device Tests / Device Tests`. They collect [code coverage](../../eng/devices/README.md#code-coverage), for which this repo changes the runner, so a layer update can conflict there.
+
 **To write a test**
 
 * The layer's `ExampleTests` are gone. Copy `TextTransformTests.cs` for a test that shows a view, and `GradientsTests.cs` for one that reads what a view draws.
@@ -59,7 +61,7 @@ The app is set up: skip steps 1, 2, 4, 5 and 9 under "Set up", and expect 10 tes
 6. Add a constant for your feature to `TestCategory.cs`.
 7. Copy `ExampleTests*.cs` and change them to your control. Delete the examples once you have your own tests, but keep `TestCategoryTests.cs`.
 8. Run one feature: `pwsh eng/devices/run.ps1 -Platform ios -TestFilter 'Category=Badge'`.
-9. Push. In your ruleset, require the check `Device Tests`.
+9. Push. In your ruleset, require the check `Device Tests / Device Tests`.
 10. If your library needs a newer OS version, set `SupportedOSPlatformVersion` for that platform in the app project.
 
 You can rename the `CommunityToolkit.Maui.Markup.DeviceTests` folder and project, best before step 2. Keep the `.DeviceTests` ending, and replace `CommunityToolkit.Maui.Markup.DeviceTests` in every file of the folder, also in `Platforms/Windows/App.xaml`. Updates then leave the app's files alone, unless you rename them with [`-Move`](https://github.com/TheCodeTraveler/dotnet-best-practices#move-a-layers-files), which makes updates follow.

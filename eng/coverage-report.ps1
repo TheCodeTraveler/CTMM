@@ -1,11 +1,11 @@
 <#
 .SYNOPSIS
-    Writes one code coverage report from the Cobertura files of the unit, source generator and analyzer tests, with ReportGenerator.
+    Writes one code coverage report from the Cobertura files of the unit, source generator, analyzer and device tests, with ReportGenerator.
 
 .DESCRIPTION
-    The unit tests (Microsoft.Testing.Platform code coverage) name their files by absolute path, and the paths differ by checkout
-    folder, path separator and the /_/ prefix of a deterministic (CI) build. Each report is rewritten first, so that ReportGenerator
-    reads it the same way everywhere:
+    The unit tests (Microsoft.Testing.Platform code coverage) name their files by absolute path, and the device tests (coverlet,
+    eng/devices/README.md) relative to a <source> folder. The paths differ by checkout folder, path separator and the /_/ prefix of a
+    deterministic (CI) build. Each report is rewritten first, so that ReportGenerator reads it the same way everywhere:
     * Every file path becomes repository-relative (src/<Project>/...).
     * Generated files (src/<Project>/obj/<Configuration>/<TargetFramework>/...) are listed under src/<Project>/obj/generated/.
       MAUI's binding source generator puts a hash in its file names that differs by checkout folder, so the hash is left out.
@@ -46,6 +46,10 @@
 .EXAMPLE
     dotnet run -c Release --project src/CommunityToolkit.Maui.Markup.UnitTests --coverage --coverage-output-format cobertura --coverage-output "$PWD/artifacts/coverage/ut.cobertura.xml"
     pwsh eng/coverage-report.ps1 -Report artifacts/coverage
+
+.EXAMPLE
+    pwsh eng/devices/catalyst.ps1 -Configuration Release -Coverage
+    pwsh eng/coverage-report.ps1 -Report artifacts/coverage,artifacts/device-tests/maccatalyst/coverage
 #>
 [CmdletBinding()]
 param(

@@ -31,6 +31,7 @@ Each copied file starts with a header that names its original path and lists the
 * **`IPlatformApplication`.** On iOS and Mac Catalyst the app delegate sets `IPlatformApplication.Current`, as in a real app.
 * **Windows.** One headless runner registration serves every app. Listing the categories skips a test without one instead of stopping there. The run writes a log next to the results, with each test that starts and each exception (`HeadlessRunner/TestRunLog.windows.cs`), because a packaged app has no other log. An exception that nothing handles ends the app: WinUI would run on after one in an `async void` method, and the run would pass. A test that expects one sets `Handled` in its own `Application.UnhandledException` handler.
 * **Android.** If the UI thread doesn't answer for 90 seconds, a watchdog logs the Java stacks (tag `DeviceTestsWatchdog`) and ends the app. It's off while a debugger is attached. The stacks don't show .NET frames.
+* **Code coverage.** `CoverageRecorder.cs` comes from CommunityToolkit/Maui, not dotnet/maui. In a coverage run (`../../eng/devices/README.md`), the headless runners call it after the tests, so that the instrumented library's coverage is written.
 * **Skip at run time.** A test that calls `Skip.If` is reported as skipped (`../CommunityToolkit.Maui.Markup.DeviceTests.Shared/SkipException.cs`).
 
 ## Move to a newer dotnet/maui

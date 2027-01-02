@@ -3,6 +3,7 @@
 // Copyright (c) .NET Foundation and Contributors. Licensed under the MIT License (see LICENSE-dotnet-maui.txt).
 // Change from dotnet/maui: namespaces renamed from Microsoft.Maui.TestUtils.DeviceTests.Runners* to DeviceTests.Runners*.
 // Change from dotnet/maui: moved from HeadlessRunner/iOS to HeadlessRunner, with the platform as a suffix of the file name.
+// Change from dotnet/maui: OnTestsCompleted writes the coverage of the instrumented library (CoverageRecorder), in coverage runs only.
 // Change from dotnet/maui: the assembly path falls back to the base directory when Assembly.Location is empty (NativeAOT).
 #nullable enable
 using System;
@@ -80,6 +81,11 @@ namespace DeviceTests.Runners.HeadlessRunner
 					$"Ignored: {results.SkippedTests}";
 
 				Console.WriteLine(message);
+
+				// Coverage runs pass a host folder (simulator and Mac Catalyst apps can write there); the app ends right after the tests.
+				var coverage = CoverageRecorder.Flush(Environment.GetEnvironmentVariable(CoverageRecorder.DirectoryVariable));
+				if (coverage is not null)
+					Console.WriteLine(coverage);
 			}
 		}
 	}

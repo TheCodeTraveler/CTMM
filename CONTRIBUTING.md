@@ -333,7 +333,7 @@ A change that depends on what a platform does comes with a device test that prov
 
 What a unit test can check stays a unit test. Most Markup methods only set a property or a binding and need only a unit test, and the analyzers, code fixes and source generators keep their own unit tests. If you leave a device test out, the PR says why. When you review a PR, a change of this kind without a device test is a finding.
 
-The device test app is `src/CommunityToolkit.Maui.Markup.DeviceTests`. Its tests use xUnit v2 (every other test project uses NUnit), and its Mac Catalyst files end in `.macos.cs`. The app and its three helper projects are in `src/` and in neither solution, so building a solution doesn't build them. The `Device Tests` check of every pull request builds and runs the app on Android, iOS, Mac Catalyst and Windows. `dotnet test` does not run device tests.
+The device test app is `src/CommunityToolkit.Maui.Markup.DeviceTests`. Its tests use xUnit v2 (every other test project uses NUnit), and its Mac Catalyst files end in `.macos.cs`. The app and its three helper projects are in `src/` and in neither solution, so building a solution doesn't build them. The `Device Tests / Device Tests` check of every pull request builds and runs the app on Android, iOS, Mac Catalyst and Windows. `dotnet test` does not run device tests.
 
 When your change needs a device test, run them on your machine before you push, with one command from the repository root:
 
