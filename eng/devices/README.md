@@ -1,6 +1,6 @@
 # Running the device tests
 
-These scripts build the test app in [tests/DeviceTests](../../tests/DeviceTests/README.md) and run its tests on Android, the iOS simulator, Mac Catalyst and Windows. CI runs the same command. `dotnet test` doesn't run device tests.
+These scripts build the test app in [src/CommunityToolkit.Maui.Markup.DeviceTests](../../src/CommunityToolkit.Maui.Markup.DeviceTests/README.md) and run its tests on Android, the iOS simulator, Mac Catalyst and Windows. CI runs the same command. `dotnet test` doesn't run device tests.
 
 ## Prerequisites
 
@@ -52,7 +52,7 @@ avdmanager create avd -n DeviceTests_API36 -k "system-images;android-36;google_a
 
 On iOS and Mac Catalyst, `-Timeout` is for the whole XHarness run: finding the device, installing and starting the app, and the tests. On Android and Windows it is for the tests. With an iOS simulator on a GitHub runner, up to 8 minutes passed before the first test. Set at least 15 minutes there, and more if your tests take long.
 
-Each script lists its parameters: `Get-Help ./eng/devices/run.ps1 -Detailed`. The scripts run the only `*.DeviceTests.csproj` below `tests/DeviceTests`, or the one that `-Project` names.
+Each script lists its parameters: `Get-Help ./eng/devices/run.ps1 -Detailed`. The scripts run the only `*.DeviceTests.csproj` below `src/CommunityToolkit.Maui.Markup.DeviceTests`, or the one that `-Project` names.
 
 ## Choosing tests
 

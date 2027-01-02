@@ -1,4 +1,4 @@
-namespace MyApp.DeviceTests;
+namespace CommunityToolkit.Maui.Markup.DeviceTests;
 
 public partial class ExampleTests
 {

@@ -1,4 +1,4 @@
-namespace MyApp.DeviceTests.WinUI;
+namespace CommunityToolkit.Maui.Markup.DeviceTests.WinUI;
 
 // Same as dotnet/maui's device-test apps.
 public partial class App : MauiWinUIApplication

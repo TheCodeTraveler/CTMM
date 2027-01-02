@@ -27,7 +27,7 @@
     here that cannot run is an error, not a skip.
 
 .PARAMETER Project
-    The app to build and run: a .csproj file or its folder. Without it, the only *.DeviceTests.csproj below tests/DeviceTests.
+    The app to build and run: a .csproj file or its folder. Without it, the only *.DeviceTests.csproj below src/CommunityToolkit.Maui.Markup.DeviceTests.
 
 .PARAMETER TestFilter
     dotnet/maui syntax: 'Category=<name>' or 'SkipCategories=<name>,<name>'. Defaults to $env:TEST_FILTER. The tests that need a person
@@ -166,7 +166,7 @@ $script:RunOperatingSystemNames = @{ 'macos' = 'macOS'; 'windows' = 'Windows'; '
 
 $script:RunArgumentOrder = @('Packaging', 'Target', 'Project', 'Configuration', 'TestFilter', 'Results', 'BinlogDir', 'Timeout', 'InfraRetries', 'Avd', 'EmulatorPort', 'DeviceId', 'Udid', 'Runtime', 'Xcode', 'KeepDevice', 'BuildArgs', 'XHarnessArgs')
 
-# As the maui layer and tests/DeviceTests/Directory.Build.targets build them, by the file name: folder names don't count.
+# As the maui layer and src/CommunityToolkit.Maui.Markup.DeviceTests.Runners/CommunityToolkit.Maui.Markup.DeviceTests.Runners.targets build them, by the file name: folder names don't count.
 $script:RunPlatformsOfSourceName = @{
     'android'     = @('android')
     'ios'         = @('ios')

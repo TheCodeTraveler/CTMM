@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- The device test runner of dotnet/maui: see README.md. Platforms and OS versions: ../Directory.Build.props. -->
+  <!-- The device test runner of dotnet/maui: see README.md. Platforms and OS versions: CommunityToolkit.Maui.Markup.DeviceTests.Runners.props. -->
 
   <PropertyGroup>
     <TargetFrameworks>$(DeviceTestTargetFrameworks)</TargetFrameworks>
@@ -19,7 +19,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The same version as xharness in ../.config/dotnet-tools.json. Both come from the dotnet-eng feed in ../NuGet.config. -->
+    <!-- The same version as xharness in ../CommunityToolkit.Maui.Markup.DeviceTests/.config/dotnet-tools.json. Both come from the dotnet-eng feed in ../CommunityToolkit.Maui.Markup.DeviceTests/NuGet.config. -->
     <PackageReference Include="Microsoft.DotNet.XHarness.TestRunners.Xunit" Version="11.0.0-prerelease.26624.2" />
     <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="11.0.1" />
     <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />

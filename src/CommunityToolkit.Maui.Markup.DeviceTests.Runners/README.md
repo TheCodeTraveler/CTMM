@@ -1,15 +1,15 @@
 # DeviceTests.Runners
 
-The device test runner of [dotnet/maui](https://github.com/dotnet/maui), which dotnet/maui doesn't publish as a package. It comes from commit `2067dd42c6032fbc40d2e46245806679a85df5e6` (2026-10-02) by way of [CommunityToolkit/Maui](https://github.com/CommunityToolkit/Maui) at commit `fa711e0f5162c040c44876d020ffb23a457508cc`. Both are under the MIT License: `LICENSE-dotnet-maui.txt` and [`../LICENSE-CommunityToolkit-Maui.txt`](../LICENSE-CommunityToolkit-Maui.txt).
+The device test runner of [dotnet/maui](https://github.com/dotnet/maui), which dotnet/maui doesn't publish as a package. It comes from commit `2067dd42c6032fbc40d2e46245806679a85df5e6` (2026-10-02) by way of [CommunityToolkit/Maui](https://github.com/CommunityToolkit/Maui) at commit `fa711e0f5162c040c44876d020ffb23a457508cc`. Both are under the MIT License: `LICENSE-dotnet-maui.txt` and [`LICENSE-CommunityToolkit-Maui.txt`](LICENSE-CommunityToolkit-Maui.txt).
 
-**Don't edit `DeviceTests.Runners`, `DeviceTests.Runners.SourceGen` or `DeviceTests.Shared` in your repo.** An update of the layer would then conflict. Put your changes in your app project.
+**Don't edit `CommunityToolkit.Maui.Markup.DeviceTests.Runners`, `CommunityToolkit.Maui.Markup.DeviceTests.Runners.SourceGen` or `CommunityToolkit.Maui.Markup.DeviceTests.Shared` in your repo.** An update of the layer would then conflict. Put your changes in your app project.
 
 | Here | dotnet/maui |
 |---|---|
-| `DeviceTests.Runners/` | `src/TestUtils/src/DeviceTests.Runners/` |
-| `DeviceTests.Runners.SourceGen/` | `src/TestUtils/src/DeviceTests.Runners.SourceGen/` |
-| `../Directory.Build.props` and `.targets` (the runner's settings) | `src/Microsoft.Maui.TestUtils.DeviceTests.Runners.props` and `.targets` |
-| `../DeviceTests.Shared/dotnet-maui/` | `src/TestUtils/src/DeviceTests/`, `src/TestUtils/src/TestShared/`, `src/Core/tests/DeviceTests.Shared/` (a part that uses public API, some files ported) |
+| `CommunityToolkit.Maui.Markup.DeviceTests.Runners/` | `src/TestUtils/src/DeviceTests.Runners/` |
+| `CommunityToolkit.Maui.Markup.DeviceTests.Runners.SourceGen/` | `src/TestUtils/src/DeviceTests.Runners.SourceGen/` |
+| `CommunityToolkit.Maui.Markup.DeviceTests.Runners.props` and `.targets` (the runner's settings) | `src/Microsoft.Maui.TestUtils.DeviceTests.Runners.props` and `.targets` |
+| `../CommunityToolkit.Maui.Markup.DeviceTests.Shared/dotnet-maui/` | `src/TestUtils/src/DeviceTests/`, `src/TestUtils/src/TestShared/`, `src/Core/tests/DeviceTests.Shared/` (a part that uses public API, some files ported) |
 
 Each copied file starts with a header that names its original path and lists the changes, as `Change from dotnet/maui:`.
 
@@ -31,7 +31,7 @@ Each copied file starts with a header that names its original path and lists the
 * **`IPlatformApplication`.** On iOS and Mac Catalyst the app delegate sets `IPlatformApplication.Current`, as in a real app.
 * **Windows.** One headless runner registration serves every app. Listing the categories skips a test without one instead of stopping there. The run writes a log next to the results, with each test that starts and each exception (`HeadlessRunner/TestRunLog.windows.cs`), because a packaged app has no other log. An exception that nothing handles ends the app: WinUI would run on after one in an `async void` method, and the run would pass. A test that expects one sets `Handled` in its own `Application.UnhandledException` handler.
 * **Android.** If the UI thread doesn't answer for 90 seconds, a watchdog logs the Java stacks (tag `DeviceTestsWatchdog`) and ends the app. It's off while a debugger is attached. The stacks don't show .NET frames.
-* **Skip at run time.** A test that calls `Skip.If` is reported as skipped (`../DeviceTests.Shared/SkipException.cs`).
+* **Skip at run time.** A test that calls `Skip.If` is reported as skipped (`../CommunityToolkit.Maui.Markup.DeviceTests.Shared/SkipException.cs`).
 
 ## Move to a newer dotnet/maui
 
@@ -39,5 +39,5 @@ Do this in the repository that the layer comes from.
 
 1. Compare the folders above between the commit named here and the newer one.
 2. Bring the changes over, and keep the `Change from dotnet/maui:` lines true.
-3. Keep `Microsoft.DotNet.XHarness.TestRunners.Xunit` in `DeviceTests.Runners.csproj` on the same version as `xharness` in `../.config/dotnet-tools.json`.
+3. Keep `Microsoft.DotNet.XHarness.TestRunners.Xunit` in `CommunityToolkit.Maui.Markup.DeviceTests.Runners.csproj` on the same version as `xharness` in `../CommunityToolkit.Maui.Markup.DeviceTests/.config/dotnet-tools.json`.
 4. Change the commit here. Build for every platform and run the tests on each.

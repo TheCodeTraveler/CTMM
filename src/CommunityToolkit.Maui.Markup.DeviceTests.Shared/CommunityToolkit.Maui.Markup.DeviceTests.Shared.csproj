@@ -14,7 +14,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\DeviceTests.Runners\DeviceTests.Runners.csproj" />
+    <ProjectReference Include="..\CommunityToolkit.Maui.Markup.DeviceTests.Runners\CommunityToolkit.Maui.Markup.DeviceTests.Runners.csproj" />
   </ItemGroup>
 
 </Project>

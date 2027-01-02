@@ -7,11 +7,11 @@
 
   <!-- The build fills in Name (ApplicationId) and Version (ApplicationDisplayVersion). Packaged runs sign the MSIX with a test
        certificate whose subject must equal Publisher. -->
-  <Identity Name="maui-package-name-placeholder" Publisher="CN=MyApp.DeviceTests" Version="0.0.0.0" />
+  <Identity Name="maui-package-name-placeholder" Publisher="CN=CommunityToolkit.Maui.Markup.DeviceTests" Version="0.0.0.0" />
 
   <Properties>
     <DisplayName>$placeholder$</DisplayName>
-    <PublisherDisplayName>MyApp</PublisherDisplayName>
+    <PublisherDisplayName>CommunityToolkit</PublisherDisplayName>
     <Logo>$placeholder$.png</Logo>
   </Properties>
 

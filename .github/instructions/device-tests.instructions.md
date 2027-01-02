@@ -1,11 +1,13 @@
 ---
 description: 'Device tests: what belongs in one, file layout, base class, categories, hosting a view, skips and what fails a run'
-applyTo: 'tests/DeviceTests/**'
+applyTo: 'src/CommunityToolkit.Maui.Markup.DeviceTests*/**'
 ---
 
 # Device tests
 
-Tests that run inside a .NET MAUI app on a device, a simulator or this computer. [tests/DeviceTests/README.md](../../tests/DeviceTests/README.md) shows how to write one, and [eng/devices/README.md](../../eng/devices/README.md) how to run them. The test rules in `tests.instructions.md` apply here too, except what they say about NUnit and about where tests live.
+Tests that run inside a .NET MAUI app on a device, a simulator or this computer. [src/CommunityToolkit.Maui.Markup.DeviceTests/README.md](../../src/CommunityToolkit.Maui.Markup.DeviceTests/README.md) shows how to write one, and [eng/devices/README.md](../../eng/devices/README.md) how to run them. The test rules in `tests.instructions.md` apply here too, except what they say about NUnit and about where tests live.
+
+In this repo, platform files end in `.android.cs`, `.ios.cs`, `.macos.cs` (Mac Catalyst), `.macios.cs` or `.windows.cs`, and the test rules are in `AGENTS.md` and `CONTRIBUTING.md`.
 
 ## The rule that is broken most often
 
@@ -24,7 +26,7 @@ Why: a unit test runs none of the platform's code, so it passes while the featur
 <!-- since 2026-12-27 -->
 
 Write device tests with xUnit v2. Don't add NUnit or xUnit v3 to these projects.
-An [experimental option](../../tests/DeviceTests/README.md#option-device-tests-with-dotnet-test) uses MSTest in a project of its own.
+An [experimental option](../../src/CommunityToolkit.Maui.Markup.DeviceTests/README.md#option-device-tests-with-dotnet-test) uses MSTest in a project of its own.
 
 Why: the runner comes from dotnet/maui, and it and [XHarness's xUnit runner](https://github.com/dotnet/xharness/tree/4c635529dddcdbf58d09f7b87dc3591f917b57d1/src/Microsoft.DotNet.XHarness.TestRunners.Xunit) are built on xUnit v2.
 
@@ -47,7 +49,7 @@ Checked by: the scripts (`eng/devices`).
 ### Edit only the app project
 <!-- since 2026-12-27 -->
 
-Put your tests and changes in the test app (the `.DeviceTests` project). Leave `DeviceTests.Runners`, `DeviceTests.Runners.SourceGen` and `DeviceTests.Shared` as they are.
+Put your tests and changes in the test app (the `.DeviceTests` project). Leave `CommunityToolkit.Maui.Markup.DeviceTests.Runners`, `CommunityToolkit.Maui.Markup.DeviceTests.Runners.SourceGen` and `CommunityToolkit.Maui.Markup.DeviceTests.Shared` as they are.
 
 Why: an update of the best practices replaces them, and your changes would conflict.
 

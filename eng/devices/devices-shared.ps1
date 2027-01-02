@@ -6,8 +6,8 @@
 # that produced no results (see eng/devices/README.md).
 
 $script:DeviceTestsRepoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot (Join-Path '..' '..')))
-# The app and the runner. The xharness tool manifest and the NuGet.config that names its feed are here too.
-$script:DeviceTestsRoot = Join-Path $script:DeviceTestsRepoRoot (Join-Path 'tests' 'DeviceTests')
+# The app. The xharness tool manifest and the NuGet.config that names its feed are here too.
+$script:DeviceTestsRoot = Join-Path $script:DeviceTestsRepoRoot (Join-Path 'src' 'CommunityToolkit.Maui.Markup.DeviceTests')
 $script:DeviceTestsOnWindows = [System.Environment]::OSVersion.Platform -eq [System.PlatformID]::Win32NT
 
 # The app never runs this category headless; the scripts also add it to every SkipCategories filter so the CI default

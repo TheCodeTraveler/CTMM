@@ -1,6 +1,6 @@
 using DeviceTests.Runners;
 
-namespace MyApp.DeviceTests;
+namespace CommunityToolkit.Maui.Markup.DeviceTests;
 
 // The entry points that DeviceTests.Runners.SourceGen generates call CreateMauiApp.
 public static class MauiProgram
@@ -9,8 +9,8 @@ public static class MauiProgram
 	static Foundation.NSObject? timerPrecisionActivity;
 #endif
 
-	// Add what your library needs, for example builder.UseMyLibrary(). The test app and the tests both use it.
-	public static MauiAppBuilder ConfigureApp(MauiAppBuilder builder) => builder;
+	// The test app and the tests both use it.
+	public static MauiAppBuilder ConfigureApp(MauiAppBuilder builder) => builder.UseMauiCommunityToolkitMarkup();
 
 	public static MauiApp CreateMauiApp()
 	{

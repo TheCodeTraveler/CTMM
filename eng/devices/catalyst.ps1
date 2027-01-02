@@ -21,7 +21,7 @@ param(
     [ValidateSet('buildOnly', 'testOnly', 'buildAndTest')]
     [string]$Target = 'buildAndTest',
 
-    # The app to test: a .csproj file or its folder. Without it, the only *.DeviceTests.csproj below tests/DeviceTests.
+    # The app to test: a .csproj file or its folder. Without it, the only *.DeviceTests.csproj below src/CommunityToolkit.Maui.Markup.DeviceTests.
     [string[]]$Project = @(),
 
     [string]$Configuration = 'Debug',

@@ -1,7 +1,7 @@
 using DeviceTests.Runners.HeadlessRunner;
 using Foundation;
 
-namespace MyApp.DeviceTests;
+namespace CommunityToolkit.Maui.Markup.DeviceTests;
 
 // Named by UISceneDelegateClassName in Info.plist.
 [Register("SceneDelegate")]

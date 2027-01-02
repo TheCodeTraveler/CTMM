@@ -1,4 +1,4 @@
-namespace MyApp.DeviceTests;
+namespace CommunityToolkit.Maui.Markup.DeviceTests;
 
 // Each test class has one of these: [Category(TestCategory.Example)]. Name them after features, so that a run can test one feature.
 public static class TestCategory

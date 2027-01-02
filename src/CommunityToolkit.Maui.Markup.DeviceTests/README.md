@@ -6,9 +6,20 @@ They use xUnit v2, the runner of dotnet/maui and [XHarness](https://github.com/d
 
 | Folder | What it is |
 |---|---|
-| `MyApp.DeviceTests/` | the test app and your tests. **The only project you edit.** |
-| `DeviceTests.Shared/` | base classes and helpers |
-| `DeviceTests.Runners/`, `DeviceTests.Runners.SourceGen/` | [the runner](DeviceTests.Runners/README.md) |
+| `CommunityToolkit.Maui.Markup.DeviceTests/` | the test app and your tests. **The only project you edit.** |
+| `CommunityToolkit.Maui.Markup.DeviceTests.Shared/` | base classes and helpers |
+| `CommunityToolkit.Maui.Markup.DeviceTests.Runners/`, `CommunityToolkit.Maui.Markup.DeviceTests.Runners.SourceGen/` | [the runner](../CommunityToolkit.Maui.Markup.DeviceTests.Runners/README.md) |
+
+## In this repo
+
+The projects are in `src/`, where CommunityToolkit.Maui keeps its own, and in neither solution on purpose.
+
+The app is set up: skip steps 1, 2, 4 and 5 under "Set up". Don't add a `NuGet.config` in the root, because it would change the restore of every project.
+
+* Mac Catalyst files end in `.macos.cs`, not `.maccatalyst.cs`.
+* The layer's `ExampleTests` are gone. Copy `GradientsTests.cs` for a test that draws a view without a window, and `TextTransformTests.cs` for one that shows it.
+* A test that passes only as long as .NET MAUI behaves in a certain way gets a row in [PinnedMauiBehavior.md](PinnedMauiBehavior.md).
+* To take a layer update, run `pwsh ../dotnet-best-practices/apply.ps1` in the repo's root. `.github/best-practices.json` tells it where the files are.
 
 ## Set up
 
@@ -23,11 +34,11 @@ They use xUnit v2, the runner of dotnet/maui and [XHarness](https://github.com/d
 2. Add the four projects to your solution, so that your editor shows them and `build.yml` builds the Android app. Without `--include-references false`, the command fails and adds nothing:
 
    ```shell
-   dotnet sln add --include-references false tests/DeviceTests/MyApp.DeviceTests tests/DeviceTests/DeviceTests.Shared tests/DeviceTests/DeviceTests.Runners tests/DeviceTests/DeviceTests.Runners.SourceGen
+   dotnet sln add --include-references false src/CommunityToolkit.Maui.Markup.DeviceTests src/CommunityToolkit.Maui.Markup.DeviceTests.Shared src/CommunityToolkit.Maui.Markup.DeviceTests.Runners src/CommunityToolkit.Maui.Markup.DeviceTests.Runners.SourceGen
    ```
 
 3. Run the tests as they are: `pwsh eng/devices/run.ps1 -Platform maccatalyst` (or `ios`, `android`, `windows`). Four tests pass. [What each platform needs](../../eng/devices/README.md).
-4. In `MyApp.DeviceTests.csproj`, replace the comment "Your library" with a reference to your library. Set your `ApplicationTitle` and `ApplicationId`.
+4. In `CommunityToolkit.Maui.Markup.DeviceTests.csproj`, replace the comment "Your library" with a reference to your library. Set your `ApplicationTitle` and `ApplicationId`.
 
    If your library doesn't support all four platforms, the app can't build for any (`NU1201`) until you give it your platforms. Replace its `TargetFrameworks` line, here for Android and iOS:
 
@@ -44,7 +55,7 @@ They use xUnit v2, the runner of dotnet/maui and [XHarness](https://github.com/d
 9. Push. In your ruleset, require the check `Device Tests`.
 10. If your library needs a newer OS version, set `SupportedOSPlatformVersion` for that platform in the app project.
 
-You can rename the `MyApp.DeviceTests` folder and project, best before step 2. Keep the `.DeviceTests` ending, and replace `MyApp.DeviceTests` in every file of the folder, also in `Platforms/Windows/App.xaml`. Updates then leave the app's files alone.
+You can rename the `CommunityToolkit.Maui.Markup.DeviceTests` folder and project, best before step 2. Keep the `.DeviceTests` ending, and replace `CommunityToolkit.Maui.Markup.DeviceTests` in every file of the folder, also in `Platforms/Windows/App.xaml`. Updates then leave the app's files alone.
 
 For Visual Studio, copy the two entries of [NuGet.config](NuGet.config) into the `NuGet.config` in the root of your repo. [It restores a solution without the files in project folders](https://learn.microsoft.com/nuget/consume-packages/configuring-nuget-behavior).
 
@@ -85,7 +96,7 @@ In the namespace `DeviceTests.Shared`:
 
 ## Run from an IDE
 
-Set `MyApp.DeviceTests` as the startup project, pick a device and run. Without the scripts, the app shows a visual runner: pick tests and run them, also those that need a person.
+Set `CommunityToolkit.Maui.Markup.DeviceTests` as the startup project, pick a device and run. Without the scripts, the app shows a visual runner: pick tests and run them, also those that need a person.
 
 ## Option: device tests with `dotnet test`
 
@@ -108,8 +119,8 @@ Set `MyApp.DeviceTests` as the startup project, pick a device and run. Without t
 
 ```console
 dotnet new install Microsoft.Maui.Testing.Templates --prerelease
-dotnet new mauitest -n MyApp.DeviceTests
-cd MyApp.DeviceTests
+dotnet new mauitest -n CommunityToolkit.Maui.Markup.DeviceTests
+cd CommunityToolkit.Maui.Markup.DeviceTests
 dotnet test -f net11.0-ios -p:MauiVersion=11.0.20 --device <id> --timeout 10m --minimum-expected-tests <n>
 ```
 

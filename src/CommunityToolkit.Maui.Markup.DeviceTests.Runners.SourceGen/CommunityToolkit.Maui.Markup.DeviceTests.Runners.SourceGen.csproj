@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- The source generator of dotnet/maui's device test runner: see ../DeviceTests.Runners/README.md. -->
+  <!-- The source generator of dotnet/maui's device test runner: see ../CommunityToolkit.Maui.Markup.DeviceTests.Runners/README.md. -->
 
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>

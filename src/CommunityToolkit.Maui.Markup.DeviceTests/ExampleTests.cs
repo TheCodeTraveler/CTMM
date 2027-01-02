@@ -1,4 +1,4 @@
-namespace MyApp.DeviceTests;
+namespace CommunityToolkit.Maui.Markup.DeviceTests;
 
 // Examples to copy. Delete them when you have your own tests.
 [Category(TestCategory.Example)]

@@ -1,4 +1,4 @@
-namespace MyApp.DeviceTests;
+namespace CommunityToolkit.Maui.Markup.DeviceTests;
 
 // Keep this class: a test with two categories, or with none, runs in the wrong filtered runs and nothing else says so.
 [Category(TestCategory.Categories)]

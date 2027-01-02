@@ -5,8 +5,8 @@
     <OutputType>Exe</OutputType>
     <UseMaui>true</UseMaui>
     <SingleProject>true</SingleProject>
-    <ApplicationTitle>MyApp.DeviceTests</ApplicationTitle>
-    <ApplicationId>com.example.myapp.devicetests</ApplicationId>
+    <ApplicationTitle>CommunityToolkit.Maui.Markup.DeviceTests</ApplicationTitle>
+    <ApplicationId>com.communitytoolkit.maui.markup.devicetests</ApplicationId>
     <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
     <ApplicationVersion>1</ApplicationVersion>
     <!-- As in dotnet/maui: one Mac Catalyst runtime, the computer's, to avoid a parallel build problem, and two Android ones, so that
@@ -29,11 +29,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\DeviceTests.Runners\DeviceTests.Runners.csproj" />
-    <ProjectReference Include="..\DeviceTests.Runners.SourceGen\DeviceTests.Runners.SourceGen.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
-    <ProjectReference Include="..\DeviceTests.Shared\DeviceTests.Shared.csproj" />
-    <!-- Your library:
-    <ProjectReference Include="..\..\..\src\MyLibrary\MyLibrary.csproj" /> -->
+    <ProjectReference Include="..\CommunityToolkit.Maui.Markup.DeviceTests.Runners\CommunityToolkit.Maui.Markup.DeviceTests.Runners.csproj" />
+    <ProjectReference Include="..\CommunityToolkit.Maui.Markup.DeviceTests.Runners.SourceGen\CommunityToolkit.Maui.Markup.DeviceTests.Runners.SourceGen.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\CommunityToolkit.Maui.Markup.DeviceTests.Shared\CommunityToolkit.Maui.Markup.DeviceTests.Shared.csproj" />
+    <ProjectReference Include="..\CommunityToolkit.Maui.Markup\CommunityToolkit.Maui.Markup.csproj" />
   </ItemGroup>
 
 </Project>

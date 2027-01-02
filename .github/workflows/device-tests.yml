@@ -131,7 +131,7 @@ jobs:
             -   name: Check that the app works with 16 KB memory pages
                 if: hashFiles('eng/check-16kb-pages.cs') != ''
                 shell: bash
-                run: find tests/DeviceTests -name '*-Signed.apk' -exec dotnet run --file eng/check-16kb-pages.cs -- {} +
+                run: find src/CommunityToolkit.Maui.Markup.DeviceTests -name '*-Signed.apk' -exec dotnet run --file eng/check-16kb-pages.cs -- {} +
 
             -   name: Run device tests
                 if: ${{ !cancelled() && steps.build.outcome == 'success' }}
