@@ -4,6 +4,7 @@ namespace CommunityToolkit.Maui.Markup.DeviceTests;
 // PinnedMauiBehavior.md lists them all
 static class PinnedMauiBehavior
 {
-	public static string DescribeChange(string change, string meaning, string whatToRemove, string lastStep = "Then delete this test and its row in PinnedMauiBehavior.md.") =>
-		$"Good news: {change}. {meaning} Remove {whatToRemove}. {lastStep}";
+	// The summary of a run cuts a message after 300 characters
+	public static string DescribeChange(string change, string whatToRemove) =>
+		$"Good news: on {DeviceInfo.Platform}, {change}. Markup no longer needs {whatToRemove}. Remove it, this test and its row in PinnedMauiBehavior.md, unless the test still passes on another platform.";
 }
