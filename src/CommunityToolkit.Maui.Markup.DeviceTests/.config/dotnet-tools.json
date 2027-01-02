@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "isRoot": false,
+  "tools": {
+    "microsoft.dotnet.xharness.cli": {
+      "version": "11.0.0-prerelease.26624.2",
+      "commands": [
+        "xharness"
+      ],
+      "rollForward": false
+    }
+  }
+}

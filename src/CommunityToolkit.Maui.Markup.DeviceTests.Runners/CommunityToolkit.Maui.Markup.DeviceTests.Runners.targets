@@ -1,0 +1,27 @@
+<Project>
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.targets', '$(MSBuildThisFileDirectory)../'))" />
+
+  <!-- The same file suffixes as the maui layer, repeated so that the runner still builds when a repo has its own Directory.Build.targets. -->
+  <ItemGroup Condition="'$(_DeviceTestPlatform)' != ''">
+    <Compile Remove="**\*.android.cs" Condition="'$(_DeviceTestPlatform)' != 'android'" />
+    <Compile Remove="**\*.ios.cs" Condition="'$(_DeviceTestPlatform)' != 'ios'" />
+    <Compile Remove="**\*.maccatalyst.cs" Condition="'$(_DeviceTestPlatform)' != 'maccatalyst'" />
+    <Compile Remove="**\*.macios.cs" Condition="'$(_DeviceTestPlatform)' != 'ios' and '$(_DeviceTestPlatform)' != 'maccatalyst'" />
+    <Compile Remove="**\*.windows.cs" Condition="'$(_DeviceTestPlatform)' != 'windows'" />
+  </ItemGroup>
+
+  <!-- Inputs of the source generator, and the usings that make [Fact], [Theory] and their data attributes the ones that can skip at run time. -->
+  <ItemGroup Condition="'$(_IsDeviceTestApp)' == 'true'">
+    <CompilerVisibleProperty Include="RootNamespace;ApplicationId;ApplicationTitle" />
+    <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="IsMauiSplashScreen" />
+    <AdditionalFiles Include="@(MauiSplashScreen)" IsMauiSplashScreen="True" />
+
+    <Using Include="Xunit" />
+    <Using Include="DeviceTests.Shared" />
+    <Using Include="DeviceTests.Shared.FactAttribute" Alias="FactAttribute" />
+    <Using Include="DeviceTests.Shared.TheoryAttribute" Alias="TheoryAttribute" />
+    <Using Include="DeviceTests.Shared.InlineDataAttribute" Alias="InlineDataAttribute" />
+    <Using Include="DeviceTests.Shared.ClassDataAttribute" Alias="ClassDataAttribute" />
+    <Using Include="DeviceTests.Shared.MemberDataAttribute" Alias="MemberDataAttribute" />
+  </ItemGroup>
+</Project>
