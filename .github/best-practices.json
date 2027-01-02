@@ -1,0 +1,25 @@
+{
+  "commit": "f35742cd4f707439bd1fe7d4e56ae18d4b396816",
+  "layers": [
+    "device-tests"
+  ],
+  "ownFiles": [],
+  "paths": {
+    "tests/DeviceTests/.config/dotnet-tools.json": "src/CommunityToolkit.Maui.Markup.DeviceTests/.config/dotnet-tools.json",
+    "tests/DeviceTests/.editorconfig": "src/CommunityToolkit.Maui.Markup.DeviceTests.Runners/.editorconfig",
+    "tests/DeviceTests/DeviceTests.Runners": "src/CommunityToolkit.Maui.Markup.DeviceTests.Runners",
+    "tests/DeviceTests/DeviceTests.Runners.SourceGen": "src/CommunityToolkit.Maui.Markup.DeviceTests.Runners.SourceGen",
+    "tests/DeviceTests/DeviceTests.Runners.SourceGen/DeviceTests.Runners.SourceGen.csproj": "src/CommunityToolkit.Maui.Markup.DeviceTests.Runners.SourceGen/CommunityToolkit.Maui.Markup.DeviceTests.Runners.SourceGen.csproj",
+    "tests/DeviceTests/DeviceTests.Runners/DeviceTests.Runners.csproj": "src/CommunityToolkit.Maui.Markup.DeviceTests.Runners/CommunityToolkit.Maui.Markup.DeviceTests.Runners.csproj",
+    "tests/DeviceTests/DeviceTests.Shared": "src/CommunityToolkit.Maui.Markup.DeviceTests.Shared",
+    "tests/DeviceTests/DeviceTests.Shared/DeviceTests.Shared.csproj": "src/CommunityToolkit.Maui.Markup.DeviceTests.Shared/CommunityToolkit.Maui.Markup.DeviceTests.Shared.csproj",
+    "tests/DeviceTests/Directory.Build.props": "src/CommunityToolkit.Maui.Markup.DeviceTests.Runners/CommunityToolkit.Maui.Markup.DeviceTests.Runners.props",
+    "tests/DeviceTests/Directory.Build.targets": "src/CommunityToolkit.Maui.Markup.DeviceTests.Runners/CommunityToolkit.Maui.Markup.DeviceTests.Runners.targets",
+    "tests/DeviceTests/Directory.Packages.props": "src/CommunityToolkit.Maui.Markup.DeviceTests.Runners/Directory.Packages.props",
+    "tests/DeviceTests/LICENSE-CommunityToolkit-Maui.txt": "src/CommunityToolkit.Maui.Markup.DeviceTests.Runners/LICENSE-CommunityToolkit-Maui.txt",
+    "tests/DeviceTests/MyApp.DeviceTests": "src/CommunityToolkit.Maui.Markup.DeviceTests",
+    "tests/DeviceTests/MyApp.DeviceTests/MyApp.DeviceTests.csproj": "src/CommunityToolkit.Maui.Markup.DeviceTests/CommunityToolkit.Maui.Markup.DeviceTests.csproj",
+    "tests/DeviceTests/NuGet.config": "src/CommunityToolkit.Maui.Markup.DeviceTests/NuGet.config",
+    "tests/DeviceTests/README.md": "src/CommunityToolkit.Maui.Markup.DeviceTests/README.md"
+  }
+}

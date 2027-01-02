@@ -1,0 +1,6 @@
+<Project>
+  <!-- An app project in the root of the repo includes every file below it, also those of the device tests. -->
+  <PropertyGroup Condition="'$(IsDeviceTestProject)' != 'true'">
+    <DefaultItemExcludes>$(DefaultItemExcludes);$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)../tests/DeviceTests'))**</DefaultItemExcludes>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,46 @@
+<Project>
+  <PropertyGroup>
+    <IsDeviceTestProject>true</IsDeviceTestProject>
+  </PropertyGroup>
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
+  <!-- All device test projects build for the same platforms. Linux has no Apple workloads, and only Windows builds for Windows. -->
+  <PropertyGroup>
+    <DeviceTestTargetFrameworks>$(NetVersion)-android</DeviceTestTargetFrameworks>
+    <DeviceTestTargetFrameworks Condition="!$([MSBuild]::IsOSPlatform('linux'))">$(DeviceTestTargetFrameworks);$(NetVersion)-ios;$(NetVersion)-maccatalyst</DeviceTestTargetFrameworks>
+    <DeviceTestTargetFrameworks Condition="$([MSBuild]::IsOSPlatform('windows'))">$(DeviceTestTargetFrameworks);$(NetVersion)-windows10.0.19041.0</DeviceTestTargetFrameworks>
+    <_DeviceTestPlatform>$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)'))</_DeviceTestPlatform>
+    <_IsDeviceTestApp>$(MSBuildProjectName.EndsWith('.DeviceTests'))</_IsDeviceTestApp>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <!-- The xunit package marks a project as a test project, and `dotnet test` then refuses to run the unit tests of the solution. -->
+    <IsTestProject>false</IsTestProject>
+    <SupportedOSPlatformVersion Condition="'$(_DeviceTestPlatform)' == 'android'">24.0</SupportedOSPlatformVersion>
+    <SupportedOSPlatformVersion Condition="'$(_DeviceTestPlatform)' == 'ios'">15.0</SupportedOSPlatformVersion>
+    <SupportedOSPlatformVersion Condition="'$(_DeviceTestPlatform)' == 'maccatalyst'">17.0</SupportedOSPlatformVersion>
+    <SupportedOSPlatformVersion Condition="'$(_DeviceTestPlatform)' == 'windows'">10.0.17763.0</SupportedOSPlatformVersion>
+    <TargetPlatformMinVersion Condition="'$(_DeviceTestPlatform)' == 'windows'">10.0.17763.0</TargetPlatformMinVersion>
+  </PropertyGroup>
+
+  <!-- Version checks in the tests, and the WinRT code that CsWinRT generates. -->
+  <PropertyGroup Condition="'$(_DeviceTestPlatform)' != ''">
+    <NoWarn>$(NoWarn);CA1416;CsWinRT1028</NoWarn>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <!-- AppKit, which runs a Mac Catalyst app, catches an exception that nothing else caught on the UI thread. The app would run on and
+       the run would pass. This ends the app instead, also for an exception that crosses native code to reach a catch. iOS needs no help. -->
+  <PropertyGroup Condition="'$(_DeviceTestPlatform)' == 'maccatalyst'">
+    <MarshalManagedExceptionMode>abort</MarshalManagedExceptionMode>
+  </PropertyGroup>
+
+  <!-- An unpackaged Windows app brings the Windows App SDK with it, and needs folders of its own: the packaged build leaves files
+       in bin and obj that make the unpackaged app crash at startup (0xC000027B). -->
+  <PropertyGroup Condition="'$(_IsDeviceTestApp)' == 'true' and '$(_DeviceTestPlatform)' == 'windows' and '$(_DeviceTestUnpackaged)' == 'true'">
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <OutputPath>bin\unpackaged\$(Configuration)\</OutputPath>
+    <IntermediateOutputPath>obj\unpackaged\$(Configuration)\</IntermediateOutputPath>
+  </PropertyGroup>
+</Project>

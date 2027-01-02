@@ -1,0 +1,3 @@
+# Copied code, used as it is: the repo's formatting and style rules leave it alone.
+[{DeviceTests.Runners,DeviceTests.Runners.SourceGen,DeviceTests.Shared}/**.cs]
+generated_code = true

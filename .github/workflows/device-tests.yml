@@ -1,0 +1,394 @@
+name: Device Tests
+
+# Builds the device test app and runs its tests on every platform with eng/devices/run.ps1, the command that also runs them on a
+# developer's computer (eng/devices/README.md). Require the check "Device Tests" in the ruleset.
+# There is no path filter: a required check that never starts blocks the pull request.
+on:
+    push:
+        branches: [ main ]
+    pull_request:
+    workflow_dispatch:
+        inputs:
+            test-filter:
+                description: 'TestFilter, for example Category=Example or SkipCategories=A,B (empty runs every test)'
+                required: false
+                default: ''
+            configuration:
+                description: 'Release, as apps ship, or Debug (readable exception messages, line numbers in stack traces)'
+                required: false
+                type: choice
+                default: 'Release'
+                options:
+                    - Release
+                    - Debug
+
+permissions:
+    contents: read
+
+concurrency:
+    group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+    DOTNET_NOLOGO: true
+    DOTNET_CLI_TELEMETRY_OPTOUT: true
+    TEST_FILTER: ${{ inputs.test-filter }}
+    # Both steps of a job use it: the test step looks for the app that the build step made for this configuration.
+    DEVICE_TEST_CONFIGURATION: ${{ inputs.configuration || 'Release' }}
+
+jobs:
+    # The newest Android only, so one job builds and tests. To test more API levels, add entries here; building the app once in a job of
+    # its own then saves time.
+    device_tests_android_runtime:
+        name: Device Tests (Android API ${{ matrix.api-level }})
+        runs-on: ubuntu-26.04
+        timeout-minutes: 60
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    # Quoted: the emulator action passes the value to sdkmanager as it is, and YAML would turn 37.0 into 37.
+                    -   api-level: '37.2'
+        steps:
+            -   name: Checkout code
+                uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+                with:
+                    persist-credentials: false
+
+            -   name: Load shared environment variables
+                uses: ./.github/actions/load-shared-env
+
+            -   name: Pin the .NET SDK to the feature band of workload set v${{ env.DeviceTests_WorkloadSet_Version }}
+                id: sdk-band
+                uses: ./.github/actions/pin-dotnet-sdk-band
+                with:
+                    workload-set: ${{ env.DeviceTests_WorkloadSet_Version }}
+
+            -   name: Install the .NET SDK, v${{ steps.sdk-band.outputs.sdk-band }}
+                uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+                with:
+                    dotnet-version: ${{ steps.sdk-band.outputs.sdk-band }}
+                    dotnet-quality: ${{ steps.sdk-band.outputs.dotnet-quality }}
+
+            -   uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+                with:
+                    distribution: 'microsoft'
+                    java-version: '21'
+
+            -   name: Locate the .NET install
+                id: dotnet-root
+                shell: bash
+                run: |
+                    p=$(dirname "$(readlink -f "$(command -v dotnet)")"); echo "path=$p" | tee -a "$GITHUB_OUTPUT"
+                    echo "sdk=$(dotnet --version)" | tee -a "$GITHUB_OUTPUT"
+
+            # The key names the workload set, so a new set in shared.env never reuses the packs of the old one.
+            -   name: Cache .NET workload packs
+                uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+                with:
+                    path: |
+                        ${{ steps.dotnet-root.outputs.path }}/packs
+                        ${{ steps.dotnet-root.outputs.path }}/sdk-manifests
+                        ${{ steps.dotnet-root.outputs.path }}/metadata/workloads
+                        ${{ steps.dotnet-root.outputs.path }}/template-packs
+                    key: dotnet-workload-maui-android-${{ runner.os }}-${{ runner.arch }}-${{ steps.dotnet-root.outputs.sdk }}-${{ env.DeviceTests_WorkloadSet_Version }}
+
+            # Keyed on the files that decide which packages a restore needs.
+            -   name: Cache NuGet packages
+                uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+                with:
+                    path: ~/.nuget/packages
+                    key: nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.csproj', '**/*.props', '**/*.targets', '**/NuGet.config', 'global.json', '**/dotnet-tools.json') }}
+
+            # Projects made from the .NET MAUI templates have no iOS or Mac Catalyst target on Linux, so the Android workload is enough.
+            -   name: Install .NET MAUI Android Workload
+                run: dotnet workload install maui-android --version ${{ env.DeviceTests_WorkloadSet_Version }}
+
+            -   name: Enable KVM
+                run: |
+                    echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+                    sudo udevadm control --reload-rules
+                    # --settle returns once udevd has applied the rule; without it, trigger only queues the event and the check below can run first.
+                    sudo udevadm trigger --name-match=kvm --settle
+                    # Without a usable /dev/kvm the emulator action only warns and runs the x86_64 emulator with -accel off, far too slowly.
+                    if ! { test -r /dev/kvm && test -w /dev/kvm; }; then
+                        echo '::error::/dev/kvm is not usable, so the Android emulator cannot use hardware acceleration.'
+                        exit 1
+                    fi
+
+            # The runner image's cmdline-tools 12.0 write target=android-0 into the AVD of a dotted API level (actions/runner-images #14484,
+            # android-emulator-runner #482 and #494), and the emulator then boots a broken guest. The action keeps the tools of the image
+            # because their folder exists; without it, it installs its own.
+            -   name: Remove the runner image's old cmdline-tools
+                if: ${{ contains(matrix.api-level, '.') }}
+                run: sudo rm -rf "$ANDROID_HOME/cmdline-tools"
+
+            -   name: Build device test app
+                id: build
+                run: pwsh ./eng/devices/run.ps1 -Platform android -Target buildOnly -Configuration "$DEVICE_TEST_CONFIGURATION"
+
+            # Google Play requires this of apps that target Android 15 or later. The maui layer brings the check.
+            -   name: Check that the app works with 16 KB memory pages
+                if: hashFiles('eng/check-16kb-pages.cs') != ''
+                shell: bash
+                run: find tests/DeviceTests -name '*-Signed.apk' -exec dotnet run --file eng/check-16kb-pages.cs -- {} +
+
+            -   name: Run device tests
+                if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+                uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+                with:
+                    api-level: ${{ matrix.api-level }}
+                    target: google_apis
+                    arch: x86_64
+                    profile: pixel_7_pro
+                    cores: 4
+                    ram-size: 4096M
+                    disk-size: 6000M
+                    force-avd-creation: false
+                    emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+                    disable-animations: true
+                    # The first line guards against an AVD with target=android-0. It is one line because the action runs each line in its
+                    # own shell.
+                    script: |
+                        avd="${ANDROID_AVD_HOME:-$HOME/.android/avd}"; grep -s '^target=' "$avd/test.ini" "$avd/test.avd/config.ini"; if [ ! -f "$avd/test.ini" ] || grep -qs '^target=android-0$' "$avd/test.ini" "$avd/test.avd/config.ini"; then echo "::error::The AVD in $avd is missing or has target=android-0 (old cmdline-tools)."; exit 1; fi
+                        pwsh ./eng/devices/run.ps1 -Platform android -Target testOnly -Configuration "$DEVICE_TEST_CONFIGURATION" -DeviceId emulator-5554 -Timeout 00:20:00
+
+            -   name: Upload device test results
+                if: always()
+                uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+                with:
+                    name: device-tests-android-api${{ matrix.api-level }}
+                    path: |
+                        artifacts/device-tests/
+                        artifacts/logs/
+
+    device_tests_ios:
+        name: Device Tests (iOS Simulator)
+        runs-on: xcode-27
+        timeout-minutes: 75
+        steps:
+            -   name: Checkout code
+                uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+                with:
+                    persist-credentials: false
+
+            -   name: Load shared environment variables
+                uses: ./.github/actions/load-shared-env
+
+            -   name: Set Xcode Version
+                uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
+                with:
+                    xcode-version: ${{ env.DeviceTests_Xcode_Version }}
+
+            -   name: Pin the .NET SDK to the feature band of workload set v${{ env.DeviceTests_WorkloadSet_Version }}
+                id: sdk-band
+                uses: ./.github/actions/pin-dotnet-sdk-band
+                with:
+                    workload-set: ${{ env.DeviceTests_WorkloadSet_Version }}
+
+            -   name: Install the .NET SDK, v${{ steps.sdk-band.outputs.sdk-band }}
+                uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+                with:
+                    dotnet-version: ${{ steps.sdk-band.outputs.sdk-band }}
+                    dotnet-quality: ${{ steps.sdk-band.outputs.dotnet-quality }}
+
+            -   name: Locate the .NET install
+                id: dotnet-root
+                shell: bash
+                run: |
+                    p=$(dirname "$(readlink -f "$(command -v dotnet)")"); echo "path=$p" | tee -a "$GITHUB_OUTPUT"
+                    echo "sdk=$(dotnet --version)" | tee -a "$GITHUB_OUTPUT"
+
+            # The key names the workload set, so a new set in shared.env never reuses the packs of the old one.
+            -   name: Cache .NET workload packs
+                uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+                with:
+                    path: |
+                        ${{ steps.dotnet-root.outputs.path }}/packs
+                        ${{ steps.dotnet-root.outputs.path }}/sdk-manifests
+                        ${{ steps.dotnet-root.outputs.path }}/metadata/workloads
+                        ${{ steps.dotnet-root.outputs.path }}/template-packs
+                    key: dotnet-workload-maui-${{ runner.os }}-${{ runner.arch }}-${{ steps.dotnet-root.outputs.sdk }}-${{ env.DeviceTests_WorkloadSet_Version }}
+
+            # Keyed on the files that decide which packages a restore needs.
+            -   name: Cache NuGet packages
+                uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+                with:
+                    path: ~/.nuget/packages
+                    key: nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.csproj', '**/*.props', '**/*.targets', '**/NuGet.config', 'global.json', '**/dotnet-tools.json') }}
+
+            -   name: Install .NET MAUI Workload
+                run: dotnet workload install maui --version ${{ env.DeviceTests_WorkloadSet_Version }}
+
+            -   name: Build device test app
+                run: pwsh ./eng/devices/run.ps1 -Platform ios -Target buildOnly -Configuration "$DEVICE_TEST_CONFIGURATION"
+
+            -   name: Run device tests
+                run: pwsh ./eng/devices/run.ps1 -Platform ios -Target testOnly -Configuration "$DEVICE_TEST_CONFIGURATION" -Timeout 00:20:00
+
+            -   name: Upload device test results
+                if: always()
+                uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+                with:
+                    name: device-tests-ios
+                    path: |
+                        artifacts/device-tests/
+                        artifacts/logs/
+
+    device_tests_maccatalyst:
+        name: Device Tests (Mac Catalyst)
+        runs-on: xcode-27
+        timeout-minutes: 60
+        steps:
+            -   name: Checkout code
+                uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+                with:
+                    persist-credentials: false
+
+            -   name: Load shared environment variables
+                uses: ./.github/actions/load-shared-env
+
+            -   name: Set Xcode Version
+                uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
+                with:
+                    xcode-version: ${{ env.DeviceTests_Xcode_Version }}
+
+            -   name: Pin the .NET SDK to the feature band of workload set v${{ env.DeviceTests_WorkloadSet_Version }}
+                id: sdk-band
+                uses: ./.github/actions/pin-dotnet-sdk-band
+                with:
+                    workload-set: ${{ env.DeviceTests_WorkloadSet_Version }}
+
+            -   name: Install the .NET SDK, v${{ steps.sdk-band.outputs.sdk-band }}
+                uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+                with:
+                    dotnet-version: ${{ steps.sdk-band.outputs.sdk-band }}
+                    dotnet-quality: ${{ steps.sdk-band.outputs.dotnet-quality }}
+
+            -   name: Locate the .NET install
+                id: dotnet-root
+                shell: bash
+                run: |
+                    p=$(dirname "$(readlink -f "$(command -v dotnet)")"); echo "path=$p" | tee -a "$GITHUB_OUTPUT"
+                    echo "sdk=$(dotnet --version)" | tee -a "$GITHUB_OUTPUT"
+
+            # The key names the workload set, so a new set in shared.env never reuses the packs of the old one.
+            -   name: Cache .NET workload packs
+                uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+                with:
+                    path: |
+                        ${{ steps.dotnet-root.outputs.path }}/packs
+                        ${{ steps.dotnet-root.outputs.path }}/sdk-manifests
+                        ${{ steps.dotnet-root.outputs.path }}/metadata/workloads
+                        ${{ steps.dotnet-root.outputs.path }}/template-packs
+                    key: dotnet-workload-maui-${{ runner.os }}-${{ runner.arch }}-${{ steps.dotnet-root.outputs.sdk }}-${{ env.DeviceTests_WorkloadSet_Version }}
+
+            # Keyed on the files that decide which packages a restore needs.
+            -   name: Cache NuGet packages
+                uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+                with:
+                    path: ~/.nuget/packages
+                    key: nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.csproj', '**/*.props', '**/*.targets', '**/NuGet.config', 'global.json', '**/dotnet-tools.json') }}
+
+            -   name: Install .NET MAUI Workload
+                run: dotnet workload install maui --version ${{ env.DeviceTests_WorkloadSet_Version }}
+
+            -   name: Build device test app
+                run: pwsh ./eng/devices/run.ps1 -Platform maccatalyst -Target buildOnly -Configuration "$DEVICE_TEST_CONFIGURATION"
+
+            -   name: Run device tests
+                run: pwsh ./eng/devices/run.ps1 -Platform maccatalyst -Target testOnly -Configuration "$DEVICE_TEST_CONFIGURATION" -Timeout 00:20:00
+
+            -   name: Upload device test results
+                if: always()
+                uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+                with:
+                    name: device-tests-maccatalyst
+                    path: |
+                        artifacts/device-tests/
+                        artifacts/logs/
+
+    device_tests_windows:
+        name: Device Tests (Windows ${{ matrix.packaging }})
+        runs-on: windows-2025
+        timeout-minutes: 60
+        strategy:
+            fail-fast: false
+            matrix:
+                packaging: [ packaged, unpackaged ]
+        steps:
+            -   name: Checkout code
+                uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+                with:
+                    persist-credentials: false
+
+            -   name: Load shared environment variables
+                uses: ./.github/actions/load-shared-env
+
+            -   name: Pin the .NET SDK to the feature band of workload set v${{ env.DeviceTests_WorkloadSet_Version }}
+                id: sdk-band
+                uses: ./.github/actions/pin-dotnet-sdk-band
+                with:
+                    workload-set: ${{ env.DeviceTests_WorkloadSet_Version }}
+
+            -   name: Install the .NET SDK, v${{ steps.sdk-band.outputs.sdk-band }}
+                uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+                with:
+                    dotnet-version: ${{ steps.sdk-band.outputs.sdk-band }}
+                    dotnet-quality: ${{ steps.sdk-band.outputs.dotnet-quality }}
+
+            # Keyed on the files that decide which packages a restore needs.
+            -   name: Cache NuGet packages
+                uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+                with:
+                    path: ~/.nuget/packages
+                    key: nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.csproj', '**/*.props', '**/*.targets', '**/NuGet.config', 'global.json', '**/dotnet-tools.json') }}
+
+            -   name: Install .NET MAUI Workload
+                run: dotnet workload install maui --version ${{ env.DeviceTests_WorkloadSet_Version }}
+
+            -   name: Allow sideloading
+                if: matrix.packaging == 'packaged'
+                shell: powershell
+                run: |
+                    reg add "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock" /v AllowAllTrustedApps /t REG_DWORD /d 1 /f
+                    reg add "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock" /v AllowDevelopmentWithoutDevLicense /t REG_DWORD /d 1 /f
+
+            # Windows PowerShell 5.1 has the Appx and PKI cmdlets that the packaged run needs.
+            -   name: Build device test app
+                shell: powershell
+                run: .\eng\devices\run.ps1 -Platform windows-${{ matrix.packaging }} -Target buildOnly -Configuration $env:DEVICE_TEST_CONFIGURATION
+
+            -   name: Run device tests
+                shell: powershell
+                run: .\eng\devices\run.ps1 -Platform windows-${{ matrix.packaging }} -Target testOnly -Configuration $env:DEVICE_TEST_CONFIGURATION -Timeout 00:20:00
+
+            -   name: Upload device test results
+                if: always()
+                uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+                with:
+                    name: device-tests-windows-${{ matrix.packaging }}
+                    path: |
+                        artifacts/device-tests/
+                        artifacts/logs/
+
+    # The single check to require in the ruleset. A skipped job passes it: none of these jobs needs another, so only an `if` that this
+    # repo wrote skips one. A job that one of them comes to need belongs in `needs` here too, or its failure goes unseen.
+    device_tests:
+        name: Device Tests
+        if: ${{ always() }}
+        needs: [ device_tests_android_runtime, device_tests_ios, device_tests_maccatalyst, device_tests_windows ]
+        runs-on: ubuntu-latest
+        permissions: {}
+        timeout-minutes: 5
+        steps:
+            -   name: Check device test jobs
+                env:
+                    NEEDS: ${{ toJSON(needs) }}
+                    ANY_JOB_NOT_SUCCEEDED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+                run: |
+                    echo "$NEEDS"
+                    if [ "$ANY_JOB_NOT_SUCCEEDED" = "true" ]; then
+                        echo "::error::One or more device test jobs did not succeed."
+                        exit 1
+                    fi
