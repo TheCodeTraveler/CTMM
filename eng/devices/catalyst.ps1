@@ -42,6 +42,11 @@ param(
     # Retries for infrastructure failures only. Defaults to 1 on CI and 0 locally.
     [int]$InfraRetries = -1,
 
+    # Collect code coverage of the library with coverlet: the app is built with the instrumented assembly (a -Target testOnly run
+    # builds it too), and <Results>/coverage/<Results folder name>.cobertura.xml gets the report. Defaults to $env:DEVICE_TEST_COVERAGE,
+    # which only the CI jobs set.
+    [switch]$Coverage,
+
     # Xcode.app to use. Defaults to the one selected with xcode-select.
     [string]$Xcode,
 
@@ -54,8 +59,10 @@ param(
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'devices-shared.ps1')
+. (Join-Path $PSScriptRoot 'devices-coverage.ps1')
 
 $exitCode = 71
+$coverageSession = $null
 try {
     if (-not $IsMacOS) {
         throw (New-Object System.ArgumentException 'Mac Catalyst device tests need macOS with Xcode.')
@@ -63,13 +70,14 @@ try {
 
     $context = Initialize-DeviceTestRun -Platform 'maccatalyst' -Leg 'maccatalyst' -Target $Target -Project $Project -Configuration $Configuration `
         -Results $Results -BinlogDir $BinlogDir -TestFilter $TestFilter -TestFilterIsBound $PSBoundParameters.ContainsKey('TestFilter') `
-        -Timeout $Timeout -LaunchTimeout $LaunchTimeout -InfraRetries $InfraRetries
+        -Timeout $Timeout -LaunchTimeout $LaunchTimeout -InfraRetries $InfraRetries `
+        -Coverage $Coverage.IsPresent -CoverageIsBound $PSBoundParameters.ContainsKey('Coverage')
 
     # Build for this Mac's architecture only, as dotnet/maui does; an x64 app would run under Rosetta on arm64.
     $runtimeIdentifier = "maccatalyst-$(Get-DeviceTestHostArchitecture)"
     $buildProperties = @("RuntimeIdentifier=$runtimeIdentifier")
 
-    Invoke-DeviceTestAppBuilds -Context $context -Platform 'maccatalyst' -Property $buildProperties -BuildArgs $BuildArgs
+    $coverageSession = Invoke-DeviceTestAppBuilds -Context $context -Platform 'maccatalyst' -Target $Target -Property $buildProperties -BuildArgs $BuildArgs
 
     if ($Target -ne 'buildOnly') {
         Invoke-DeviceTestToolRestore
@@ -84,7 +92,7 @@ try {
             }
             else {
                 $verdict = Invoke-AppleDeviceTests -Context $context -Project $item -Platform 'maccatalyst' -RuntimeIdentifier $runtimeIdentifier `
-                    -XHarnessTarget 'maccatalyst' -XcodeRoot $xcodeRoot -ExtraArguments $XHarnessArgs `
+                    -XHarnessTarget 'maccatalyst' -XcodeRoot $xcodeRoot -ExtraArguments ($XHarnessArgs + (Get-DeviceTestCoverageArguments -Session $coverageSession -Project $item)) `
                     -OnFailure {
                         param($failureOutput)
                         # A screenshot shows a hung permission prompt or crash dialog. Only on CI: locally it would capture the user's screen.
@@ -98,12 +106,19 @@ try {
             New-Item -ItemType Directory -Force -Path $verdict.Directory | Out-Null
             Add-DeviceTestVerdict -Context $context -Verdict $verdict
         }
+
+        Complete-DeviceTestCoverage -Session $coverageSession
+        $coverageSession = $null
     }
 
     $exitCode = Complete-DeviceTestRun -Context $context
 }
 catch {
     $exitCode = Write-DeviceTestException $_
+}
+finally {
+    # Only when an error stopped the run: reports the coverage recorded so far and puts the original library assembly back.
+    Complete-DeviceTestCoverage -Session $coverageSession
 }
 
 Write-Host "Exit code: $exitCode ($(Get-DeviceTestExitCodeName $exitCode))"

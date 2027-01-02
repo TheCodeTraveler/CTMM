@@ -62,9 +62,8 @@ Shared build files that count for the package: `Directory.Build.props`, `Directo
 
 ## CI gate
 
-- The `Build` run (`dotnet-build.yml`) at the target commit is green. It builds on Windows and macOS (Xcode), runs unit tests with coverage, and packs.
+- The `Build` run (`dotnet-build.yml`) at the target commit is green. It builds on Windows and macOS (Xcode), runs unit tests with coverage, runs the device tests (`Device Tests / Device Tests`) and packs.
 - A merge to the default branch cancels the previous run.
-- The `Device Tests` run (`device-tests.yml`) at the target commit is green too: `Build` doesn't run the device tests.
 
 ## Publish
 

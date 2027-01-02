@@ -9,6 +9,7 @@
 //                 which ended discovery and dropped every category found after the first uncategorized test.
 // Change from dotnet/maui: a category launch also logs to TestRunLog (<results>_<Category>.log next to its results file), with the test that starts
 //                 and every unhandled exception.
+// Change from dotnet/maui: OnTestsCompleted writes the coverage of the instrumented library (CoverageRecorder), in coverage runs only.
 // Change from dotnet/maui: the assembly path falls back to the base directory when Assembly.Location is empty (NativeAOT).
 #nullable enable
 using System;
@@ -143,6 +144,10 @@ namespace DeviceTests.Runners.HeadlessRunner
 
 				_logger.WriteLine("test-execution-summary" + message);
 				_logger.WriteLine("return-code " + (results.FailedTests == 0 ? 0 : 1));
+
+				var coverage = CoverageRecorder.Flush(CoverageRecorder.ReadDirectoryFile(TestsResultsFinalPath));
+				if (coverage is not null)
+					_logger.WriteLine(coverage);
 			}
 		}
 

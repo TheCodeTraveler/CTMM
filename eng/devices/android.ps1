@@ -46,6 +46,11 @@ param(
     # Retries for infrastructure failures only. Defaults to 1 on CI and 0 locally.
     [int]$InfraRetries = -1,
 
+    # Collect code coverage of the library with coverlet: the app is built with the instrumented assembly (a -Target testOnly run
+    # builds it too), and <Results>/coverage/<Results folder name>.cobertura.xml gets the report. Defaults to $env:DEVICE_TEST_COVERAGE,
+    # which only the CI jobs set.
+    [switch]$Coverage,
+
     [string]$DeviceId,
 
     # Name of an existing AVD to boot for this run (see 'avdmanager list avd').
@@ -70,6 +75,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'devices-shared.ps1')
+. (Join-Path $PSScriptRoot 'devices-coverage.ps1')
 
 function Test-AndroidDeviceListed {
     # An emulator whose process ended (it aborted, or something killed it) is no longer listed, and waiting does not bring it back.
@@ -305,7 +311,7 @@ function Find-AndroidUiThreadWatchdogInLog {
 }
 
 function Invoke-AndroidDeviceTests {
-    param($Context, $Project, [string]$Adb, [string]$Serial, [string]$Abi)
+    param($Context, $Project, [string]$Adb, [string]$Serial, [string]$Abi, $CoverageSession)
 
     $androidOutput = Join-Path $Context.Results $Project.Name
     Initialize-DeviceTestResultsDirectory -Path $androidOutput
@@ -336,6 +342,7 @@ function Invoke-AndroidDeviceTests {
         '--verbosity=Debug',
         "--arg=TestFilter=$($Context.TestFilter)"
     )
+    $androidArguments += Get-DeviceTestCoverageArguments -Session $CoverageSession -Project $Project -ApplicationId $applicationId
     $androidArguments += $XHarnessArgs
 
     return Invoke-DeviceTestWithRetries -Context $Context -Project $Project -Directory $androidOutput -Attempt {
@@ -373,6 +380,11 @@ function Invoke-AndroidDeviceTests {
 
         $androidExitCode = Invoke-XHarness -ArgumentList $androidArguments -OutputDirectory $androidOutput
         $verdict = Get-DeviceTestVerdict -Platform 'android' -Directory $androidOutput -RunnerExitCode $androidExitCode -Attempt $attemptNumber
+        if ($androidExitCode -eq 84 -and $null -ne $CoverageSession -and $verdict.Total -gt 0) {
+            # XHarness has the test results but could not copy the coverage folder. Lost coverage must not fail the run, so the results decide.
+            $verdict = Get-DeviceTestVerdict -Platform 'android' -Directory $androidOutput -RunnerExitCode 0 -Attempt $attemptNumber
+            $verdict.Warnings = @($verdict.Warnings) + 'Coverage: XHarness could not copy the coverage folder from the device (84), so there is no Android coverage.'
+        }
         if ($dialog.Warning) {
             $verdict.Warnings = @($verdict.Warnings) + $dialog.Warning
         }
@@ -410,10 +422,12 @@ function Invoke-AndroidDeviceTests {
 $exitCode = 71
 $emulatorInstance = $null
 $adbPath = ''
+$coverageSession = $null
 try {
     $context = Initialize-DeviceTestRun -Platform 'android' -Leg 'android' -Target $Target -Project $Project -Configuration $Configuration `
         -Results $Results -BinlogDir $BinlogDir -TestFilter $TestFilter -TestFilterIsBound $PSBoundParameters.ContainsKey('TestFilter') `
-        -Timeout $Timeout -LaunchTimeout $LaunchTimeout -InfraRetries $InfraRetries
+        -Timeout $Timeout -LaunchTimeout $LaunchTimeout -InfraRetries $InfraRetries `
+        -Coverage $Coverage.IsPresent -CoverageIsBound $PSBoundParameters.ContainsKey('Coverage')
 
     $sdkRoot = Get-AndroidSdkRoot
     if ($sdkRoot) {
@@ -426,7 +440,7 @@ try {
         $buildProperties += "AndroidSdkDirectory=$sdkRoot"
     }
 
-    Invoke-DeviceTestAppBuilds -Context $context -Platform 'android' -Property $buildProperties -BuildArgs $BuildArgs
+    $coverageSession = Invoke-DeviceTestAppBuilds -Context $context -Platform 'android' -Target $Target -Property $buildProperties -BuildArgs $BuildArgs
 
     if ($Target -ne 'buildOnly') {
         Invoke-DeviceTestToolRestore
@@ -504,13 +518,16 @@ try {
                 $verdict = New-DeviceTestVerdict -ExitCode 81 -Directory (Join-Path $context.Results $item.Name) -Reason $deviceError
             }
             else {
-                $verdict = Invoke-AndroidDeviceTests -Context $context -Project $item -Adb $adbPath -Serial $serial -Abi $abi
+                $verdict = Invoke-AndroidDeviceTests -Context $context -Project $item -Adb $adbPath -Serial $serial -Abi $abi -CoverageSession $coverageSession
             }
 
             $verdict.Project = $item.Name
             New-Item -ItemType Directory -Force -Path $verdict.Directory | Out-Null
             Add-DeviceTestVerdict -Context $context -Verdict $verdict
         }
+
+        Complete-DeviceTestCoverage -Session $coverageSession
+        $coverageSession = $null
     }
 
     $exitCode = Complete-DeviceTestRun -Context $context
@@ -519,6 +536,9 @@ catch {
     $exitCode = Write-DeviceTestException $_
 }
 finally {
+    # Only when an error stopped the run: reports the coverage recorded so far and puts the original library assembly back.
+    Complete-DeviceTestCoverage -Session $coverageSession
+
     if ($null -ne $emulatorInstance -and $emulatorInstance.Started -and -not $KeepDevice -and $adbPath) {
         Stop-AndroidEmulator -Adb $adbPath -Emulator $emulatorInstance
     }
