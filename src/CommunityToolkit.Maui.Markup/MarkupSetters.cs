@@ -778,7 +778,7 @@ using Path = Microsoft.Maui.Controls.Shapes.Path;
 	Description = "Gets or sets whether the swipe view closes after an item runs. <see cref=\"global::Microsoft.Maui.SwipeBehaviorOnInvoked.RemainOpen\"/> keeps it open and <see cref=\"global::Microsoft.Maui.SwipeBehaviorOnInvoked.Close\"/> closes it. <see cref=\"global::Microsoft.Maui.SwipeBehaviorOnInvoked.Auto\"/>, the default, closes it too, except on Windows in <see cref=\"global::Microsoft.Maui.SwipeMode.Execute\"/> mode, where it stays open.")]
 [assembly: MarkupSetter(typeof(SwipeItem), nameof(SwipeItem.IconColor),
 	// The generator doesn't copy MAUI's remarks, which say which icons the color changes
-	Description = "Gets or sets the color of the icon. Without one, an image keeps its own colors. On Windows it changes only font icons and images from the app's package.")]
+	Description = "Gets or sets the color of the icon. Without one, an image keeps its own colors. On Windows it changes only images from the app's package: for a font icon, set the <see cref=\"global::Microsoft.Maui.Controls.FontImageSource.Color\"/> of the icon.")]
 [assembly: MarkupSetter(typeof(RefreshView), nameof(RefreshView.IsRefreshing),
 	// MAUI's summary doesn't say that a command that is set later doesn't run, or when true is ignored
 	Description = "Gets or sets whether the refresh indicator shows. Each change to <see langword=\"true\"/> runs the <see cref=\"global::Microsoft.Maui.Controls.RefreshView.Command\"/> that is set at that moment; one that is set later doesn't run. While <see cref=\"global::Microsoft.Maui.Controls.VisualElement.IsEnabled\"/> or <see cref=\"global::Microsoft.Maui.Controls.RefreshView.IsRefreshEnabled\"/> is <see langword=\"false\"/>, it stays <see langword=\"false\"/>.")]

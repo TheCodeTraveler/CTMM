@@ -62,8 +62,8 @@ sealed partial class SwipeAndRefreshPage : BaseContentPage<SwipeAndRefreshViewMo
 			.BackgroundColor(light: Color.FromArgb("#C62828"), dark: Color.FromArgb("#9B1C1C"));
 
 		var starItem = new SwipeItem()
-			.IconImageSource(CreateIcon(IconConstants.Star))
-			.IconColor(light: Color.FromArgb("#3A2A00"), dark: Color.FromArgb("#FFD866"))
+			// Windows ignores IconColor for a font icon, so the icon has its own color
+			.IconImageSource(CreateIcon(IconConstants.Star).Color(light: Color.FromArgb("#3A2A00"), dark: Color.FromArgb("#FFD866")))
 			.TextColor(light: Color.FromArgb("#3A2A00"), dark: Colors.White)
 			.BackgroundColor(light: Color.FromArgb("#FFC940"), dark: Color.FromArgb("#6B5000"))
 			.Bind(MenuItem.TextProperty,
@@ -71,7 +71,8 @@ sealed partial class SwipeAndRefreshPage : BaseContentPage<SwipeAndRefreshViewMo
 				convert: static (bool isStarred) => isStarred ? "Unstar" : "Star");
 
 #if IOS || MACCATALYST
-		// .NET MAUI centers the icon over the title only when it lays the items out, so a new title needs that again
+		// .NET MAUI centers the icon over the title only when it lays the items out.
+		// Changing IsVisible makes it do that for the new title
 		starItem.OnInvoked(() => starItem.IsVisible(false).IsVisible(true));
 #endif
 
