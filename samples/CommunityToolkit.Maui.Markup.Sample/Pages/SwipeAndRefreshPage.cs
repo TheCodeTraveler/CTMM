@@ -76,6 +76,16 @@ sealed partial class SwipeAndRefreshPage : BaseContentPage<SwipeAndRefreshViewMo
 		// .NET MAUI centers the icon over the title only when it lays the items out.
 		// Changing IsVisible makes it do that for the new title
 		starItem.OnInvoked(() => starItem.IsVisible(false).IsVisible(true));
+#elif WINDOWS
+		// Fork only, for pictures: the capture script tries the same relayout on Windows
+		if (Environment.GetEnvironmentVariable("PICTURES_STAR_RELAYOUT") is "visibility")
+		{
+			starItem.OnInvoked(() =>
+			{
+				CommunityToolkit.Maui.Markup.Sample.Windows.PicturesHarness.Note("relayout: IsVisible off and on");
+				starItem.IsVisible(false).IsVisible(true);
+			});
+		}
 #endif
 
 		var archiveItemView = new SwipeItemView()
@@ -103,7 +113,7 @@ sealed partial class SwipeAndRefreshPage : BaseContentPage<SwipeAndRefreshViewMo
 			.BackgroundColor(Colors.DimGray)
 			.IsVisible(false);
 
-		return new SwipeView()
+		var swipeView = new SwipeView()
 			.Threshold(60)
 			.RightItems(SwipeMode.Execute, deleteItem)
 			.LeftItems(SwipeMode.Reveal, SwipeBehaviorOnInvoked.RemainOpen,
@@ -119,6 +129,20 @@ sealed partial class SwipeAndRefreshPage : BaseContentPage<SwipeAndRefreshViewMo
 				archiveItemView.Command(viewModel.ArchiveCommand, message);
 				archiveItemForWindows.Command(viewModel.ArchiveCommand, message);
 			});
+
+#if WINDOWS
+		// Fork only, for pictures: builds the native items again without hiding one
+		if (Environment.GetEnvironmentVariable("PICTURES_STAR_RELAYOUT") is "rebuild")
+		{
+			starItem.OnInvoked(() =>
+			{
+				CommunityToolkit.Maui.Markup.Sample.Windows.PicturesHarness.Note("relayout: LeftItems built again");
+				swipeView.Handler?.UpdateValue(nameof(SwipeView.LeftItems));
+			});
+		}
+#endif
+
+		return swipeView;
 	}
 
 	static Grid CreateMessageContent() => new Grid()

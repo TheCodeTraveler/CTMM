@@ -18,7 +18,7 @@ jobs:
   pictures:
     name: Pictures
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -44,7 +44,7 @@ jobs:
 
       - name: Take the pictures
         shell: pwsh
-        timeout-minutes: 20
+        timeout-minutes: 30
         run: ./.github/swipe-refresh-pictures/capture.ps1 -Output pictures
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

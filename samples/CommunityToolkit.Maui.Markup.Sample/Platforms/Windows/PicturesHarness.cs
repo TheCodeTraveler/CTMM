@@ -9,6 +9,14 @@ static class PicturesHarness
 
 	static DispatcherQueueTimer? commandTimer;
 
+	public static void Note(string line)
+	{
+		if (Environment.GetEnvironmentVariable("PICTURES_FOLDER") is string folder)
+		{
+			Append(folder, "events.txt", line);
+		}
+	}
+
 	public static void Start(Microsoft.UI.Xaml.Application application)
 	{
 		if (Environment.GetEnvironmentVariable("PICTURES_FOLDER") is not string folder)
@@ -172,7 +180,7 @@ static class PicturesHarness
 			try
 			{
 				var sender = (swipeView.BindingContext as MailMessage)?.Sender;
-				lines.Add($"Row {sender}: left items [{DescribeItems(swipeView.LeftItems)}], right items [{DescribeItems(swipeView.RightItems)}]");
+				lines.Add($"Row {sender}: left items [{DescribeItems(swipeView.LeftItems)}], right items [{DescribeItems(swipeView.RightItems)}], native buttons [{DescribeNativeButtons(swipeView)}]");
 			}
 			catch (Exception e)
 			{
@@ -181,6 +189,33 @@ static class PicturesHarness
 		}
 
 		return string.Join(Environment.NewLine, lines);
+	}
+
+	// WinUI builds these only while a row is open, and copies each title when it builds them
+	static string DescribeNativeButtons(SwipeView swipeView)
+	{
+		if (swipeView.Handler?.PlatformView is not Microsoft.UI.Xaml.DependencyObject platformView)
+		{
+			return "no platform view";
+		}
+
+		return string.Join(", ", GetDescendants(platformView)
+			.OfType<Microsoft.UI.Xaml.Controls.AppBarButton>()
+			.Select(button => string.Create(CultureInfo.InvariantCulture, $"{button.Label} {button.ActualWidth:0}x{button.ActualHeight:0}")));
+	}
+
+	static IEnumerable<Microsoft.UI.Xaml.DependencyObject> GetDescendants(Microsoft.UI.Xaml.DependencyObject parent)
+	{
+		for (var index = 0; index < Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(parent); index++)
+		{
+			var child = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(parent, index);
+			yield return child;
+
+			foreach (var descendant in GetDescendants(child))
+			{
+				yield return descendant;
+			}
+		}
 	}
 
 	static string DescribeItems(Microsoft.Maui.Controls.SwipeItems swipeItems) => string.Join(", ", swipeItems.Select(item => item switch

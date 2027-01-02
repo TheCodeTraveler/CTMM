@@ -274,6 +274,48 @@ function Write-Shift($from, $closedLeft, $when) {
     Write-Info "$theme ${when}: the content of $from is $shift px right of its closed position" | Out-Null
 }
 
+# The picture shows the title on screen; the state dump adds what WinUI's buttons and .NET MAUI each say
+function Save-StarStep($name, $closedLeft, $expectsStarred) {
+    Start-Sleep 2
+    Save-Window "$name$suffix"
+    $state = Save-State "$name$suffix"
+    Write-Shift 'Ana Ruiz' $closedLeft "$name$suffix"
+    $row = [regex]::Match($state, '(?m)^Row Ana Ruiz: [^\r\n]*').Value
+    Write-Info "$theme $name$suffix $row" | Out-Null
+    if (($state -match 'Ana Ruiz \(starred\)') -ne $expectsStarred) { throw "${name}: Ana Ruiz starred is not $expectsStarred" }
+}
+
+function Test-StarTap {
+    Close-Rows 'Ana Ruiz'
+    $opened = Open-LeftItems 'Ana Ruiz'
+    if ($opened.shift -le 0) { throw 'the row did not open' }
+    Save-StarStep 'star-opened' $opened.closedLeft $false
+    $row = $opened.row
+    # Star is the first of the two items
+    $tapX = $row.X + $opened.shift / 4
+    $tapY = $row.Y + $row.Height / 2
+    $expectsStarred = $false
+    $relayoutsBefore = Get-EventCount 'relayout:'
+    foreach ($step in 'star-tapped', 'star-tapped-again', 'star-tapped-third') {
+        if ((Get-TextLeft 'Ana Ruiz') - $opened.closedLeft -le 40) {
+            Write-Info "$theme $step$suffix the row had closed; opening it before the tap"
+            Open-LeftItems 'Ana Ruiz' | Out-Null
+        }
+        $expectsStarred = -not $expectsStarred
+        Invoke-Tap $tapX $tapY
+        Save-StarStep $step $opened.closedLeft $expectsStarred
+    }
+    $relayouts = (Get-EventCount 'relayout:') - $relayoutsBefore
+    Write-Info "$theme star-tapped$suffix the relayout line ran $relayouts times in 3 taps"
+    if ($suffix -and $relayouts -ne 3) { throw "the relayout line ran $relayouts times, not 3" }
+    if (-not $suffix -and $relayouts -ne 0) { throw "the relayout line ran on the unchanged page" }
+    Close-Rows 'Ana Ruiz'
+    Save-Window "star-closed$suffix"
+    Open-LeftItems 'Ana Ruiz' | Out-Null
+    Save-StarStep 'star-reopened' $opened.closedLeft $true
+    Close-Rows 'Ana Ruiz'
+}
+
 # A closed row's text starts 16 px inside the row
 function Close-Rows($from) {
     Send-Command 'close' | Out-Null
@@ -343,27 +385,39 @@ function Invoke-Scene($name, [scriptblock]$takePictures) {
     }
 }
 
+function Start-Sample {
+    Add-Content "$Output/events.txt" "--- the app starts: $theme$suffix, relayout switch '$env:PICTURES_STAR_RELAYOUT'"
+    $script:app = Start-Process $exe.FullName -PassThru -RedirectStandardOutput "$Output/app-$theme$suffix.out.txt" -RedirectStandardError "$Output/app-$theme$suffix.err.txt"
+    $null = $app.Handle
+    $deadline = (Get-Date).AddSeconds(120)
+    while ($app.MainWindowHandle -eq 0) {
+        if ($app.HasExited) { throw "no window: the app exited with code $($app.ExitCode)" }
+        if ((Get-Date) -gt $deadline) { throw 'no window after 120 seconds' }
+        Start-Sleep 1
+        $app.Refresh()
+    }
+    $script:window = $app.MainWindowHandle
+    [Native]::ShowWindow($window, 9) | Out-Null
+    [Native]::SetWindowPos($window, [IntPtr](-1), 0, 0, 900, 1040, 0x0040) | Out-Null
+    [Native]::SetForegroundWindow($window) | Out-Null
+    Start-Sleep 14
+}
+
+function Stop-Sample {
+    if (-not $app.HasExited) { Stop-Process -Id $app.Id -Force }
+    Start-Sleep 3
+}
+
 $failedScenes = 0
+$env:PICTURES_STAR_RELAYOUT = $null
 $isTouchReady = [Touch]::Initialize()
 Write-Info "touch injection ready: $isTouchReady $([Touch]::LastError)"
 
 try {
     foreach ($theme in 'light', 'dark') {
         Set-ItemProperty -Path HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize -Name AppsUseLightTheme -Value ([int]($theme -eq 'light')) -Type DWord
-        $app = Start-Process $exe.FullName -PassThru -RedirectStandardOutput "$Output/app-$theme.out.txt" -RedirectStandardError "$Output/app-$theme.err.txt"
-        $null = $app.Handle
-        $deadline = (Get-Date).AddSeconds(120)
-        while ($app.MainWindowHandle -eq 0) {
-            if ($app.HasExited) { throw "no window: the app exited with code $($app.ExitCode)" }
-            if ((Get-Date) -gt $deadline) { throw 'no window after 120 seconds' }
-            Start-Sleep 1
-            $app.Refresh()
-        }
-        $window = $app.MainWindowHandle
-        [Native]::ShowWindow($window, 9) | Out-Null
-        [Native]::SetWindowPos($window, [IntPtr](-1), 0, 0, 900, 1040, 0x0040) | Out-Null
-        [Native]::SetForegroundWindow($window) | Out-Null
-        Start-Sleep 14
+        $suffix = ''
+        Start-Sample
 
         Invoke-Scene 'news-toolbar-item' {
             Save-Window 'news'
@@ -391,6 +445,18 @@ try {
             Write-Info "$theme header text: $($header.Current.Name)"
             $refresh = Wait-Element { $_.Current.Name -eq 'Refresh' -and $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Button } 'the Refresh toolbar item' 10
             Write-Info "$theme Refresh toolbar item at $($refresh.Current.BoundingRectangle)"
+        }
+
+        Invoke-Scene 'refresh-button-name' {
+            $top = (Get-WindowBounds).Top
+            # Found by its place in the toolbar, so the name is read and not assumed
+            $buttons = @(Get-Elements | Where-Object {
+                    $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Button -and -not $_.Current.IsOffscreen -and
+                    $_.Current.BoundingRectangle.Top -ge $top + 30 -and $_.Current.BoundingRectangle.Bottom -le $top + 82 -and
+                    $_.Current.AutomationId -ne 'NavigationViewBackButton'
+                })
+            foreach ($button in $buttons) { Write-Info "$theme toolbar button: UI Automation name '$($button.Current.Name)', AutomationId '$($button.Current.AutomationId)'" }
+            if ($buttons.Count -ne 1 -or $buttons[0].Current.Name -cne 'Refresh') { throw "the toolbar has $($buttons.Count) buttons and the first is named '$($buttons[0].Current.Name)', not one named 'Refresh'" }
         }
 
         Invoke-Scene 'open-from-code' {
@@ -429,25 +495,7 @@ try {
             if ($opened.shift -lt 120) { throw "the content moved by $($opened.shift) px; Star and Archive together need about 136" }
         }
 
-        Invoke-Scene 'star-tapped' {
-            Close-Rows 'Ana Ruiz'
-            $opened = Open-LeftItems 'Ana Ruiz'
-            if ($opened.shift -le 0) { throw 'the row did not open' }
-            $row = $opened.row
-            # Star is the first of the two items
-            Invoke-Tap ($row.X + $opened.shift / 4) ($row.Y + $row.Height / 2)
-            Start-Sleep 2
-            Save-Window 'star-tapped'
-            $state = Save-State 'star-tapped'
-            Write-Shift 'Ana Ruiz' $opened.closedLeft 'after tapping Star (RemainOpen)'
-            Close-Rows 'Ana Ruiz'
-            Save-Window 'star-closed'
-            if ($state -notmatch 'Ana Ruiz \(starred\)') { throw 'the tap did not star Ana Ruiz' }
-            Open-LeftItems 'Ana Ruiz' | Out-Null
-            Save-Window 'star-reopened'
-            Save-State 'star-reopened' | Out-Null
-            Close-Rows 'Ana Ruiz'
-        }
+        Invoke-Scene 'star-tapped' { Test-StarTap }
 
         Invoke-Scene 'archive-tapped' {
             Send-Command 'close' | Out-Null
@@ -528,6 +576,11 @@ try {
             Save-Elements 'empty'
             $emptyText = Wait-Element { $_.Current.Name -like 'No messages*' } 'the EmptyView text' 10
             Write-Info "$theme EmptyView text: $($emptyText.Current.Name)"
+            $bounds = $emptyText.Current.BoundingRectangle
+            $frame = Get-WindowBounds
+            $offCenter = ($bounds.X + $bounds.Width / 2) - ($frame.Left + $frame.Right) / 2
+            Write-Info "$theme EmptyView text bounds $bounds in the window from $($frame.Left) to $($frame.Right): its center is $offCenter px right of the window's center"
+            if ($emptyText.Current.Name -cne 'No messages. Pull down or choose Refresh to load them again.') { $script:failedScenes++; Write-Info "$theme empty FAILED: the text is not the whole sentence" }
             Invoke-RefreshClick
             Start-Sleep 5
             Save-Window 'empty-refreshed'
@@ -538,8 +591,22 @@ try {
         }
 
         Write-Info "$theme last touch error: $([Touch]::LastError)"
-        if (-not $app.HasExited) { Stop-Process -Id $app.Id -Force }
-        Start-Sleep 3
+        Stop-Sample
+
+        foreach ($variant in @{ suffix = '-trial'; relayout = 'visibility' }, @{ suffix = '-trial2'; relayout = 'rebuild' }) {
+            $suffix = $variant.suffix
+            $env:PICTURES_STAR_RELAYOUT = $variant.relayout
+            Start-Sample
+            Invoke-Scene "star-tapped$suffix" {
+                Write-Info "$theme $(Send-Command 'open-page')"
+                Wait-Element { $_.Current.Name -eq 'Ana Ruiz' } 'the first message' | Out-Null
+                Move-CursorAway
+                Start-Sleep 3
+                Test-StarTap
+            }
+            Stop-Sample
+            $env:PICTURES_STAR_RELAYOUT = $null
+        }
     }
 }
 catch {
