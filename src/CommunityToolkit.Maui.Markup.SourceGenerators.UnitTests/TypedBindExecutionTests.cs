@@ -98,6 +98,81 @@ class TypedBindExecutionTests
 		}
 	}
 
+	// Around these binds are lambdas and methods with several overloads. The app's own list gets its method from a generator, so Markup's binding generator never sees that one
+	[Test]
+	public void BindsInsideTemplatesAndAfterOverloadedMethods_AreInterceptedAndBehaveAsAtRunTime()
+	{
+		// Arrange
+		var source = TypedBindHost.Usings +
+			"""
+
+			using Microsoft.Maui.Graphics;
+
+			namespace Cases;
+
+			public class Item { public Owner Owner { get; } = new(); }
+
+			public class Owner { public string Name { get; set; } = "name"; }
+
+			[GenerateMarkupExtensions]
+			public class CardList : ContentView { public DataTemplate? CardTemplate { get; set; } }
+
+			public static class All
+			{
+				static string Edit(object? created)
+				{
+					var item = new Item();
+					var entry = (Entry)(created ?? throw new InvalidOperationException());
+					entry.BindingContext = item;
+					var shown = entry.Text;
+					entry.Text = "typed";
+
+					return $"{shown}>{item.Owner.Name}";
+				}
+
+				public static string LambdaOfAList() => Edit(new CollectionView()
+					.ItemTemplate(() => new Entry().BindTwoWay(Entry.TextProperty, static (Item item) => item.Owner.Name))
+					.ItemTemplate.CreateContent());
+
+				public static string LambdaOfTheAppsOwnList() => Edit(new CardList()
+					.CardTemplate(() => new Entry().BindTwoWay(Entry.TextProperty, static (Item item) => item.Owner.Name))
+					.CardTemplate?.CreateContent());
+
+				public static string LambdaOfASelector() => Edit(new TemplateSelector<Item>()
+					.Default(() => new Entry().BindTwoWay(Entry.TextProperty, static (Item item) => item.Owner.Name))
+					.SelectTemplate(new Item(), new CollectionView()).CreateContent());
+
+				public static string PageOfAShellContent() => Edit(((ContentPage)new ShellContent()
+					.ContentTemplate(() => new ContentPage().Content(new Entry().BindTwoWay(Entry.TextProperty, static (Item item) => item.Owner.Name)))
+					.ContentTemplate.CreateContent()).Content);
+
+				public static string AfterALightAndADarkColor() => Edit(new Entry()
+					.TextColor(light: Colors.Black, dark: Colors.White)
+					.BindTwoWay(Entry.TextProperty, static (Item item) => item.Owner.Name));
+
+				public static string AfterAnEventHandler() => Edit(new Entry()
+					.OnCompleted(static () => { })
+					.BindTwoWay(Entry.TextProperty, static (Item item) => item.Owner.Name));
+			}
+			""";
+		var compilation = TypedBindHost.CreateCompilation(null, ("Cases.cs", source));
+		var (withoutInterceptors, _) = GeneratorTestHost.Run(TypedBindHost.CreateCompilation(GeneratorTestHost.ParseOptions, ("Cases.cs", source)));
+
+		// Act
+		var (output, result) = GeneratorTestHost.Run(compilation, TypedBindHost.ParseOptions);
+		var runTime = TypedBindHost.Execute(withoutInterceptors);
+		var generated = TypedBindHost.Execute(output);
+
+		// Assert
+		using (Assert.EnterMultipleScope())
+		{
+			Assert.That(TypedBindHost.GetProblems(output), Is.Empty);
+			Assert.That(TypedBindHost.CountInterceptedCalls(result.Results.SelectMany(static generatorResult => generatorResult.GeneratedSources)), Is.EqualTo(6));
+			Assert.That(runTime, Has.Count.EqualTo(6).And.All.Matches<KeyValuePair<string, string>>(static edit => edit.Value is "name>typed"));
+			Assert.That(generated, Is.EquivalentTo(runTime));
+		}
+	}
+
 	[Test]
 	public void CallingClassNamedWithItsNamespace_IsWritten()
 	{
