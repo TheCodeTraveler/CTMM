@@ -115,7 +115,8 @@ class TypedBindNothingGeneratedTests
 		// Assert
 		using (Assert.EnterMultipleScope())
 		{
-			Assert.That(TypedBindHost.GetProblems(output), Is.Empty);
+			// C# checks an interceptor only when it writes the assembly, so the diagnostics alone wouldn't show a wrong one
+			Assert.That(TypedBindHost.Execute(output)["Edit"], Is.Empty);
 			Assert.That(sources, Is.Empty);
 		}
 	}
