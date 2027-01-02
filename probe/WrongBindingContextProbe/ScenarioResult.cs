@@ -4,7 +4,6 @@ sealed record MarkupException(string Message, string StackTrace);
 
 sealed class ScenarioResult(string name)
 {
-	readonly Dictionary<BindableObject, string> viewNames = [];
 	readonly Dictionary<string, int> viewCounts = new(StringComparer.Ordinal);
 
 	public string Name { get; } = name;
@@ -36,7 +35,6 @@ sealed class ScenarioResult(string name)
 		viewCounts[role] = number;
 
 		var viewName = FormattableString.Invariant($"{role}#{number}");
-		viewNames[view] = viewName;
 		BindingContextSequences[viewName] = [];
 
 		view.BindingContextChanged += (_, _) =>

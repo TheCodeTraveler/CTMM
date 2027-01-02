@@ -44,6 +44,13 @@ static class CollectionViewScenarios
 		}
 
 		result.CollectionViewHandler = list.Handler?.GetType().FullName ?? "no handler";
+
+		// A switch that didn't take effect would test the default handler twice and still pass.
+		var expectedHandlerName = MauiProgram.CollectionViewHandlerName is "default" ? "CollectionViewHandler2" : "CollectionViewHandler";
+		if (OperatingSystem.IsWindows() && !result.CollectionViewHandler.EndsWith($".{expectedHandlerName}", StringComparison.Ordinal))
+		{
+			result.Fail($"Expected the {expectedHandlerName} handler, but the list has {result.CollectionViewHandler}");
+		}
 		await Wait.UntilUnchanged(TakeSnapshot);
 		LogViews("after the list is shown");
 

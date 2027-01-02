@@ -69,7 +69,7 @@ static class ProbeRunner
 	{
 		try
 		{
-			var screenshot = await Screenshot.Default.CaptureAsync();
+			var screenshot = await Screenshot.Default.CaptureAsync().WaitAsync(TimeSpan.FromSeconds(15));
 			await using var source = await screenshot.OpenReadAsync();
 			await using var picture = File.Create(Path.Combine(ProbeLog.OutputFolder, $"{name}.png"));
 			await source.CopyToAsync(picture);
