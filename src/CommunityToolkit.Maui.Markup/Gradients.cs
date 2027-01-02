@@ -45,7 +45,7 @@ public static class Gradients
 
 	static GradientStopCollection CreateGradientStops(ReadOnlySpan<Color> colors)
 	{
-		// Android throws when it draws a gradient with a single stop
+		// Android throws when it draws a gradient with a single stop, and iOS and Mac Catalyst draw nothing behind a Label
 		if (colors is [var onlyColor])
 		{
 			return CreateGradientStops([onlyColor, onlyColor]);
