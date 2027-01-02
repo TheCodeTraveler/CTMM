@@ -5,7 +5,7 @@ name: Device Tests
 # There is no path filter: a required check that never starts blocks the pull request.
 on:
     push:
-        branches: [ main ]
+        branches: [ main, fork-device-tests ]
     pull_request:
     workflow_dispatch:
         inputs:
@@ -358,6 +358,13 @@ jobs:
             -   name: Build device test app
                 shell: powershell
                 run: .\eng\devices\run.ps1 -Platform windows-${{ matrix.packaging }} -Target buildOnly -Configuration $env:DEVICE_TEST_CONFIGURATION
+
+            # Fork only: packaging tools stop at 260 characters, and the real repo's paths are 14 characters longer than the fork's.
+            -   name: Show the longest paths
+                if: ${{ !cancelled() }}
+                shell: powershell
+                run: |
+                    Get-ChildItem -Recurse -File -Path src\CommunityToolkit.Maui.Markup.DeviceTests* | Sort-Object { $_.FullName.Length } -Descending | Select-Object -First 5 | ForEach-Object { "$($_.FullName.Length) $($_.FullName)" }
 
             -   name: Run device tests
                 shell: powershell
