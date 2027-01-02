@@ -62,7 +62,7 @@ The app is set up: skip steps 1, 2, 4, 5 and 9 under "Set up", and expect 10 tes
 9. Push. In your ruleset, require the check `Device Tests`.
 10. If your library needs a newer OS version, set `SupportedOSPlatformVersion` for that platform in the app project.
 
-You can rename the `CommunityToolkit.Maui.Markup.DeviceTests` folder and project, best before step 2. Keep the `.DeviceTests` ending, and replace `CommunityToolkit.Maui.Markup.DeviceTests` in every file of the folder, also in `Platforms/Windows/App.xaml`. Updates then leave the app's files alone.
+You can rename the `CommunityToolkit.Maui.Markup.DeviceTests` folder and project, best before step 2. Keep the `.DeviceTests` ending, and replace `CommunityToolkit.Maui.Markup.DeviceTests` in every file of the folder, also in `Platforms/Windows/App.xaml`. Updates then leave the app's files alone, unless you rename them with [`-Move`](https://github.com/TheCodeTraveler/dotnet-best-practices#move-a-layers-files), which makes updates follow.
 
 For Visual Studio, copy the two entries of [NuGet.config](NuGet.config) into the `NuGet.config` in the root of your repo. [It restores a solution without the files in project folders](https://learn.microsoft.com/nuget/consume-packages/configuring-nuget-behavior).
 
