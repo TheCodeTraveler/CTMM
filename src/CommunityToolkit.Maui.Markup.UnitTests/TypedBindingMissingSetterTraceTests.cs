@@ -1,5 +1,6 @@
 #pragma warning disable MCTM010, MCTM012 // These tests run the bindings that the analyzer reports, to prove what they do at run time
 using System.Globalization;
+using System.Linq.Expressions;
 using CommunityToolkit.Maui.Markup.UnitTests.Base;
 using NUnit.Framework;
 
@@ -142,7 +143,6 @@ class TypedBindingMissingSetterTraceTests : BaseMarkupTestFixture
 		control.Bind(AppControl.TextProperty, static (TraceViewModel vm) => vm.Quiet, static (vm, text) => vm.Quiet = text ?? string.Empty);
 		control.Bind(AppControl.TextProperty, static (string text) => text);
 		control.Bind<AppControl, TraceViewModel, string, string>(AppControl.TextProperty, static vm => vm.Quiet, [(static vm => vm, nameof(TraceViewModel.Quiet))], converter: null);
-		control.BindTwoWay(AppControl.TextProperty, static (TraceViewModel vm) => vm.ReadOnly);
 		new Entry().Bind(Entry.TextProperty, static (TraceViewModel vm) => vm.Quiet);
 		new AppEntry().Bind(Entry.TextProperty, static (TraceViewModel vm) => vm.Quiet);
 
@@ -203,6 +203,62 @@ class TypedBindingMissingSetterTraceTests : BaseMarkupTestFixture
 		Assert.That(warnings.Messages, Has.Exactly(1).EndsWith("Use BindTwoWay, pass a setter, or only read with mode: BindingMode.OneWay."));
 	}
 
+	[Test]
+	public void BindTwoWay_OwnPrivateSetterThroughAHelper_WritesOneLineAlsoForASecondControl()
+	{
+		// Arrange
+		using var warnings = new TraceWarningRecorder();
+
+		// Act
+		HelperCallingViewModel.BindThroughAHelper();
+		HelperCallingViewModel.BindThroughAHelper();
+
+		// Assert
+		Assert.That(warnings.Messages, Is.EqualTo(new[]
+		{
+			$"{typeof(AppControl)}.Text only reads: BindTwoWay can't write to 'ThroughAHelper', so a change in the control never reaches it. Write the lambda in the BindTwoWay call if the class that calls it can use the setter, or use Bind with a setter."
+		}));
+	}
+
+	[Test]
+	public void BindTwoWay_PublicSetterThroughAHelperAndPrivateSetterInTheCall_WritesNoLine()
+	{
+		// Arrange
+		using var warnings = new TraceWarningRecorder();
+		var viewModel = new HelperCallingViewModel();
+
+		// Act
+		BindTwoWayThroughAHelper(static (HelperCallingViewModel vm) => vm.PubliclySet);
+		var control = viewModel.BindInTheCall();
+		control.SetValue(AppControl.TextProperty, "edited");
+
+		// Assert
+		Assert.Multiple(() =>
+		{
+			Assert.That(viewModel.InTheCall, Is.EqualTo("edited"));
+			Assert.That(warnings.Messages, Is.Empty);
+		});
+	}
+
+	[Test]
+	public void BindTwoWay_SourceThatNothingCanSet_AdvisesOnlyBind()
+	{
+		// Arrange
+		using var warnings = new TraceWarningRecorder();
+
+		// Act
+		new AppControl().BindTwoWay(AppControl.TextProperty, static (TraceViewModel vm) => vm.ReadOnly);
+
+		// Assert
+		Assert.That(warnings.Messages, Is.EqualTo(new[]
+		{
+			$"{typeof(AppControl)}.Text only reads: BindTwoWay can't write to 'ReadOnly', so a change in the control never reaches it. 'ReadOnly' can't be set, so use Bind to only read it."
+		}));
+	}
+
+	// The generator can't read a lambda that arrives as a parameter, so no code is generated for this call
+	static AppControl BindTwoWayThroughAHelper(Expression<Func<HelperCallingViewModel, string>> sourceProperty) => new AppControl().BindTwoWay(AppControl.TextProperty, sourceProperty);
+
 	internal sealed class AppEntry : Entry;
 
 	internal sealed class AppControl : View
@@ -244,6 +300,19 @@ class TypedBindingMissingSetterTraceTests : BaseMarkupTestFixture
 		public string InitOnly { get; init; } = "init only";
 
 		public string PrivatelySet { get; private set; } = "privately set";
+	}
+
+	internal sealed class HelperCallingViewModel
+	{
+		public string ThroughAHelper { get; private set; } = "through a helper";
+
+		public string InTheCall { get; private set; } = "in the call";
+
+		public string PubliclySet { get; set; } = "publicly set";
+
+		public static AppControl BindThroughAHelper() => BindTwoWayThroughAHelper(static (HelperCallingViewModel vm) => vm.ThroughAHelper);
+
+		public AppControl BindInTheCall() => new AppControl().BindTwoWay(AppControl.TextProperty, static (HelperCallingViewModel vm) => vm.InTheCall, source: this);
 	}
 
 	sealed class PassingConverter : IValueConverter

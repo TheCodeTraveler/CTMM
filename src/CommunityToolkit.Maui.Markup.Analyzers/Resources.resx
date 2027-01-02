@@ -418,7 +418,7 @@
     <value>Give it a setter that this code can use, or use Bind to only read it.</value>
   </data>
   <data name="UnwritableSourceDescription" xml:space="preserve">
-    <value>BindTwoWay writes the property that its lambda names. When it can't, the control only shows the value, and what the user enters is lost.</value>
+    <value>BindTwoWay writes the property that its lambda names. When it can't, the control only shows the value, and what the user enters is lost. To write a setter that only this class can use, write the lambda in the BindTwoWay call.</value>
   </data>
   <data name="UnwritableSourceMessageFormat" xml:space="preserve">
     <value>BindTwoWay can't write to '{0}': {1}. {2}</value>

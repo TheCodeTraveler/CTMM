@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Linq.Expressions;
 
 namespace CommunityToolkit.Maui.Markup;
@@ -8,8 +9,9 @@ public static partial class TypedBindingExtensions
 	/// <remarks>
 	/// The binding is always two-way, also for a property of the control that is one-way by default.
 	/// To only read, use <c>Bind</c>. To write something else, or for a string format or a fallback value, use <c>Bind</c> with a <c>setter</c>.
-	/// A setter that only the calling class can use, such as its own <c>{ get; private set; }</c>, is written by code that the package generates when the app is built.
+	/// A setter that only the calling class can use, such as its own <c>{ get; private set; }</c>, is written by code that the package generates when the app is built, when the lambda is written in the call.
 	/// When <c>BindTwoWay</c> can't use the property's setter, such as another class's private setter behind a public getter, the control only shows its value, and the build warns (MCTM012).
+	/// The build can't check a lambda from a field, a property or a parameter: there, <see cref="System.Diagnostics.Trace"/> gets one warning at run time.
 	/// </remarks>
 	/// <typeparam name="TBindable">The type of the control.</typeparam>
 	/// <typeparam name="TBindingContext">The type of the source, usually a view model.</typeparam>
@@ -35,8 +37,9 @@ public static partial class TypedBindingExtensions
 	/// <remarks>
 	/// The binding is always two-way, also for a property of the control that is one-way by default.
 	/// To only read, use <c>Bind</c>. To write something else, or for an <see cref="IValueConverter"/>, a string format or a fallback value, use <c>Bind</c> with a <c>setter</c>.
-	/// A setter that only the calling class can use, such as its own <c>{ get; private set; }</c>, is written by code that the package generates when the app is built.
+	/// A setter that only the calling class can use, such as its own <c>{ get; private set; }</c>, is written by code that the package generates when the app is built, when the lambda is written in the call.
 	/// When <c>BindTwoWay</c> can't use the property's setter, such as another class's private setter behind a public getter, the control only shows its value, and the build warns (MCTM012).
+	/// The build can't check a lambda from a field, a property or a parameter: there, <see cref="System.Diagnostics.Trace"/> gets one warning at run time.
 	/// </remarks>
 	/// <typeparam name="TBindable">The type of the control.</typeparam>
 	/// <typeparam name="TBindingContext">The type of the source, usually a view model.</typeparam>
@@ -103,16 +106,35 @@ public static partial class TypedBindingExtensions
 		where TBindingContext : class?
 	{
 		var handlers = ExpressionPathHelpers.GetSourcePropertyHandlers(sourceProperty);
+		var setter = ExpressionPathHelpers.CreateSetterOrNull(sourceProperty, handlers);
+		if (setter is null)
+		{
+			TraceWhenBindTwoWayOnlyReads(bindable, targetProperty, sourceProperty);
+		}
 
 		return SetTypedBinding<TBindable, TBindingContext, TSource, object, object>(
 			bindable,
 			targetProperty,
 			ExpressionPathHelpers.ConvertExpressionToFunc(sourceProperty),
 			handlers,
-			ExpressionPathHelpers.CreateSetterOrNull(sourceProperty, handlers),
+			setter,
 			BindingMode.TwoWay,
 			converter,
 			source: source,
 			hasEveryNestedOwner: ExpressionPathHelpers.CreateHasEveryNestedOwner(sourceProperty, handlers));
+	}
+
+	// The analyzer can't check every lambda, such as one that a method takes as a parameter, and without a line those edits are lost in silence
+	static void TraceWhenBindTwoWayOnlyReads<TBindingContext, TSource>(BindableObject bindable, BindableProperty targetProperty, Expression<Func<TBindingContext, TSource>> sourceProperty)
+	{
+		var sourceMember = ExpressionPathHelpers.GetGetterMember(sourceProperty).Member;
+		if (tracedBindings.TryAdd((targetProperty, sourceMember.DeclaringType, sourceMember.Name), true))
+		{
+			var advice = ExpressionPathHelpers.CanBeSet(sourceMember)
+				? "Write the lambda in the BindTwoWay call if the class that calls it can use the setter, or use Bind with a setter."
+				: $"'{sourceMember.Name}' can't be set, so use Bind to only read it.";
+
+			Trace.TraceWarning($"{bindable.GetType()}.{targetProperty.PropertyName} only reads: BindTwoWay can't write to '{sourceMember.Name}', so a change in the control never reaches it. {advice}");
+		}
 	}
 }
