@@ -7,6 +7,8 @@ applyTo: 'src/CommunityToolkit.Maui.Markup.DeviceTests*/**'
 
 Tests that run inside a .NET MAUI app on a device, a simulator or this computer. [src/CommunityToolkit.Maui.Markup.DeviceTests/README.md](../../src/CommunityToolkit.Maui.Markup.DeviceTests/README.md) shows how to write one, and [eng/devices/README.md](../../eng/devices/README.md) how to run them. The test rules in `tests.instructions.md` apply here too, except what they say about NUnit and about where tests live.
 
+In this repo, platform files end in `.android.cs`, `.ios.cs`, `.macos.cs` (Mac Catalyst), `.macios.cs` or `.windows.cs`, and the test rules are in `AGENTS.md` and `CONTRIBUTING.md`.
+
 ## What runs them
 
 ### xUnit v2 here, NUnit for unit tests

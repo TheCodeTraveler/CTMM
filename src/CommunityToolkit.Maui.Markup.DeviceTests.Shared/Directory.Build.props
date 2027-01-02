@@ -1,0 +1,3 @@
+<Project>
+  <Import Project="../CommunityToolkit.Maui.Markup.DeviceTests.Runners/Directory.Build.props" />
+</Project>

@@ -1,0 +1,26 @@
+<Project>
+  <!-- In the best practices layer these files lie above the four device test projects, where MSBuild and NuGet find them. Here the projects
+       are siblings of the library, which must not get these settings, so each project imports this file from its own Directory.Build.props. -->
+  <PropertyGroup>
+    <DirectoryBuildTargetsPath>$(MSBuildThisFileDirectory)CommunityToolkit.Maui.Markup.DeviceTests.Runners.targets</DirectoryBuildTargetsPath>
+    <DirectoryPackagesPropsPath>$(MSBuildThisFileDirectory)Directory.Packages.props</DirectoryPackagesPropsPath>
+    <RestoreConfigFile>$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)../CommunityToolkit.Maui.Markup.DeviceTests/NuGet.config'))</RestoreConfigFile>
+  </PropertyGroup>
+
+  <!-- The runner keeps the names of the layer: its namespaces, its generated code and its XAML use them. -->
+  <PropertyGroup Condition="!$(MSBuildProjectName.EndsWith('.DeviceTests'))">
+    <AssemblyName>$(MSBuildProjectName.Replace('CommunityToolkit.Maui.Markup.', ''))</AssemblyName>
+    <RootNamespace>$(AssemblyName)</RootNamespace>
+  </PropertyGroup>
+
+  <Import Project="CommunityToolkit.Maui.Markup.DeviceTests.Runners.props" />
+
+  <!-- All four on the library's .NET MAUI: restore rejects the app if it's older than the library's or the helper projects' (NU1605).
+       After the import, which brings in the root props that set MauiPackageVersion. -->
+  <PropertyGroup>
+    <MauiVersion>$(MauiPackageVersion)</MauiVersion>
+    <!-- NuGet asks the dotnet-eng feed for vulnerability data too. When the feed is down, that must not fail a restore whose packages
+         are cached. An auditSources entry in NuGet.config doesn't reliably stop the request. -->
+    <WarningsAsErrors>$(WarningsAsErrors.Replace('NU1900,', ''))</WarningsAsErrors>
+  </PropertyGroup>
+</Project>

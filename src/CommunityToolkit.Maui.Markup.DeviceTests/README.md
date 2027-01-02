@@ -10,6 +10,21 @@ They use xUnit v2, the runner of dotnet/maui and [XHarness](https://github.com/d
 | `CommunityToolkit.Maui.Markup.DeviceTests.Shared/` | base classes and helpers |
 | `CommunityToolkit.Maui.Markup.DeviceTests.Runners/`, `CommunityToolkit.Maui.Markup.DeviceTests.Runners.SourceGen/` | [the runner](../CommunityToolkit.Maui.Markup.DeviceTests.Runners/README.md) |
 
+## In this repo
+
+The projects are in `src/`, where CommunityToolkit.Maui keeps its own, and in neither solution on purpose.
+
+The app is set up: skip steps 1, 2, 4 and 5 under "Set up". Don't rename the app's folder (`eng/move-device-tests.ps1` names it), and don't add a `NuGet.config` in the root, because it would change the restore of every project.
+
+* Mac Catalyst files end in `.macos.cs`, not `.maccatalyst.cs`.
+* Take a layer update with these three commands, from the repo's root. `apply.ps1` alone doesn't update files that moved.
+
+  ```shell
+  pwsh eng/move-device-tests.ps1 -To layer   # then commit
+  pwsh ../dotnet-best-practices/apply.ps1    # then resolve what it lists and stage it
+  pwsh eng/move-device-tests.ps1 -To src     # then commit
+  ```
+
 ## Set up
 
 1. In a repo that has the `dotnet` and `maui` layers:

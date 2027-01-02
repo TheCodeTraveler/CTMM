@@ -6,7 +6,7 @@
     <UseMaui>true</UseMaui>
     <SingleProject>true</SingleProject>
     <ApplicationTitle>CommunityToolkit.Maui.Markup.DeviceTests</ApplicationTitle>
-    <ApplicationId>com.example.myapp.devicetests</ApplicationId>
+    <ApplicationId>com.communitytoolkit.maui.markup.devicetests</ApplicationId>
     <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
     <ApplicationVersion>1</ApplicationVersion>
     <!-- As in dotnet/maui: one Mac Catalyst runtime, the computer's, to avoid a parallel build problem, and two Android ones, so that
@@ -32,8 +32,12 @@
     <ProjectReference Include="..\CommunityToolkit.Maui.Markup.DeviceTests.Runners\CommunityToolkit.Maui.Markup.DeviceTests.Runners.csproj" />
     <ProjectReference Include="..\CommunityToolkit.Maui.Markup.DeviceTests.Runners.SourceGen\CommunityToolkit.Maui.Markup.DeviceTests.Runners.SourceGen.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\CommunityToolkit.Maui.Markup.DeviceTests.Shared\CommunityToolkit.Maui.Markup.DeviceTests.Shared.csproj" />
-    <!-- Your library:
-    <ProjectReference Include="..\..\..\src\MyLibrary\MyLibrary.csproj" /> -->
+    <ProjectReference Include="..\CommunityToolkit.Maui.Markup\CommunityToolkit.Maui.Markup.csproj" />
+  </ItemGroup>
+
+  <!-- As in CommunityToolkit.Maui: Mac Catalyst files end in .macos.cs. -->
+  <ItemGroup>
+    <Compile Remove="**\*.macos.cs" Condition="'$(_DeviceTestPlatform)' != 'maccatalyst'" />
   </ItemGroup>
 
 </Project>
