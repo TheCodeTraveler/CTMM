@@ -1,0 +1,6 @@
+<Project>
+	<PropertyGroup>
+		<!-- The compiler only accepts Markup's generated interceptors from a namespace that is listed here -->
+		<InterceptorsNamespaces>$(InterceptorsNamespaces);CommunityToolkit.Maui.Markup.Generated</InterceptorsNamespaces>
+	</PropertyGroup>
+</Project>

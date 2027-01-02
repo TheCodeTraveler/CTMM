@@ -493,6 +493,15 @@ namespace CommunityToolkit.Maui.Markup.Analyzers {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Use Bind with a setter..
+        /// </summary>
+        internal static string OnlyUseBindWithSetterAdvice {
+            get {
+                return ResourceManager.GetString("OnlyUseBindWithSetterAdvice", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Pass a setter..
         /// </summary>
         internal static string PassSetterAdvice {
@@ -727,6 +736,7 @@ namespace CommunityToolkit.Maui.Markup.Analyzers {
         }
         
         /// <summary>
+<<<<<<< origin/main
         ///   Looks up a localized string similar to The compiler accepts these calls, but .NET MAUI throws an exception on every platform. A setting such as ShellBackgroundColor needs a page, a Shell item or the Shell. A ShellContent can't show a NavigationPage, a TabbedPage or a FlyoutPage..
         /// </summary>
         internal static string ShellCallCrashDescription {
@@ -795,6 +805,13 @@ namespace CommunityToolkit.Maui.Markup.Analyzers {
         internal static string ShellCallPageMessageFormat {
             get {
                 return ResourceManager.GetString("ShellCallPageMessageFormat", resourceCulture);
+=======
+        ///   Looks up a localized string similar to its setter is {0}, and Markup can't generate code for this call to use it.
+        /// </summary>
+        internal static string ReasonSetterNotGenerated {
+            get {
+                return ResourceManager.GetString("ReasonSetterNotGenerated", resourceCulture);
+>>>>>>> old-generated-binds
             }
         }
         

@@ -58,6 +58,7 @@
 	<ItemGroup>
 		<None Include="../../build/nuget.png" Pack="true" PackagePath="" />
 		<None Include="ReadMe.txt" pack="true" PackagePath="." />
+		<None Include="buildTransitive/CommunityToolkit.Maui.Markup.targets" Pack="true" PackagePath="buildTransitive" />
 	</ItemGroup>
 
   <ItemGroup>

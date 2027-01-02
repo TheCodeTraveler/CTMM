@@ -514,16 +514,60 @@ public class TypedBindingWriteBackAnalyzerTests
 			new DiagnosticResult("MCTM013", DiagnosticSeverity.Warning).WithLocation(1));
 	}
 
-	[Test]
-	public async Task BindTwoWay_LambdaInAVariable_ReportsNothing()
+	[TestCase("new Entry().BindTwoWay(Entry.TextProperty, {|#0:nameLambda|});", "vm.Name + \"!\"", "MCTM008", DiagnosticSeverity.Error, "BindTwoWay needs a lambda that names one property or field, such as vm => vm.Name, but this one calculates a value, so the call throws at run time. Name the property, and calculate in convert and convertBack.")]
+	[TestCase("new Entry().BindTwoWay(Entry.TextProperty, {|#0:nameLambda|});", "vm.Name", "MCTM012", DiagnosticSeverity.Warning, "BindTwoWay can't write to 'Name': it has no setter. Give it a setter that this code can use, or use Bind to only read it.")]
+	[TestCase("new Entry().BindTwoWay(Entry.TextProperty, {|#0:(nameLambda)|});", "vm.Name", "MCTM012", DiagnosticSeverity.Warning, "BindTwoWay can't write to 'Name': it has no setter. Give it a setter that this code can use, or use Bind to only read it.")]
+	[TestCase("new Label().BindTwoWay(Label.TextProperty, {|#0:nameLambda|});", "vm.Name", "MCTM013", DiagnosticSeverity.Warning, "The user can't change Label.Text, so BindTwoWay has nothing to write back to 'Name'. Use Bind. If your own code changes Label.Text, use Bind with a setter and mode: BindingMode.TwoWay.")]
+	[TestCase("new RefreshView().BindTwoWay({|#0:nameLambda|});", "vm.Name", "MCTM008", DiagnosticSeverity.Warning, "RefreshView's default property is Command, which BindTwoWay can't bind to 'Name', so the call throws at run time unless the app registers one. Name the property, such as RefreshView.IsRefreshingProperty.")]
+	public async Task BindTwoWay_LambdaInALocalVariable_ReportsTheSameAsInTheCall(string call, string body, string id, DiagnosticSeverity severity, string message)
 	{
 		// Arrange
-		var code = Create("System.Linq.Expressions.Expression<Func<ReadOnlyViewModel, string>> name = static vm => vm.Name; new Label().BindTwoWay(Label.TextProperty, name);");
+		var code = Create($"System.Linq.Expressions.Expression<Func<ReadOnlyViewModel, string>> nameLambda = static vm => {body}; {call}");
+
+		// Act & Assert
+		await VerifyAnalyzerAsync(code, new DiagnosticResult(id, severity).WithLocation(0).WithMessage(message));
+	}
+
+	[TestCase("System.Linq.Expressions.Expression<Func<ReadOnlyViewModel, string>> nameLambda = static vm => vm.Name; if (Other.Count > 0) { nameLambda = static vm => vm.PrivateName; }")]
+	[TestCase("System.Linq.Expressions.Expression<Func<ReadOnlyViewModel, string>> nameLambda = Other.Count > 0 ? static vm => vm.Name : static vm => vm.PrivateName;")]
+	public async Task BindTwoWay_LocalVariableThatMayHoldAnotherLambda_ReportsNothing(string variable)
+	{
+		// Arrange
+		var code = Create(variable + " new Label().BindTwoWay(Label.TextProperty, nameLambda);");
 
 		// Act & Assert
 		await VerifyAnalyzerAsync(code);
 	}
 
+<<<<<<< origin/main
+=======
+	[Test]
+	public async Task BindTwoWay_LambdaInParentheses_ReportsTheSameAsWithoutThem()
+	{
+		// Arrange
+		var code = Create("new Entry().BindTwoWay(Entry.TextProperty, {|#0:(static (ReadOnlyViewModel vm) => vm.Name)|});");
+
+		// Act & Assert
+		await VerifyAnalyzerAsync(code, UnwritableSource());
+	}
+
+	const string library =
+		"""
+		namespace Library
+		{
+			public class LibraryViewModel
+			{
+				public string PublicSet { get; set; } = string.Empty;
+				public string ProtectedInternalSet { get; protected internal set; } = string.Empty;
+				public string GetOnly { get; } = string.Empty;
+				public string PrivateSet { get; private set; } = string.Empty;
+				public string InternalSet { get; internal set; } = string.Empty;
+				public string Init { get; init; } = string.Empty;
+			}
+		}
+		""";
+
+>>>>>>> old-generated-binds
 	// Markup may still write the internal setter, which the build can't see.
 	[TestCase("GetOnly", "may not write to 'GetOnly': the build sees no setter that this code can use")]
 	[TestCase("PrivateSet", "may not write to 'PrivateSet': the build sees no setter that this code can use")]
@@ -880,21 +924,126 @@ public class TypedBindingWriteBackAnalyzerTests
 
 	[TestCase("public string? Name { get; private set; }", "private")]
 	[TestCase("public string? Name { get; protected set; }", "protected")]
-	public async Task BindTwoWay_RestrictedSetterThatTheCallingClassCanUse_AdvisesBindWithASetter(string member, string accessibility)
+	[TestCase("public string? Name { get; private protected set; }", "private protected")]
+	public async Task BindTwoWay_SetterThatOnlyGeneratedCodeCanUse_IsReportedOnlyWithoutThatCode(string member, string accessibility)
 	{
 		// Arrange
-		var code = CreateClass(
+		string Source(string lambda) => CreateClass(
 			$$"""
+			using SameViewModel = Sample.ViewModel;
+
 			public class ViewModel
 			{
 				{{member}}
 
-				void Create() => new Entry().BindTwoWay(Entry.TextProperty, {|#0:static (ViewModel vm) => vm.Name|}, source: this);
+				void Create() => new Entry().BindTwoWay(Entry.TextProperty, {{lambda}}, source: this);
 			}
 			""");
 
 		// Act & Assert
-		await VerifyAnalyzerAsync(code, UnwritableSource().WithMessage($"BindTwoWay can't write to 'Name': its setter is {accessibility}. Use Bind with a setter, or make the setter public or internal."));
+		await VerifyAnalyzerAsync(Source("static (ViewModel vm) => vm.Name"));
+		await VerifyAnalyzerAsync(
+			Source("{|#0:static (SameViewModel vm) => vm.Name|}"),
+			UnwritableSource().WithMessage($"BindTwoWay can't write to 'Name': its setter is {accessibility}, and Markup can't generate code for this call to use it. Use Bind with a setter, or make the setter public or internal."));
+	}
+
+	[Test]
+	public async Task BindTwoWay_OwnSetterInAFieldInitializer_IsReportedOnlyWithoutGeneratedCode()
+	{
+		// Arrange
+		string Source(string lambda) => CreateClass(
+			$$"""
+			using SameViewModel = Sample.ViewModel;
+
+			public class ViewModel
+			{
+				public string? Name { get; private set; }
+
+				readonly Entry entry = new Entry().BindTwoWay(Entry.TextProperty, {{lambda}});
+			}
+			""");
+
+		// Act & Assert
+		await VerifyAnalyzerAsync(Source("static (ViewModel vm) => vm.Name"));
+		await VerifyAnalyzerAsync(
+			Source("{|#0:static (SameViewModel vm) => vm.Name|}"),
+			UnwritableSource().WithMessage("BindTwoWay can't write to 'Name': its setter is private, and Markup can't generate code for this call to use it. Use Bind with a setter, or make the setter public or internal."));
+	}
+
+	[Test]
+	public async Task BindTwoWay_ProtectedSetterOfABaseClassInAnotherProject_ReportsTheSameInTheBuildAndTheEditor()
+	{
+		// Arrange
+		const string baseClass = "namespace Library { public class BaseViewModel { public string Name { get; protected set; } = string.Empty; } }";
+
+		string Source(string lambda) => CreateClass(
+			$$"""
+			using SameViewModel = Sample.ViewModel;
+
+			public class ViewModel : Library.BaseViewModel
+			{
+				void Create() => new Entry().BindTwoWay(Entry.TextProperty, {{lambda}}, source: this);
+			}
+			""");
+
+		var written = Source("static (ViewModel vm) => vm.Name");
+		var onlyRead = Source("{|#0:static (SameViewModel vm) => vm.Name|}");
+		var expected = UnwritableSource().WithMessage("BindTwoWay can't write to 'Name': its setter is protected, and Markup can't generate code for this call to use it. Use Bind with a setter.");
+
+		// Act & Assert
+		await VerifyAnalyzerWithReferencedAssemblyAsync(written, baseClass);
+		await VerifyAnalyzerWithReferencedProjectAsync(written, baseClass);
+		await VerifyAnalyzerWithReferencedAssemblyAsync(onlyRead, baseClass, expected: expected);
+		await VerifyAnalyzerWithReferencedProjectAsync(onlyRead, baseClass, expected);
+	}
+
+	[Test]
+	public async Task BindTwoWay_OwnPrivateSetterOfAPropertyThatTheControlCannotFill_ReportsMCTM012()
+	{
+		// Arrange
+		var code = CreateClass(
+			"""
+			public class ViewModel
+			{
+				public DateOnly Birthday { get; private set; }
+
+				void Create() => new DatePicker().BindTwoWay(DatePicker.DateProperty, {|#0:static (ViewModel vm) => vm.Birthday|}, source: this);
+			}
+			""");
+
+		// Act & Assert
+		await VerifyAnalyzerAsync(code, UnwritableSource().WithMessage("BindTwoWay can't write to 'Birthday': DatePicker.Date is a date. Pass convert and convertBack."));
+	}
+
+	[TestCase("ViewModel", "Use BindTwoWay, pass a setter, or only read with mode: BindingMode.OneWay.")]
+	[TestCase("SameViewModel", "Pass a setter, or only read with mode: BindingMode.OneWay.")]
+	public async Task Bind_OwnPrivateSetter_AdvisesBindTwoWayOnlyWhereGeneratedCodeWritesIt(string viewModel, string advice)
+	{
+		// Arrange
+		var code = CreateClass(
+			$$"""
+			using SameViewModel = Sample.ViewModel;
+
+			public class ViewModel
+			{
+				public string? Name { get; private set; }
+
+				void Create() => new Entry().Bind(Entry.TextProperty, {|#0:static ({{viewModel}} vm) => vm.Name|}, source: this);
+			}
+			""");
+
+		// Act & Assert
+		await VerifyAnalyzerAsync(code, NeverWritesBack().WithMessage($"Entry.Text is two-way by default, but this Bind has no setter, so a change in the control never reaches 'Name'. {advice}"));
+	}
+
+	[Test]
+	public async Task Bind_LambdaInALocalVariableForAnUnwritableProperty_DoesNotAdviseBindTwoWay()
+	{
+		// Arrange
+		var code = Create("System.Linq.Expressions.Expression<Func<ReadOnlyViewModel, string>> nameLambda = static vm => vm.Name; new Entry().Bind(Entry.TextProperty, {|#0:nameLambda|});");
+
+		// Act & Assert
+		await VerifyAnalyzerAsync(code, NeverWritesBack().WithMessage("Entry.Text is two-way by default, but this Bind has no setter, so a change in the control never reaches what the getter reads. Pass a setter, or only read with mode: BindingMode.OneWay."));
 	}
 
 	[TestCase("new DatePicker().BindTwoWay({|#0:static (WritableViewModel vm) => vm.Birthday|});", "'Birthday': DatePicker.Date is a date", "Pass the control's property, convert and convertBack.")]

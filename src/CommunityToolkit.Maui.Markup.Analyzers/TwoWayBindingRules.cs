@@ -1,3 +1,4 @@
+using CommunityToolkit.Maui.Markup.SourceGenerators;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -171,7 +172,8 @@ static class TwoWayBindingRules
 
 	static BindingProblem? CheckLambda(in TypedBindingArguments call, string getterName)
 	{
-		if (call.FindArgument(getterName) is not { Expression: LambdaExpressionSyntax { ExpressionBody: ExpressionSyntax body } lambda } getter
+		if (call.FindArgument(getterName) is not ArgumentSyntax getter
+			|| call.FindLambda(getter) is not { ExpressionBody: ExpressionSyntax body } lambda
 			|| GetParameter(lambda) is not ParameterSyntax parameter
 			|| call.SemanticModel.GetDeclaredSymbol(parameter, call.CancellationToken) is not IParameterSymbol item)
 		{
@@ -340,9 +342,9 @@ static class TwoWayBindingRules
 
 	static string DescribeGetter(in TypedBindingArguments call, string getterName)
 	{
-		var getter = call.FindArgument(getterName)?.Expression as LambdaExpressionSyntax;
+		var lambda = call.FindArgument(getterName) is ArgumentSyntax getter ? call.FindLambda(getter) : null;
 
-		return TypedBindingWriteBack.DescribeReached(getter is null ? null : GetterPath.Create(getter, call.SemanticModel, call.CancellationToken));
+		return TypedBindingWriteBack.DescribeReached(lambda is null ? null : GetterPath.Create(lambda, call.SemanticModel, call.CancellationToken));
 	}
 
 	static ITypeSymbol? FindCommandType(ControlProperty property)
@@ -550,12 +552,23 @@ static class TwoWayBindingRules
 			var member = path.Members[index];
 			if (FindWriteProblem(member.Symbol, compilation) is (var reason, var isRestrictedSetter))
 			{
+				if (call.GeneratorInput.WritesOwnSetter(call.Invocation, getterName, call.CancellationToken))
+				{
+					return null;
+				}
+
 				var setterLambda = call.GetSourceType(getterName) is ITypeSymbol sourceType ? path.CreateSetterLambda(call.Invocation, sourceType) : null;
 				var fixes = BindingFixes.UseBindToOnlyRead
 					| (setterLambda is null ? BindingFixes.None : BindingFixes.UseBindWithSetter)
 					| (isRestrictedSetter ? BindingFixes.MakeSetterAccessible : BindingFixes.None);
 
-				var advice = isRestrictedSetter && setterLambda is not null ? Resources.UseBindWithSetterAdvice : Resources.UnwritableSourceAdvice;
+				var advice = Resources.UnwritableSourceAdvice;
+				if (setterLambda is not null && GetBaseProperty((IPropertySymbol)member.Symbol) is { SetMethod: IMethodSymbol accessibleSetter } property)
+				{
+					// The calling class can use this setter, so BindTwoWay only lacks the generated code for it.
+					reason = TypedBindingWriteBack.Format(Resources.ReasonSetterNotGenerated, SyntaxFacts.GetText(accessibleSetter.DeclaredAccessibility));
+					advice = SymbolEqualityComparer.Default.Equals(property.ContainingAssembly, compilation.Assembly) ? Resources.UseBindWithSetterAdvice : Resources.OnlyUseBindWithSetterAdvice;
+				}
 
 				var (rule, arguments) = reason is null
 					? (BindingRule.UnseenSetter, new[] { GetName(path, index), advice })
@@ -613,7 +626,7 @@ static class TwoWayBindingRules
 
 		// Markup also writes another project's internal setter. The editor shows it to the analyzer and the build doesn't, so it counts as unseen in both.
 		if (property.SetMethod is IMethodSymbol setter
-			&& HasRunTimeAccess(setter, property.GetMethod)
+			&& SetterAccess.IsKnownAtRunTime(setter, property.GetMethod)
 			&& (setter.DeclaredAccessibility is not Accessibility.Internal || compilation.IsSymbolAccessibleWithin(setter, compilation.Assembly)))
 		{
 			return null;
@@ -630,10 +643,4 @@ static class TwoWayBindingRules
 			IMethodSymbol restricted => (TypedBindingWriteBack.Format(Resources.ReasonRestrictedSetter, SyntaxFacts.GetText(restricted.DeclaredAccessibility)), true)
 		};
 	}
-
-	static bool HasRunTimeAccess(IMethodSymbol setter, IMethodSymbol? getter)
-		=> setter.DeclaredAccessibility is Accessibility.Public or Accessibility.Internal or Accessibility.ProtectedOrInternal
-			|| setter.DeclaredAccessibility == getter?.DeclaredAccessibility
-			|| getter?.DeclaredAccessibility is Accessibility.Private
-			|| (getter?.DeclaredAccessibility is Accessibility.ProtectedAndInternal && setter.DeclaredAccessibility is Accessibility.Protected);
 }

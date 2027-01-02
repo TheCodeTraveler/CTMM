@@ -88,7 +88,7 @@ public sealed class MakeSetterAccessibleCodeFixProvider : CodeFixProvider
 		return callSemanticModel is not null
 			&& callRoot?.FindNode(new(invocation.SpanStart + movedBy, invocation.Span.Length), getInnermostNodeForTie: true) is InvocationExpressionSyntax changedInvocation
 			&& MarkupSymbols.TryCreate(callSemanticModel.Compilation, out var symbols)
-			&& TypedBindingWriteBack.Find(changedInvocation, callSemanticModel, symbols, new AppDefaultPropertyRegistrations(callSemanticModel.Compilation), cancellationToken).Count is 0
+			&& TypedBindingWriteBack.Find(changedInvocation, callSemanticModel, symbols, new AppDefaultPropertyRegistrations(callSemanticModel.Compilation), new TypedBindGeneratorInput(callSemanticModel.Compilation), cancellationToken).Count is 0
 				? solution
 				: null;
 	}

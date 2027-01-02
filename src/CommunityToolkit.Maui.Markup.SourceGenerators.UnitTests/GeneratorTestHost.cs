@@ -24,7 +24,7 @@ static class GeneratorTestHost
 			assemblyName,
 			syntaxTrees,
 			[.. References, .. additionalReferences ?? []],
-			new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+			new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, optimizationLevel: OptimizationLevel.Release, nullableContextOptions: NullableContextOptions.Enable));
 
 	// Every generator that ships in the package, as an app runs them
 	public static IReadOnlyList<ISourceGenerator> CreatePackedGenerators() =>

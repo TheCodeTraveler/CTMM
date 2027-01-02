@@ -1,7 +1,7 @@
 using CommunityToolkit.Maui.Markup;
 
 // The trimmer gives no warning for a setter that it removes: the edits of a Release app would just be lost.
-// So nothing in this app calls a setter of the view model; only the getters of the bindings name its members.
+// So nothing in this app calls a setter of a view model; only the lambdas of the bindings name its members.
 var viewModel = new ProfileViewModel();
 var failures = 0;
 
@@ -53,6 +53,21 @@ Check("lambda in a variable", viewModel.FromVariable, "variable");
 new Entry { BindingContext = viewModel }.Bind(Entry.TextProperty, static (ProfileViewModel vm) => vm.OnlyRead).Text = "edited";
 Check("Bind without a setter only reads", viewModel.OnlyRead, "unchanged");
 
+System.Linq.Expressions.Expression<Func<ProfileViewModel, string?>> getNestedFromVariable = static vm => vm.Address.City;
+new Entry { BindingContext = viewModel }.BindTwoWay(Entry.TextProperty, getNestedFromVariable).Text = "London";
+Check("nested property of a lambda in a variable", viewModel.Address.City, "London");
+
+// Only the code that Markup's source generator writes for the calls in the two classes lets these private setters be used.
+var search = new SearchViewModel();
+search.CreateTextEntry().Text = "coffee";
+Check("private setter in its own class", search.Text, "coffee");
+
+search.CreateFilterEntry().Text = "tea";
+Check("private setter through another object", search.Filter.Text, "tea");
+
+search.CreatePageEntry().Text = "Drinks";
+Check("protected property of a generic base class", search.PageTitle, "Drinks");
+
 return failures;
 
 void Check(string name, object? actual, object? expected)
@@ -85,9 +100,40 @@ enum Unit
 	Gram
 }
 
+class SearchViewModel : PagedViewModel<PageViewModel>
+{
+	public string? Text { get; private set; }
+	public FilterViewModel Filter { get; } = new();
+	public string? PageTitle => Page.Title;
+
+	public Entry CreateTextEntry() => new Entry { BindingContext = this }.BindTwoWay(Entry.TextProperty, static (SearchViewModel vm) => vm.Text);
+
+	public Entry CreateFilterEntry() => FilterViewModel.CreateEntry(this);
+
+	public Entry CreatePageEntry() => new Entry { BindingContext = this }.BindTwoWay(Entry.TextProperty, static (SearchViewModel vm) => vm.Page.Title);
+}
+
+class PagedViewModel<TPage> where TPage : class, new()
+{
+	protected TPage Page { get; } = new();
+}
+
+class PageViewModel
+{
+	public string? Title { get; set; }
+}
+
+class FilterViewModel
+{
+	public string? Text { get; private set; }
+
+	public static Entry CreateEntry(SearchViewModel search) => new Entry { BindingContext = search }.BindTwoWay(Entry.TextProperty, static (SearchViewModel vm) => vm.Filter.Text);
+}
+
 class AddressViewModel
 {
 	public string? Street { get; set; }
+	public string? City { get; set; }
 }
 
 class ChoiceViewModel<T>

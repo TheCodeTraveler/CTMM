@@ -1,4 +1,5 @@
 ﻿#pragma warning disable MCTM010, MCTM012 // These tests run the bindings that the analyzer reports, to prove what they do at run time
+using System.Linq.Expressions;
 using CommunityToolkit.Maui.Markup.UnitTests.Base;
 using NUnit.Framework;
 
@@ -34,17 +35,30 @@ class TypedBindingPrivateMemberWriteBackTests : BaseMarkupTestFixture
 	}
 
 	[Test]
-	public void MembersWhoseSetterIsLessAccessibleThanTheGetterAreOnlyRead()
+	public void MembersWhoseSetterIsLessAccessibleThanTheGetterAreWrittenBackFromTheirOwnClass()
 	{
 		// Arrange
 		var viewModel = new AccessViewModel();
-		var initialValues = viewModel.GetReadOnlyValues();
 
 		// Act
-		viewModel.EditEveryReadOnlyMember();
+		viewModel.EditEveryLessAccessibleMember();
 
 		// Assert
-		Assert.That(viewModel.GetReadOnlyValues(), Is.EqualTo(initialValues));
+		Assert.That(viewModel.GetLessAccessibleValues(), Is.EqualTo("edited|edited|edited|edited|edited"));
+	}
+
+	[Test]
+	public void LambdasInVariablesOnlyReadMembersWhoseSetterIsLessAccessible()
+	{
+		// Arrange
+		var viewModel = new AccessViewModel();
+		var initialValues = viewModel.GetLessAccessibleValues();
+
+		// Act
+		viewModel.EditEveryLessAccessibleMemberFromVariables();
+
+		// Assert
+		Assert.That(viewModel.GetLessAccessibleValues(), Is.EqualTo(initialValues));
 	}
 
 	static void Type(string text, params ReadOnlySpan<Entry> entries)
@@ -123,14 +137,31 @@ class TypedBindingPrivateMemberWriteBackTests : BaseMarkupTestFixture
 
 		public string GetWritableValues() => $"{PrivateGetter}|{Protected}|{PrivateProtected}|{PrivateProtectedGetter}";
 
-		// { get; private set; } is writable here for C#, but the getter alone can't tell that the binding is written inside this class
-		public void EditEveryReadOnlyMember() => Type("edited",
+		// Markup's source generator tells the binding that it is written inside this class, where C# can write { get; private set; }
+		public void EditEveryLessAccessibleMember() => Type("edited",
 			new Entry().BindTwoWay(Entry.TextProperty, static (AccessViewModel vm) => vm.PrivateSet, source: this),
 			new Entry().BindTwoWay(Entry.TextProperty, static (AccessViewModel vm) => vm.ProtectedSet, source: this),
 			new Entry().BindTwoWay(Entry.TextProperty, static (AccessViewModel vm) => vm.PrivateProtectedSet, source: this),
 			new Entry().BindTwoWay(Entry.TextProperty, static (AccessViewModel vm) => vm.InternalPrivateSet, source: this),
 			new Entry().BindTwoWay(Entry.TextProperty, static (AccessViewModel vm) => vm.ProtectedPrivateSet, source: this));
 
-		public string GetReadOnlyValues() => $"{PrivateSet}|{ProtectedSet}|{PrivateProtectedSet}|{InternalPrivateSet}|{ProtectedPrivateSet}";
+		// A lambda in a variable keeps the run-time path, which can't tell where the binding is written
+		public void EditEveryLessAccessibleMemberFromVariables()
+		{
+			Expression<Func<AccessViewModel, string>> privateSet = static vm => vm.PrivateSet;
+			Expression<Func<AccessViewModel, string>> protectedSet = static vm => vm.ProtectedSet;
+			Expression<Func<AccessViewModel, string>> privateProtectedSet = static vm => vm.PrivateProtectedSet;
+			Expression<Func<AccessViewModel, string>> internalPrivateSet = static vm => vm.InternalPrivateSet;
+			Expression<Func<AccessViewModel, string>> protectedPrivateSet = static vm => vm.ProtectedPrivateSet;
+
+			Type("edited",
+				new Entry().BindTwoWay(Entry.TextProperty, privateSet, source: this),
+				new Entry().BindTwoWay(Entry.TextProperty, protectedSet, source: this),
+				new Entry().BindTwoWay(Entry.TextProperty, privateProtectedSet, source: this),
+				new Entry().BindTwoWay(Entry.TextProperty, internalPrivateSet, source: this),
+				new Entry().BindTwoWay(Entry.TextProperty, protectedPrivateSet, source: this));
+		}
+
+		public string GetLessAccessibleValues() => $"{PrivateSet}|{ProtectedSet}|{PrivateProtectedSet}|{InternalPrivateSet}|{ProtectedPrivateSet}";
 	}
 }

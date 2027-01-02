@@ -10,8 +10,13 @@ static class ExpressionPathHelpers
 	{
 		ArgumentNullException.ThrowIfNull(expression);
 
+		if (expression.Body is GeneratedGetterBody<TBindingContext, TSource> { GeneratedGetter.GetValue: Func<TBindingContext, TSource> getValue })
+		{
+			return getValue;
+		}
+
 		// Compiling is most of the cost of a binding.
-		return expression.Body is MemberExpression { Expression: ParameterExpression, Member: PropertyInfo { GetMethod: MethodInfo getMethod } }
+		return GetAppBody(expression.Body) is MemberExpression { Expression: ParameterExpression, Member: PropertyInfo { GetMethod: MethodInfo getMethod } }
 			&& getMethod.ReturnType == typeof(TSource)
 				? getMethod.CreateDelegate<Func<TBindingContext, TSource>>()
 				: expression.Compile();
@@ -57,7 +62,7 @@ static class ExpressionPathHelpers
 
 		return currentExpression switch
 		{
-			ParameterExpression parameterExpression when members.Count > 0 => CreateHandlers<TBindingContext>(parameterExpression, members),
+			ParameterExpression parameterExpression when members.Count > 0 => CreateHandlers(parameterExpression, members, (expression.Body as GeneratedGetterBody<TBindingContext, TSource>)?.GeneratedGetter.GetNestedOwners ?? []),
 			// A getter rooted in a captured variable or a static member doesn't read the binding context, so it has no handlers and no member to write back to.
 			ConstantExpression when members.Count > 0 => null,
 			null when members.Count > 0 => null,
@@ -122,10 +127,11 @@ static class ExpressionPathHelpers
 		Expression<Func<TBindingContext, TSource>> sourceProperty,
 		(Func<TBindingContext, object?>, string)[] handlers)
 	{
+		var isSetterAccessible = sourceProperty.Body is GeneratedGetterBody<TBindingContext, TSource> { GeneratedGetter.IsSetterAccessible: true };
 		var writes = new List<(Func<TBindingContext, object?> GetOwner, MemberInfo Member)>();
 		for (var currentMember = GetGetterMember(sourceProperty); currentMember is not null; currentMember = UnwrapConvertExpression(currentMember.Expression) as MemberExpression)
 		{
-			if (!IsWritable(currentMember.Member))
+			if (!IsWritable(currentMember.Member, isSetterAccessible))
 			{
 				return null;
 			}
@@ -173,12 +179,12 @@ static class ExpressionPathHelpers
 
 	static bool NamesMemberOfParameter(LambdaExpression lambda)
 	{
-		if (lambda.Body is not MemberExpression)
+		var currentExpression = GetAppBody(lambda.Body);
+		if (currentExpression is not MemberExpression)
 		{
 			return false;
 		}
 
-		var currentExpression = lambda.Body;
 		while (currentExpression is MemberExpression memberExpression)
 		{
 			currentExpression = UnwrapConvertExpression(memberExpression.Expression);
@@ -187,18 +193,33 @@ static class ExpressionPathHelpers
 		return currentExpression is ParameterExpression;
 	}
 
+<<<<<<< origin/main
 	static (Func<TBindingContext, object?>, string)[] CreateHandlers<TBindingContext>(ParameterExpression parameterExpression, Stack<MemberExpression> membersFromRoot)
+=======
+	// Only for a getter that reads a member, so not for an identity getter.
+	public static MemberExpression GetGetterMember(LambdaExpression getter)
+		=> (MemberExpression)UnwrapConvertExpression(getter.Body)!;
+
+	public static InvalidOperationException CreateInvalidGetterException()
+		=> new("Invalid getter. The `getter` parameter must point to a property path in the ViewModel and cannot add additional logic");
+
+	static (Func<TBindingContext, object?>, string)[] CreateHandlers<TBindingContext>(ParameterExpression parameterExpression, Stack<MemberExpression> membersFromRoot, Func<TBindingContext, object?>[] getGeneratedNestedOwners)
+>>>>>>> old-generated-binds
 	{
 		var handlers = new (Func<TBindingContext, object?>, string)[membersFromRoot.Count];
 		var index = 0;
+
+		// The generator counts the members in the source text; C# adds one for a tuple's eighth element (Rest.Item1)
+		var hasGeneratedOwners = getGeneratedNestedOwners.Length == membersFromRoot.Count - 1;
 
 		foreach (var memberExpression in membersFromRoot)
 		{
 			var ownerExpression = UnwrapConvertExpression(memberExpression.Expression) ?? throw CreateInvalidGetterException();
 
-			handlers[index++] = ownerExpression == parameterExpression
+			handlers[index] = ownerExpression == parameterExpression
 				? (static bindingContext => bindingContext, memberExpression.Member.Name)
-				: (CompileOwnerGetter<TBindingContext>(ownerExpression, parameterExpression), memberExpression.Member.Name);
+				: (hasGeneratedOwners ? getGeneratedNestedOwners[index - 1] : CompileOwnerGetter<TBindingContext>(ownerExpression, parameterExpression), memberExpression.Member.Name);
+			index++;
 		}
 
 		return handlers;
@@ -209,11 +230,11 @@ static class ExpressionPathHelpers
 	static Func<TBindingContext, object?> CompileOwnerGetter<TBindingContext>(Expression ownerExpression, ParameterExpression parameterExpression)
 		=> Expression.Lambda<Func<TBindingContext, object?>>(Expression.Convert(ownerExpression, typeof(object)), parameterExpression).Compile(preferInterpretation: true);
 
-	static bool IsWritable(MemberInfo member) => member switch
+	static bool IsWritable(MemberInfo member, bool isSetterAccessible) => member switch
 	{
-		// The caller is unknown here, but code that reads a getter can also use a setter that is no less accessible.
-		// So `{ get; private set; }` bound inside its own class is only read, although C# lets that class write it.
-		PropertyInfo { GetMethod: MethodInfo getMethod, SetMethod: MethodInfo setMethod } => (setMethod.IsPublic || setMethod.IsAssembly || setMethod.IsFamilyOrAssembly || IsNoLessAccessible(setMethod, getMethod))
+		// Only Markup's source generator knows the caller. Without it, code that reads a getter can still use a setter that is no less accessible,
+		// so `{ get; private set; }` bound inside its own class is only read then, although C# lets that class write it.
+		PropertyInfo { GetMethod: MethodInfo getMethod, SetMethod: MethodInfo setMethod } => (isSetterAccessible || setMethod.IsPublic || setMethod.IsAssembly || setMethod.IsFamilyOrAssembly || IsNoLessAccessible(setMethod, getMethod))
 			&& !IsInitOnly(setMethod),
 		FieldInfo field => !field.IsInitOnly,
 		_ => false
@@ -250,8 +271,13 @@ static class ExpressionPathHelpers
 		=> UnwrapConvertExpression(getterBody) is MemberExpression { Member.Name: nameof(Nullable<int>.HasValue), Expression: Expression owner }
 			&& Nullable.GetUnderlyingType(owner.Type) is not null;
 
+	static Expression? GetAppBody(Expression? lambdaBody)
+		=> lambdaBody is GeneratedGetterBody generatedBody ? generatedBody.Body : lambdaBody;
+
 	static Expression? UnwrapConvertExpression(Expression? expression)
 	{
+		expression = GetAppBody(expression);
+
 		while (expression is UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked } unaryExpression)
 		{
 			expression = unaryExpression.Operand;

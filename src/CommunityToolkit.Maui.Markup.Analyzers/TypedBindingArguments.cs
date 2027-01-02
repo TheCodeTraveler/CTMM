@@ -1,3 +1,4 @@
+using CommunityToolkit.Maui.Markup.SourceGenerators;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -11,9 +12,33 @@ readonly record struct TypedBindingArguments(
 	SemanticModel SemanticModel,
 	MarkupSymbols Symbols,
 	AppDefaultPropertyRegistrations Registrations,
+	TypedBindGeneratorInput GeneratorInput,
 	CancellationToken CancellationToken)
 {
 	public ArgumentSyntax? FindArgument(string parameterName) => TypedBindingCall.FindArgument(Invocation, Method, parameterName);
+
+	/// <summary>Gets the lambda that the call passes, or that its local variable was declared with when no code assigns the variable again.</summary>
+	public LambdaExpressionSyntax? FindLambda(ArgumentSyntax argument)
+	{
+		var expression = TypedBindSyntax.WithoutParentheses(argument.Expression);
+
+		return expression as LambdaExpressionSyntax ?? FindLambdaOfLocalVariable(expression);
+	}
+
+	LambdaExpressionSyntax? FindLambdaOfLocalVariable(ExpressionSyntax expression)
+	{
+		if (SemanticModel.GetSymbolInfo(expression, CancellationToken).Symbol is not ILocalSymbol { DeclaringSyntaxReferences: [SyntaxReference reference] } variable
+			|| reference.GetSyntax(CancellationToken) is not VariableDeclaratorSyntax { Initializer.Value: LambdaExpressionSyntax lambda } declarator
+			|| declarator.FirstAncestorOrSelf<MemberDeclarationSyntax>() is not MemberDeclarationSyntax member)
+		{
+			return null;
+		}
+
+		var isAssignedAgain = member.DescendantNodes().OfType<AssignmentExpressionSyntax>()
+			.Any(assignment => assignment.Left is IdentifierNameSyntax identifier && string.Equals(identifier.Identifier.ValueText, variable.Name, StringComparison.Ordinal));
+
+		return isAssignedAgain ? null : lambda;
+	}
 
 	public bool HasArgument(string parameterName)
 		=> FindArgument(parameterName) is ArgumentSyntax argument && !TypedBindingCall.IsNullOrDefaultLiteral(argument.Expression);

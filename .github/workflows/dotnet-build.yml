@@ -204,6 +204,21 @@ jobs:
       - name: Build and Pack CommunityToolkit.Maui.Markup
         run: dotnet pack -c Release ${{ env.PathToCommunityToolkitCsproj }} -p:PackageVersion=${{ env.NugetPackageVersion }} -p:IncludeSymbols=true -p:SymbolPackageFormat=snupkg
 
+      # Without this file an app still builds, but Markup's generator silently does nothing
+      - name: Check that the NuGet package has the targets file of the generator
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $packages = @(Get-ChildItem -Path "./src/CommunityToolkit.Maui.Markup/bin/Release" -Filter "*.nupkg")
+          if ($packages.Count -eq 0) { Write-Error "No NuGet package found"; exit 1 }
+          foreach ($package in $packages)
+          {
+            $zip = [System.IO.Compression.ZipFile]::OpenRead($package.FullName)
+            $entries = $zip.Entries.FullName
+            $zip.Dispose()
+            if ($entries -cnotcontains 'buildTransitive/CommunityToolkit.Maui.Markup.targets') { Write-Error "$($package.Name) has no buildTransitive/CommunityToolkit.Maui.Markup.targets"; exit 1 }
+          }
+
       - name: 'Check Dependencies'
         if: ${{ runner.os == 'Windows' && (success() || failure()) }}
         run: |

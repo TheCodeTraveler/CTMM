@@ -83,11 +83,12 @@ public sealed class TypedBindingWriteBackAnalyzer : DiagnosticAnalyzer
 			}
 
 			var registrations = new AppDefaultPropertyRegistrations(compilationContext.Compilation);
-			compilationContext.RegisterSyntaxNodeAction(nodeContext => AnalyzeInvocation(nodeContext, symbols, registrations), SyntaxKind.InvocationExpression);
+			var generatorInput = new TypedBindGeneratorInput(compilationContext.Compilation);
+			compilationContext.RegisterSyntaxNodeAction(nodeContext => AnalyzeInvocation(nodeContext, symbols, registrations, generatorInput), SyntaxKind.InvocationExpression);
 		});
 	}
 
-	static void AnalyzeInvocation(SyntaxNodeAnalysisContext context, MarkupSymbols symbols, AppDefaultPropertyRegistrations registrations)
+	static void AnalyzeInvocation(SyntaxNodeAnalysisContext context, MarkupSymbols symbols, AppDefaultPropertyRegistrations registrations, TypedBindGeneratorInput generatorInput)
 	{
 		var invocation = (InvocationExpressionSyntax)context.Node;
 		var name = invocation.Expression switch
@@ -103,7 +104,7 @@ public sealed class TypedBindingWriteBackAnalyzer : DiagnosticAnalyzer
 			return;
 		}
 
-		foreach (var problem in TypedBindingWriteBack.Find(invocation, context.SemanticModel, symbols, registrations, context.CancellationToken))
+		foreach (var problem in TypedBindingWriteBack.Find(invocation, context.SemanticModel, symbols, registrations, generatorInput, context.CancellationToken))
 		{
 			var properties = ImmutableDictionary<string, string?>.Empty.Add(GetterParameterNameProperty, problem.GetterParameterName);
 			var location = problem.Getter.Expression.GetLocation();

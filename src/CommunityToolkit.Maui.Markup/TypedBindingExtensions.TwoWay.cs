@@ -8,7 +8,8 @@ public static partial class TypedBindingExtensions
 	/// <remarks>
 	/// The binding is always two-way, also for a property of the control that is one-way by default.
 	/// To only read, use <c>Bind</c>. To write something else, or for a string format or a fallback value, use <c>Bind</c> with a <c>setter</c>.
-	/// When <c>BindTwoWay</c> can't use the property's setter, such as a private setter behind a public getter, the control only shows its value, and the build warns (MCTM012).
+	/// A setter that only the calling class can use, such as its own <c>{ get; private set; }</c>, is written by code that the package generates when the app is built.
+	/// When <c>BindTwoWay</c> can't use the property's setter, such as another class's private setter behind a public getter, the control only shows its value, and the build warns (MCTM012).
 	/// </remarks>
 	/// <typeparam name="TBindable">The type of the control.</typeparam>
 	/// <typeparam name="TBindingContext">The type of the source, usually a view model.</typeparam>
@@ -34,7 +35,8 @@ public static partial class TypedBindingExtensions
 	/// <remarks>
 	/// The binding is always two-way, also for a property of the control that is one-way by default.
 	/// To only read, use <c>Bind</c>. To write something else, or for an <see cref="IValueConverter"/>, a string format or a fallback value, use <c>Bind</c> with a <c>setter</c>.
-	/// When <c>BindTwoWay</c> can't use the property's setter, such as a private setter behind a public getter, the control only shows its value, and the build warns (MCTM012).
+	/// A setter that only the calling class can use, such as its own <c>{ get; private set; }</c>, is written by code that the package generates when the app is built.
+	/// When <c>BindTwoWay</c> can't use the property's setter, such as another class's private setter behind a public getter, the control only shows its value, and the build warns (MCTM012).
 	/// </remarks>
 	/// <typeparam name="TBindable">The type of the control.</typeparam>
 	/// <typeparam name="TBindingContext">The type of the source, usually a view model.</typeparam>

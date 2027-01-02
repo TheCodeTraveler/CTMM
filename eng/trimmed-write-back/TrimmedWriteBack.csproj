@@ -17,6 +17,10 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiPackageVersion)" />
     <ProjectReference Include="../../src/CommunityToolkit.Maui.Markup/CommunityToolkit.Maui.Markup.csproj" />
+    <ProjectReference Include="../../src/CommunityToolkit.Maui.Markup.SourceGenerators/CommunityToolkit.Maui.Markup.SourceGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
+
+  <!-- A project reference doesn't bring what the NuGet package gives an app -->
+  <Import Project="../../src/CommunityToolkit.Maui.Markup/buildTransitive/CommunityToolkit.Maui.Markup.targets" />
 
 </Project>

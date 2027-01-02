@@ -1,3 +1,4 @@
+using CommunityToolkit.Maui.Markup.SourceGenerators;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -18,7 +19,7 @@ static class TypedBindingCall
 	const int defaultBindingModeArgumentIndex = 4;
 
 	public static bool IsCandidateName(string name)
-		=> name is "Bind" or "BindTwoWay" or "BindCommand" or "BindTapGesture" or "BindSwipeGesture";
+		=> TypedBindSyntax.IsBindMethodName(name);
 
 	public static bool IsTypedBindingMethod(IMethodSymbol method, MarkupSymbols symbols)
 		=> method.ContainingType is INamedTypeSymbol containingType
@@ -70,6 +71,7 @@ static class TypedBindingCall
 		return uses;
 	}
 
+<<<<<<< origin/main
 	public static ArgumentSyntax? FindArgument(InvocationExpressionSyntax invocation, IMethodSymbol method, string parameterName)
 		=> FindArgument(invocation.ArgumentList, method, parameterName);
 
@@ -109,6 +111,16 @@ static class TypedBindingCall
 	static bool CanBeTheBoundObject(IMethodSymbol method, ITypeSymbol bindingContextType, MarkupSymbols symbols)
 		=> method.Name is "Bind" or "BindTwoWay" or "BindCommand"
 			&& IsBuiltInImplicitConversion(symbols.Compilation, method.TypeArguments[0], bindingContextType);
+=======
+	/// <summary>Whether the method binds the gesture recognizer that it creates, not the view it is called on.</summary>
+	public static bool IsGestureMethod(IMethodSymbol method) => method.Name is "BindTapGesture" or "BindSwipeGesture";
+
+	static bool CanBeTheBoundObject(IMethodSymbol method, ITypeSymbol bindingContextType, MarkupSymbols symbols)
+		=> !IsGestureMethod(method)
+			&& bindingContextType is INamedTypeSymbol boundType
+			&& symbols.DerivesFrom(boundType, symbols.BindableObject)
+			&& IsBuiltInImplicitConversion(symbols.Compilation, method.TypeArguments[0], boundType);
+>>>>>>> old-generated-binds
 
 	// Relative.Self hands the getter the object itself, so an operator the type declares never runs
 	static bool IsBuiltInImplicitConversion(Compilation compilation, ITypeSymbol from, ITypeSymbol to)

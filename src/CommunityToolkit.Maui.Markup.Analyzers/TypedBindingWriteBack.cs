@@ -71,7 +71,7 @@ static class TypedBindingWriteBack
 	const int twoWayMode = 1;
 	const int oneWayToSourceMode = 3;
 
-	public static IReadOnlyList<BindingProblem> Find(InvocationExpressionSyntax invocation, SemanticModel semanticModel, MarkupSymbols symbols, AppDefaultPropertyRegistrations registrations, CancellationToken cancellationToken)
+	public static IReadOnlyList<BindingProblem> Find(InvocationExpressionSyntax invocation, SemanticModel semanticModel, MarkupSymbols symbols, AppDefaultPropertyRegistrations registrations, TypedBindGeneratorInput generatorInput, CancellationToken cancellationToken)
 	{
 		if (invocation.Expression is not (MemberAccessExpressionSyntax or SimpleNameSyntax or MemberBindingExpressionSyntax)
 			|| semanticModel.GetSymbolInfo(invocation, cancellationToken).Symbol is not IMethodSymbol method
@@ -80,7 +80,7 @@ static class TypedBindingWriteBack
 			return [];
 		}
 
-		var call = new TypedBindingArguments(invocation, method, semanticModel, symbols, registrations, cancellationToken);
+		var call = new TypedBindingArguments(invocation, method, semanticModel, symbols, registrations, generatorInput, cancellationToken);
 		var found = new List<BindingProblem>();
 
 		switch (method.Name)
@@ -94,7 +94,7 @@ static class TypedBindingWriteBack
 				break;
 			default:
 				var commandModeName = method.Parameters.Any(static parameter => parameter.Name is "commandBindingMode") ? "commandBindingMode" : "mode";
-				Add(found, CheckItemItselfWithSetter(call, "getter", "setter", commandModeName, method.Name is "BindTapGesture" or "BindSwipeGesture"));
+				Add(found, CheckItemItselfWithSetter(call, "getter", "setter", commandModeName, TypedBindingCall.IsGestureMethod(method)));
 				Add(found, CheckItemItselfWithSetter(call, "parameterGetter", "parameterSetter", "parameterBindingMode", isGestureCommand: false));
 				break;
 		}

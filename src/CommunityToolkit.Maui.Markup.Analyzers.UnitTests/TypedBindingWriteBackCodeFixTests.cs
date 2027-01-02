@@ -138,7 +138,7 @@ public class TypedBindingWriteBackCodeFixTests
 	[TestCase("string? Name", "vm.Name", "static (vm, value) => vm.Name = value")]
 	[TestCase("bool Name", "vm.Name", "static (vm, value) => vm.Name = value")]
 	[TestCase("ViewModel? Child", "vm.Child!.Text", "static (vm, value) => { if (value is not null) vm.Child?.Text = value; }")]
-	public async Task CodeFix_PrivateSetterBoundInItsOwnClass_PassesASetterFirst(string member, string getter, string setter)
+	public async Task CodeFix_PrivateSetterBoundInItsOwnClass_CanAlsoPassASetter(string member, string getter, string setter)
 	{
 		// Arrange
 		var property = member.StartsWith("bool", StringComparison.Ordinal) ? "CheckBox.IsCheckedProperty" : "Entry.TextProperty";
@@ -157,7 +157,49 @@ public class TypedBindingWriteBackCodeFixTests
 		var code = Source($$"""{|#0:static (ViewModel vm) => {{getter}}|}""");
 
 		// Act & Assert
-		await VerifyCodeFixAsync(code, WriteBack(), Source($"static (ViewModel vm) => {getter}, setter: {setter}"));
+		await VerifyCodeFixAsync(code, WriteBack(), Source($"static (ViewModel vm) => {getter}, setter: {setter}"), passSetter);
+	}
+
+	[TestCase("Bind(Entry.TextProperty, {|#0:static (ViewModel vm) => vm.Name|})", "BindTwoWay(Entry.TextProperty, static (ViewModel vm) => vm.Name)")]
+	[TestCase("Bind({|#0:static (ViewModel vm) => vm.Name|}, source: this)", "BindTwoWay(static (ViewModel vm) => vm.Name, source: this)")]
+	[TestCase("Bind(mode: BindingMode.TwoWay, getter: {|#0:static (ViewModel vm) => vm.Name|}, targetProperty: Entry.TextProperty)", "BindTwoWay(sourceProperty: static (ViewModel vm) => vm.Name, targetProperty: Entry.TextProperty)")]
+	[TestCase("Bind(Entry.TextProperty, {|#0:static (ViewModel vm) => vm.Child.Name|})", "BindTwoWay(Entry.TextProperty, static (ViewModel vm) => vm.Child.Name)")]
+	public async Task CodeFix_PrivateSetterBoundInItsOwnClass_UsesBindTwoWayFirst(string call, string fixedCall)
+	{
+		// Arrange
+		static string Source(string call) => CreateClass(
+			$$"""
+			public class ViewModel
+			{
+				public ViewModel Child => this;
+				public string? Name { get; private set; }
+
+				void Create() => new Entry().{{call}};
+			}
+			""");
+
+		// Act & Assert
+		await VerifyCodeFixAsync(Source(call), WriteBack(), Source(fixedCall));
+	}
+
+	[Test]
+	public async Task CodeFix_PrivateSetterThatGeneratedCodeCannotUse_DoesNotOfferBindTwoWay()
+	{
+		// Arrange
+		var code = CreateClass(
+			"""
+			using SameViewModel = Sample.ViewModel;
+
+			public class ViewModel
+			{
+				public string? Name { get; private set; }
+
+				void Create() => new Entry().Bind(Entry.TextProperty, {|#0:static (SameViewModel vm) => vm.Name|});
+			}
+			""");
+
+		// Act & Assert
+		await VerifyNoCodeFixAsync(code, useBindTwoWay, WriteBack());
 	}
 
 	[TestCase("vm")]
@@ -211,7 +253,7 @@ public class TypedBindingWriteBackCodeFixTests
 		var fixedCode = Source("mode: BindingMode.TwoWay, getter: static (ViewModel vm) => vm.Name, setter: static (vm, value) => vm.Name = value, targetProperty: Entry.TextProperty");
 
 		// Act & Assert
-		await VerifyCodeFixAsync(code, WriteBack(), fixedCode);
+		await VerifyCodeFixAsync(code, WriteBack(), fixedCode, passSetter);
 	}
 
 	[Test]
@@ -586,13 +628,15 @@ public class TypedBindingWriteBackCodeFixTests
 		await VerifyCodeFixAtIndexAsync(code, NothingToWriteBack(), Create(fixedCall), index, title);
 	}
 
-	[TestCase(0, "Use Bind to only read", "Bind(Entry.TextProperty, static (ViewModel vm) => vm.Name, mode: BindingMode.OneWay)")]
-	[TestCase(1, "Use Bind with a setter", "Bind(Entry.TextProperty, static (ViewModel vm) => vm.Name, setter: static (vm, value) => vm.Name = value)")]
-	public async Task CodeFix_PrivateSetterInItsOwnClass_OffersToOnlyReadFirst(int index, string title, string fixedCall)
+	[TestCase(0, "Use Bind to only read", "Bind(Entry.TextProperty, static (SameViewModel vm) => vm.Name, mode: BindingMode.OneWay)")]
+	[TestCase(1, "Use Bind with a setter", "Bind(Entry.TextProperty, static (SameViewModel vm) => vm.Name, setter: static (vm, value) => vm.Name = value)")]
+	public async Task CodeFix_PrivateSetterThatGeneratedCodeCannotUse_OffersToOnlyReadFirst(int index, string title, string fixedCall)
 	{
 		// Arrange
 		string Source(string call) => CreateClass(
 			$$"""
+			using SameViewModel = Sample.ViewModel;
+
 			public class ViewModel
 			{
 				public string? Name { get; private set; }
@@ -603,7 +647,7 @@ public class TypedBindingWriteBackCodeFixTests
 
 		// Act & Assert
 		await VerifyCodeFixAtIndexAsync(
-			Source("BindTwoWay(Entry.TextProperty, {|#0:static (ViewModel vm) => vm.Name|})"),
+			Source("BindTwoWay(Entry.TextProperty, {|#0:static (SameViewModel vm) => vm.Name|})"),
 			UnwritableSource(),
 			Source(fixedCall),
 			index,
@@ -773,11 +817,13 @@ public class TypedBindingWriteBackCodeFixTests
 
 	[TestCase("Entry.TextProperty", "Entry", "")]
 	[TestCase("Entry.PlaceholderProperty", "AppEntry", ", mode: BindingMode.TwoWay")]
-	public async Task CodeFix_PrivateSetterInItsOwnClass_UsesBindWithASetterThatStaysTwoWay(string property, string control, string mode)
+	public async Task CodeFix_PrivateSetterThatGeneratedCodeCannotUse_UsesBindWithASetterThatStaysTwoWay(string property, string control, string mode)
 	{
 		// Arrange
 		string Source(string call) => CreateClass(
 			$$"""
+			using SameViewModel = Sample.ViewModel;
+
 			public class ViewModel
 			{
 				public string? Name { get; private set; }
@@ -788,9 +834,9 @@ public class TypedBindingWriteBackCodeFixTests
 
 		// Act & Assert
 		await VerifyCodeFixAsync(
-			Source($$"""BindTwoWay({{property}}, {|#0:static (ViewModel vm) => vm.Name|})"""),
+			Source($$"""BindTwoWay({{property}}, {|#0:static (SameViewModel vm) => vm.Name|})"""),
 			UnwritableSource(),
-			Source($"Bind({property}, static (ViewModel vm) => vm.Name, setter: static (vm, value) => vm.Name = value{mode})"),
+			Source($"Bind({property}, static (SameViewModel vm) => vm.Name, setter: static (vm, value) => vm.Name = value{mode})"),
 			useBindWithSetter);
 	}
 
@@ -820,11 +866,13 @@ public class TypedBindingWriteBackCodeFixTests
 	}
 
 	[Test]
-	public async Task CodeFix_SetterOfTheCallingClass_CanBeMadeAccessibleWhenItComesBeforeTheCall()
+	public async Task CodeFix_SetterThatGeneratedCodeCannotUse_CanBeMadeAccessibleWhenItComesBeforeTheCall()
 	{
 		// Arrange
 		string Source(string accessor, string lambda) => CreateClass(
 			$$"""
+			using SameViewModel = Sample.ViewModel;
+
 			public class ViewModel
 			{
 				public string? Name { get; {{accessor}}; }
@@ -835,9 +883,9 @@ public class TypedBindingWriteBackCodeFixTests
 
 		// Act & Assert
 		await CSharpCodeFixVerifier<TypedBindingWriteBackAnalyzer, MakeSetterAccessibleCodeFixProvider>.VerifyCodeFixAsync(
-			Source("private set", "{|#0:static (ViewModel vm) => vm.Name|}"),
+			Source("private set", "{|#0:static (SameViewModel vm) => vm.Name|}"),
 			new DiagnosticResult("MCTM012", DiagnosticSeverity.Warning).WithLocation(0),
-			Source("set", "static (ViewModel vm) => vm.Name"));
+			Source("set", "static (SameViewModel vm) => vm.Name"));
 	}
 
 	[TestCase("virtual", "protected")]
@@ -1031,7 +1079,7 @@ public class TypedBindingWriteBackCodeFixTests
 			const string getter = "static (ViewModel i) => i.Title";
 
 			// Act & Assert
-			await VerifyCodeFixAsync(Source($$"""{|#0:{{getter}}|}"""), WriteBack(), Source($"{getter}, setter: static (i, value) => i.Title = value"));
+			await VerifyCodeFixAsync(Source($$"""{|#0:{{getter}}|}"""), WriteBack(), Source($"{getter}, setter: static (i, value) => i.Title = value"), passSetter);
 		}
 		finally
 		{
@@ -1243,7 +1291,7 @@ public class TypedBindingWriteBackCodeFixTests
 			""");
 
 		// Act & Assert
-		await VerifyCodeFixAsync(Source("{|#0:static (ViewModel vm) => vm.Child.Name|}"), WriteBack(), Source("static (ViewModel vm) => vm.Child.Name, setter: static (vm, value) => vm.Child.Name = value"));
+		await VerifyCodeFixAsync(Source("{|#0:static (ViewModel vm) => vm.Child.Name|}"), WriteBack(), Source("static (ViewModel vm) => vm.Child.Name, setter: static (vm, value) => vm.Child.Name = value"), passSetter);
 	}
 
 	[Test]

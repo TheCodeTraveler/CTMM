@@ -1,3 +1,4 @@
+using CommunityToolkit.Maui.Markup.SourceGenerators;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -172,14 +173,7 @@ sealed class GetterPath
 
 		foreach (var member in Members)
 		{
-			var isWritable = member.Symbol switch
-			{
-				IFieldSymbol field => !field.IsReadOnly && semanticModel.Compilation.IsSymbolAccessibleWithin(field, within),
-				IPropertySymbol { SetMethod: IMethodSymbol setter } => !setter.IsInitOnly && semanticModel.Compilation.IsSymbolAccessibleWithin(setter, within, member.OwnerType),
-				_ => false
-			};
-
-			if (!isWritable)
+			if (!SetterAccess.CanAssign(member.Symbol, member.OwnerType, within, semanticModel.Compilation))
 			{
 				return false;
 			}

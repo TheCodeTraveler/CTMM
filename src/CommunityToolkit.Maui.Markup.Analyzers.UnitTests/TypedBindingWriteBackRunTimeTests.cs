@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Runtime.Loader;
 using System.Text;
+using CommunityToolkit.Maui.Markup.SourceGenerators;
 using CommunityToolkit.Maui.Markup.UnitTests.Mocks;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CodeFixes;
@@ -97,6 +98,75 @@ public class TypedBindingWriteBackRunTimeTests
 				var entry = new Entry { BindingContext = model }.BindTwoWay(Entry.TextProperty, static (Model m) => m.Hidden1);
 				entry.Text = "7";
 				return model.Hidden1 == "7";
+			}
+		}
+
+		public class OwnBase
+		{
+			public string Inherited { get; protected set; } = "";
+			public virtual string Overridden { get; protected set; } = "";
+			public virtual string OnlyGetterOverridden { get; protected set; } = "";
+		}
+
+		// Setters that the class around the call can use, and that Markup can't find at run time.
+		public class OwnSetters : OwnBase
+		{
+			public string Private { get; private set; } = "";
+			public string Protected { get; protected set; } = "";
+			public string PrivateProtected { get; private protected set; } = "";
+			public override string Overridden { get; protected set; } = "";
+			public override string OnlyGetterOverridden => base.OnlyGetterOverridden;
+			public string Init { get; private init; } = "";
+			public string GetOnly { get; } = "";
+			public int Number { get; private set; }
+			public Box Box { get; private set; }
+			public Box FrozenBox { get; }
+			public (string Text, int Count) Pair { get; private set; }
+			public OwnSetters? Child { get; private set; }
+			public Model Other { get; } = new();
+			public object Self => this;
+
+			static bool Edit(Func<Entry, Entry> bind, Func<OwnSetters, object?> read)
+			{
+				var model = new OwnSetters { Child = new() };
+				var before = read(model);
+				bind(new Entry { BindingContext = model }).Text = "7";
+				return !Equals(read(model), before);
+			}
+
+			public static bool OwnPrivate() => Edit(e => e.BindTwoWay(Entry.TextProperty, static (OwnSetters m) => m.Private), m => m.Private);
+			public static bool OwnDefaultProperty() => Edit(e => e.BindTwoWay(static (OwnSetters m) => m.Private), m => m.Private);
+			public static bool OwnConverters() => Edit(e => e.BindTwoWay(Entry.TextProperty, static (OwnSetters m) => m.Number, static number => $"{number}", static text => int.Parse(text!)), m => m.Number);
+			public static bool OwnNumber() => Edit(e => e.BindTwoWay(static (OwnSetters m) => m.Number), m => m.Number);
+			public static bool OwnProtected() => Edit(e => e.BindTwoWay(static (OwnSetters m) => m.Protected), m => m.Protected);
+			public static bool OwnPrivateProtected() => Edit(e => e.BindTwoWay(static (OwnSetters m) => m.PrivateProtected), m => m.PrivateProtected);
+			public static bool OwnInherited() => Edit(e => e.BindTwoWay(static (OwnSetters m) => m.Inherited), m => m.Inherited);
+			public static bool OwnInheritedThroughTheBaseType() => Edit(e => e.BindTwoWay(static (OwnBase m) => m.Inherited), m => m.Inherited);
+			public static bool OwnOverridden() => Edit(e => e.BindTwoWay(static (OwnSetters m) => m.Overridden), m => m.Overridden);
+			public static bool OwnOnlyGetterOverridden() => Edit(e => e.BindTwoWay(static (OwnSetters m) => m.OnlyGetterOverridden), m => m.OnlyGetterOverridden);
+			public static bool OwnInit() => Edit(e => e.BindTwoWay(static (OwnSetters m) => m.Init), m => m.Init);
+			public static bool OwnGetOnly() => Edit(e => e.BindTwoWay(static (OwnSetters m) => m.GetOnly), m => m.GetOnly);
+			public static bool OwnStruct() => Edit(e => e.BindTwoWay(static (OwnSetters m) => m.Box.Text), m => m.Box.Text);
+			public static bool OwnFrozenStruct() => Edit(e => e.BindTwoWay(static (OwnSetters m) => m.FrozenBox.Text), m => m.FrozenBox.Text);
+			public static bool OwnTuple() => Edit(e => e.BindTwoWay(static (OwnSetters m) => m.Pair.Text), m => m.Pair.Text);
+			public static bool OwnChild() => Edit(e => e.BindTwoWay(static (OwnSetters m) => m.Child!.Private), m => m.Child!.Private);
+			public static bool OwnCastOwner() => Edit(e => e.BindTwoWay(static (OwnSetters m) => ((OwnSetters)m.Self).Inherited), m => m.Inherited);
+			public static bool OwnSetterOfAnotherClass() => Edit(e => e.BindTwoWay(static (OwnSetters m) => m.Other.PrivateSet), m => m.Other.PrivateSet);
+			public static bool OwnTypeArguments() => Edit(e => e.BindTwoWay<Entry, OwnSetters, string>(Entry.TextProperty, m => m.Private), m => m.Private);
+			public static bool OwnParentheses() => Edit(e => e.BindTwoWay((static (OwnSetters m) => (m.Private))), m => m.Private);
+			public static bool OwnNamedArguments() => Edit(e => e.BindTwoWay(sourceProperty: static (OwnSetters m) => m.Private, targetProperty: Entry.TextProperty), m => m.Private);
+			public static bool OwnStaticCall() => Edit(e => TypedBindingExtensions.BindTwoWay(e, Entry.TextProperty, static (OwnSetters m) => m.Private), m => m.Private);
+			public static bool OwnNullConditionalCall() => Edit(e => ((Entry?)e)?.BindTwoWay(static (OwnSetters m) => m.Private)!, m => m.Private);
+			public static bool OwnNestedClass() => Nested.OwnNestedClass();
+			public static bool OwnVariable()
+			{
+				System.Linq.Expressions.Expression<Func<OwnSetters, string>> getPrivate = static m => m.Private;
+				return Edit(e => e.BindTwoWay(getPrivate), m => m.Private);
+			}
+
+			static class Nested
+			{
+				public static bool OwnNestedClass() => Edit(e => e.BindTwoWay(static (OwnSetters m) => m.Private), m => m.Private);
 			}
 		}
 
@@ -223,6 +293,65 @@ public class TypedBindingWriteBackRunTimeTests
 	// Below .NET 5 a project declares IsExternalInit itself, so its init setters name another type than .NET's.
 	const string ownIsExternalInit = "namespace System.Runtime.CompilerServices { static class IsExternalInit; }";
 
+<<<<<<< origin/main
+=======
+	// What generated code writes of OwnSetters. Without it, Markup writes none of them.
+	static readonly string[] writtenByGeneratedCode =
+	[
+		"OwnPrivate", "OwnDefaultProperty", "OwnConverters", "OwnNumber", "OwnProtected", "OwnPrivateProtected", "OwnInherited", "OwnOverridden", "OwnStruct", "OwnTuple",
+		"OwnChild", "OwnCastOwner", "OwnTypeArguments", "OwnParentheses", "OwnNamedArguments", "OwnStaticCall", "OwnNullConditionalCall", "OwnNestedClass"
+	];
+
+	[TestCase("WriteBackCases", "", false, OptimizationLevel.Release)]
+	[TestCase("WriteBackCasesWithOwnIsExternalInit", ownIsExternalInit, false, OptimizationLevel.Release)]
+	[TestCase("GeneratedWriteBackCases", "", true, OptimizationLevel.Release)]
+	[TestCase("GeneratedWriteBackCasesWithOwnIsExternalInit", ownIsExternalInit, true, OptimizationLevel.Release)]
+	[TestCase("GeneratedDebugWriteBackCases", "", true, OptimizationLevel.Debug)]
+	public async Task BindTwoWay_EveryCase_IsReportedExactlyWhenItThrowsOrItsEditIsLost(string assemblyName, string additionalSource, bool isGenerated, OptimizationLevel optimizationLevel)
+	{
+		// Arrange
+		DispatcherProvider.SetCurrent(new MockDispatcherProvider());
+		var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
+			.Split(Path.PathSeparator)
+			// An assembly that uses Markup could register a default property, which silences MCTM008.
+			.Where(static path => !Path.GetFileName(path).StartsWith("CommunityToolkit.Maui.Markup.", StringComparison.Ordinal) || Path.GetFileName(path) is "CommunityToolkit.Maui.Markup.dll")
+			.Select(static path => MetadataReference.CreateFromFile(path));
+		var parseOptions = new CSharpParseOptions().WithFeatures(isGenerated ? [new("InterceptorsNamespaces", "CommunityToolkit.Maui.Markup.Generated")] : []);
+		Compilation compilation = CSharpCompilation.Create(
+			assemblyName,
+			[
+				CSharpSyntaxTree.ParseText(source, parseOptions, "Cases.cs", Encoding.UTF8, TestContext.CurrentContext.CancellationToken),
+				CSharpSyntaxTree.ParseText(additionalSource, parseOptions, "Additional.cs", Encoding.UTF8, TestContext.CurrentContext.CancellationToken)
+			],
+			references,
+			new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, optimizationLevel: optimizationLevel, nullableContextOptions: NullableContextOptions.Enable));
+
+		CSharpGeneratorDriver.Create([new TypedBindGenerator().AsSourceGenerator()], parseOptions: parseOptions)
+			.RunGeneratorsAndUpdateCompilation(compilation, out compilation, out _, TestContext.CurrentContext.CancellationToken);
+
+		using var assemblyStream = new MemoryStream();
+		var emitResult = compilation.Emit(assemblyStream, cancellationToken: TestContext.CurrentContext.CancellationToken);
+		Assert.That(emitResult.Success, Is.True, () => string.Join(Environment.NewLine, emitResult.Diagnostics));
+
+		// Act
+		var reported = await GetReportedMethods(compilation);
+
+		assemblyStream.Position = 0;
+		var edits = RunEdits(AssemblyLoadContext.Default.LoadFromStream(assemblyStream), "Cases", "Model", "OwnSetters");
+
+		// Assert
+		Assert.Multiple(() =>
+		{
+			Assert.That(edits.Where(static edit => edit.Throws).Select(static edit => edit.Name), Is.EquivalentTo(reported.Where(static report => report.Id is "MCTM008").Select(static report => report.Method)));
+			Assert.That(edits.Where(static edit => !edit.Throws && !edit.IsWritten).Select(static edit => edit.Name), Is.EquivalentTo(reported.Where(static report => report.Id is "MCTM012").Select(static report => report.Method)));
+			Assert.That(reported.Where(static report => report.Id is not "MCTM008" and not "MCTM012"), Is.Empty);
+			Assert.That(edits.Where(static edit => edit.IsWritten && edit.Name.StartsWith("Own", StringComparison.Ordinal)).Select(static edit => edit.Name), Is.EquivalentTo(isGenerated ? writtenByGeneratedCode : []));
+			Assert.That(edits, Has.Count.GreaterThan(50));
+			Assert.That(edits.Count(static edit => edit.Throws), Is.GreaterThan(15));
+		});
+	}
+
+>>>>>>> old-generated-binds
 	const string coreSource =
 		"""
 		namespace Core;
@@ -525,7 +654,7 @@ public class TypedBindingWriteBackRunTimeTests
 		return builder.ToString();
 	}
 
-	static async Task<List<(string Method, string Id)>> GetReportedMethods(CSharpCompilation compilation)
+	static async Task<List<(string Method, string Id)>> GetReportedMethods(Compilation compilation)
 	{
 		var diagnostics = await compilation
 			.WithAnalyzers([new TypedBindingWriteBackAnalyzer()])
