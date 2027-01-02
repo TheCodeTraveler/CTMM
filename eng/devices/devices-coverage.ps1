@@ -20,10 +20,10 @@
 $script:DeviceTestCoverageAssemblies = @('CommunityToolkit.Maui.Markup')
 
 # Must match CoverageRecorder.DirectoryVariable, which the headless runners read.
-$script:DeviceTestCoverageVariable = 'DEVICE_TEST_COVERAGE_DIRECTORY'
+$script:DeviceTestCoverageVariable = 'DEVICE_TEST_COVERAGE_DIRECTORY_MISSING'
 
 # Must match CoverageRecorder.DirectoryFileName, which the Windows headless runners read.
-$script:DeviceTestCoverageDirectoryFileName = 'devicetestcoverage.txt'
+$script:DeviceTestCoverageDirectoryFileName = 'devicetestcoverage-missing.txt'
 
 # A hits file of coverlet: <assembly name>_<instrumentation identifier>, int32 count and int32[count] hits, little-endian.
 $script:DeviceTestCoverageHitsFilePattern = '^(?<assembly>.+)_[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$'

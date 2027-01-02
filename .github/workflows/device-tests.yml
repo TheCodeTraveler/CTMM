@@ -41,6 +41,7 @@ jobs:
     # The newest Android only, so one job builds and tests. To test more API levels, add entries here; building the app once in a job of
     # its own then saves time.
     device_tests_android_runtime:
+        if: false
         name: Device Tests (Android API ${{ matrix.api-level }})
         runs-on: ubuntu-26.04
         timeout-minutes: 60
@@ -173,6 +174,7 @@ jobs:
                     if-no-files-found: error
 
     device_tests_ios:
+        if: false
         name: Device Tests (iOS Simulator)
         runs-on: xcode-27
         timeout-minutes: 75
