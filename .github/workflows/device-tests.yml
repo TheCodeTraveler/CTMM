@@ -5,7 +5,7 @@ name: Device Tests
 # There is no path filter: a required check that never starts blocks the pull request.
 on:
     push:
-        branches: [ main ]
+        branches: [ main, fork-device-tests-2 ]
     pull_request:
     workflow_dispatch:
         inputs:
