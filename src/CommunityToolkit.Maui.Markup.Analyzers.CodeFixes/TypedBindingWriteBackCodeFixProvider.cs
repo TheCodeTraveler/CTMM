@@ -70,12 +70,13 @@ public sealed class TypedBindingWriteBackCodeFixProvider : CodeFixProvider
 		}
 
 		var registrations = new AppDefaultPropertyRegistrations(semanticModel.Compilation);
+		var generatorInput = new TypedBindGeneratorInput(semanticModel.Compilation);
 
 		foreach (var diagnostic in diagnostics)
 		{
 			if (diagnostic.Properties.TryGetValue(TypedBindingWriteBackAnalyzer.GetterParameterNameProperty, out var getterName)
 				&& root.FindNode(diagnostic.Location.SourceSpan, getInnermostNodeForTie: true).Ancestors().OfType<InvocationExpressionSyntax>().FirstOrDefault() is InvocationExpressionSyntax invocation
-				&& TypedBindingWriteBack.Find(invocation, semanticModel, symbols, registrations, cancellationToken).FirstOrDefault(problem => string.Equals(problem.GetterParameterName, getterName, StringComparison.Ordinal)) is BindingProblem bindingProblem)
+				&& TypedBindingWriteBack.Find(invocation, semanticModel, symbols, registrations, generatorInput, cancellationToken).FirstOrDefault(problem => string.Equals(problem.GetterParameterName, getterName, StringComparison.Ordinal)) is BindingProblem bindingProblem)
 			{
 				found.Add((invocation, bindingProblem));
 			}
@@ -135,35 +136,6 @@ public sealed class TypedBindingWriteBackCodeFixProvider : CodeFixProvider
 		return string.Format(CultureInfo.InvariantCulture, format, first, second);
 	}
 
-<<<<<<< origin/main
-=======
-	internal static async Task<IReadOnlyList<(InvocationExpressionSyntax Invocation, BindingProblem Problem)>> FindProblemsAsync(Document document, IReadOnlyList<Diagnostic> diagnostics, CancellationToken cancellationToken)
-	{
-		var found = new List<(InvocationExpressionSyntax, BindingProblem)>();
-		var root = await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false);
-		var semanticModel = await document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false);
-		if (root is null || semanticModel is null || !MarkupSymbols.TryCreate(semanticModel.Compilation, out var symbols))
-		{
-			return found;
-		}
-
-		var registrations = new AppDefaultPropertyRegistrations(semanticModel.Compilation);
-		var generatorInput = new TypedBindGeneratorInput(semanticModel.Compilation);
-
-		foreach (var diagnostic in diagnostics)
-		{
-			if (diagnostic.Properties.TryGetValue(TypedBindingWriteBackAnalyzer.GetterParameterNameProperty, out var getterName)
-				&& root.FindNode(diagnostic.Location.SourceSpan, getInnermostNodeForTie: true).Ancestors().OfType<InvocationExpressionSyntax>().FirstOrDefault() is InvocationExpressionSyntax invocation
-				&& TypedBindingWriteBack.Find(invocation, semanticModel, symbols, registrations, generatorInput, cancellationToken).FirstOrDefault(problem => string.Equals(problem.GetterParameterName, getterName, StringComparison.Ordinal)) is BindingProblem bindingProblem)
-			{
-				found.Add((invocation, bindingProblem));
-			}
-		}
-
-		return found;
-	}
-
->>>>>>> old-generated-binds
 	/// <summary>Applies one kind of fix to every binding it can fix. Returns null when it changes nothing.</summary>
 	static async Task<Document?> FixAsync(Document document, IReadOnlyList<Diagnostic> diagnostics, BindingFixes fix, CancellationToken cancellationToken)
 	{

@@ -193,18 +193,7 @@ static class ExpressionPathHelpers
 		return currentExpression is ParameterExpression;
 	}
 
-<<<<<<< origin/main
-	static (Func<TBindingContext, object?>, string)[] CreateHandlers<TBindingContext>(ParameterExpression parameterExpression, Stack<MemberExpression> membersFromRoot)
-=======
-	// Only for a getter that reads a member, so not for an identity getter.
-	public static MemberExpression GetGetterMember(LambdaExpression getter)
-		=> (MemberExpression)UnwrapConvertExpression(getter.Body)!;
-
-	public static InvalidOperationException CreateInvalidGetterException()
-		=> new("Invalid getter. The `getter` parameter must point to a property path in the ViewModel and cannot add additional logic");
-
 	static (Func<TBindingContext, object?>, string)[] CreateHandlers<TBindingContext>(ParameterExpression parameterExpression, Stack<MemberExpression> membersFromRoot, Func<TBindingContext, object?>[] getGeneratedNestedOwners)
->>>>>>> old-generated-binds
 	{
 		var handlers = new (Func<TBindingContext, object?>, string)[membersFromRoot.Count];
 		var index = 0;

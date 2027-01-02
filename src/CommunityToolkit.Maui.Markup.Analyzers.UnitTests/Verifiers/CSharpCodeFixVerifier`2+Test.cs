@@ -13,21 +13,6 @@ public static partial class CSharpCodeFixVerifier<TAnalyzer, TCodeFix>
 {
 	internal class Test : CSharpCodeFixTest<TAnalyzer, TCodeFix, DefaultVerifier>
 	{
-<<<<<<< origin/main
-=======
-		public IReadOnlyList<Type> SourceGenerators { get; init; } = [];
-
-		protected override IEnumerable<Type> GetSourceGenerators() => SourceGenerators;
-
-		// The package's targets file adds this namespace to every app, and without it Markup generates no bindings.
-		protected override ParseOptions CreateParseOptions()
-		{
-			var options = base.CreateParseOptions();
-
-			return options.WithFeatures([.. options.Features, new("InterceptorsNamespaces", "CommunityToolkit.Maui.Markup.Generated")]);
-		}
-
->>>>>>> old-generated-binds
 		public Test()
 		{
 			ReferenceAssemblies = TestReferenceAssemblies.Current;
@@ -73,6 +58,14 @@ public static partial class CSharpCodeFixVerifier<TAnalyzer, TCodeFix>
 
 		protected override IEnumerable<Type> GetSourceGenerators() => SourceGenerators;
 
-		protected override ParseOptions CreateParseOptions() => ((CSharpParseOptions)base.CreateParseOptions()).WithPreprocessorSymbols(PlatformSymbol is null ? Array.Empty<string>() : [PlatformSymbol]);
+		// The package's targets file adds this namespace to every app, and without it Markup generates no bindings.
+		protected override ParseOptions CreateParseOptions()
+		{
+			var options = (CSharpParseOptions)base.CreateParseOptions();
+
+			return options
+				.WithPreprocessorSymbols(PlatformSymbol is null ? Array.Empty<string>() : [PlatformSymbol])
+				.WithFeatures([.. options.Features, new("InterceptorsNamespaces", "CommunityToolkit.Maui.Markup.Generated")]);
+		}
 	}
 }

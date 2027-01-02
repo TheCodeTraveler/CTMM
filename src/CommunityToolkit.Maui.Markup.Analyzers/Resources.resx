@@ -162,6 +162,9 @@
   <data name="OneWayToSourceMessageFormat" xml:space="preserve">
     <value>This {0} asks for BindingMode.OneWayToSource, but has no setter, so it does nothing. {1}</value>
   </data>
+  <data name="OnlyUseBindWithSetterAdvice" xml:space="preserve">
+    <value>Use Bind with a setter.</value>
+  </data>
   <data name="PassSetterAdvice" xml:space="preserve">
     <value>Pass a setter.</value>
   </data>
@@ -239,6 +242,9 @@
   </data>
   <data name="ReasonRestrictedSetter" xml:space="preserve">
     <value>its setter is {0}</value>
+  </data>
+  <data name="ReasonSetterNotGenerated" xml:space="preserve">
+    <value>its setter is {0}, and Markup can't generate code for this call to use it</value>
   </data>
   <data name="ShellCallCrashDescription" xml:space="preserve">
     <value>The compiler accepts these calls, but .NET MAUI throws an exception on every platform. A setting such as ShellBackgroundColor needs a page, a Shell item or the Shell. A ShellContent can't show a NavigationPage, a TabbedPage or a FlyoutPage.</value>
@@ -375,126 +381,6 @@
   <data name="TwoWayModeMessageFormat" xml:space="preserve">
     <value>This {0} asks for BindingMode.TwoWay, but has no setter, so a change in the control never reaches {1}. {2}</value>
   </data>
-<<<<<<< origin/main
-=======
-  <data name="OneWayToSourceMessageFormat" xml:space="preserve">
-    <value>This {0} asks for BindingMode.OneWayToSource, but has no setter, so it does nothing. {1}</value>
-  </data>
-  <data name="MissingConvertBackMessageFormat" xml:space="preserve">
-    <value>This {0} has a convert but no convertBack, so its setter never runs. Pass a convertBack, or only read with mode: BindingMode.OneWay.</value>
-  </data>
-  <data name="ReachedMember" xml:space="preserve">
-    <value>'{0}'</value>
-  </data>
-  <data name="ReachedItem" xml:space="preserve">
-    <value>the item</value>
-  </data>
-  <data name="ReachedUnnamed" xml:space="preserve">
-    <value>what the getter reads</value>
-  </data>
-  <data name="UseBindTwoWayAdvice" xml:space="preserve">
-    <value>Use BindTwoWay, pass a setter, or only read with mode: BindingMode.OneWay.</value>
-  </data>
-  <data name="PassSetterOrOneWayAdvice" xml:space="preserve">
-    <value>Pass a setter, or only read with mode: BindingMode.OneWay.</value>
-  </data>
-  <data name="PassSourceOrOneWayAdvice" xml:space="preserve">
-    <value>Pass a source object with a property, or only read with mode: BindingMode.OneWay.</value>
-  </data>
-  <data name="PassSetterAdvice" xml:space="preserve">
-    <value>Pass a setter.</value>
-  </data>
-  <data name="PassSourceAndSetterAdvice" xml:space="preserve">
-    <value>Pass a source object with a property, and a setter.</value>
-  </data>
-  <data name="UnwritableSourceTitle" xml:space="preserve">
-    <value>BindTwoWay can't write to the source's property</value>
-  </data>
-  <data name="UnwritableSourceDescription" xml:space="preserve">
-    <value>BindTwoWay writes the property that its lambda names. When it can't, the control only shows the value, and what the user enters is lost.</value>
-  </data>
-  <data name="UnwritableSourceMessageFormat" xml:space="preserve">
-    <value>BindTwoWay can't write to '{0}': {1}. {2}</value>
-  </data>
-  <data name="ReasonReadOnlyField" xml:space="preserve">
-    <value>the field is readonly</value>
-  </data>
-  <data name="ReasonInitOnlySetter" xml:space="preserve">
-    <value>its setter is init-only</value>
-  </data>
-  <data name="ReasonNoSetter" xml:space="preserve">
-    <value>it has no setter</value>
-  </data>
-  <data name="ReasonRestrictedSetter" xml:space="preserve">
-    <value>its setter is {0}</value>
-  </data>
-  <data name="ReasonSetterNotGenerated" xml:space="preserve">
-    <value>its setter is {0}, and Markup can't generate code for this call to use it</value>
-  </data>
-  <data name="ControlCannotBindTwoWayTitle" xml:space="preserve">
-    <value>The control's property can't be bound two-way</value>
-  </data>
-  <data name="ControlCannotBindTwoWayDescription" xml:space="preserve">
-    <value>A two-way binding writes back what the user changes. A property that the user can't change never sends anything back, and a read-only property can't show the source's value.</value>
-  </data>
-  <data name="UserCannotChangeMessageFormat" xml:space="preserve">
-    <value>The user can't change {0}, so BindTwoWay has nothing to write back to '{1}'. Use Bind. If your own code changes {0}, use Bind with a setter and mode: BindingMode.TwoWay.</value>
-  </data>
-  <data name="ReadOnlyControlMessageFormat" xml:space="preserve">
-    <value>{0} is read-only, so BindTwoWay never shows '{1}' and overwrites it with the control's value. Use Bind with a setter, which only writes to '{1}'.</value>
-  </data>
-  <data name="UnwritableSourceAdvice" xml:space="preserve">
-    <value>Give it a setter that this code can use, or use Bind to only read it.</value>
-  </data>
-  <data name="UseBindWithSetterAdvice" xml:space="preserve">
-    <value>Use Bind with a setter, or make the setter public or internal.</value>
-  </data>
-  <data name="OnlyUseBindWithSetterAdvice" xml:space="preserve">
-    <value>Use Bind with a setter.</value>
-  </data>
-  <data name="AdviceRemoveConversion" xml:space="preserve">
-    <value>Name the property without the conversion, such as {0}.</value>
-  </data>
-  <data name="AdviceConvertsDefaultProperty" xml:space="preserve">
-    <value>Name the property without the conversion, pass the control's property, and give convert and convertBack its own type, {0}.</value>
-  </data>
-  <data name="AdviceCalculatesDefaultProperty" xml:space="preserve">
-    <value>Name the property, pass the control's property, and calculate in convert and convertBack.</value>
-  </data>
-  <data name="SourceTypeMessageFormat" xml:space="preserve">
-    <value>BindTwoWay can't write to '{0}': {1} {2}. {3}</value>
-  </data>
-  <data name="ConvertersAdvice" xml:space="preserve">
-    <value>Pass convert and convertBack.</value>
-  </data>
-  <data name="DefaultPropertyConvertersAdvice" xml:space="preserve">
-    <value>Pass the control's property, convert and convertBack.</value>
-  </data>
-  <data name="UseBindAdvice" xml:space="preserve">
-    <value>Use Bind.</value>
-  </data>
-  <data name="PickerNeverWritesBackAdvice" xml:space="preserve">
-    <value>Pass a setter, convert and convertBack, name another property, such as Picker.SelectedItemProperty, or only read with mode: BindingMode.OneWay.</value>
-  </data>
-  <data name="PickerSourceAdvice" xml:space="preserve">
-    <value>Pass convert and convertBack, or name another property, such as Picker.SelectedItemProperty.</value>
-  </data>
-  <data name="PickerDefaultSourceAdvice" xml:space="preserve">
-    <value>Name another property, such as Picker.SelectedItemProperty, or pass the control's property with convert and convertBack.</value>
-  </data>
-  <data name="PassSetterAndConvertersOrOneWayAdvice" xml:space="preserve">
-    <value>Pass a setter, convert and convertBack, or only read with mode: BindingMode.OneWay.</value>
-  </data>
-  <data name="PassSetterAndConvertBackOrOneWayAdvice" xml:space="preserve">
-    <value>Pass a setter and a convertBack, or only read with mode: BindingMode.OneWay.</value>
-  </data>
-  <data name="PassSetterAndConvertBackAdvice" xml:space="preserve">
-    <value>Pass a setter and a convertBack.</value>
-  </data>
-  <data name="OneWayToSourceByDefaultMessageFormat" xml:space="preserve">
-    <value>{0} only writes to the source by default, but this {1} has no setter, so it does nothing. {2}</value>
-  </data>
->>>>>>> old-generated-binds
   <data name="UnchangeableDefaultPropertyMessageFormat" xml:space="preserve">
     <value>{0}'s default property is {1}, which the user can't change, so BindTwoWay has nothing to write back to '{2}'. {3}</value>
   </data>

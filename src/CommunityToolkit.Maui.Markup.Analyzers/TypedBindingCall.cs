@@ -71,7 +71,6 @@ static class TypedBindingCall
 		return uses;
 	}
 
-<<<<<<< origin/main
 	public static ArgumentSyntax? FindArgument(InvocationExpressionSyntax invocation, IMethodSymbol method, string parameterName)
 		=> FindArgument(invocation.ArgumentList, method, parameterName);
 
@@ -107,20 +106,12 @@ static class TypedBindingCall
 			|| expression.IsKind(SyntaxKind.DefaultLiteralExpression)
 			|| expression is DefaultExpressionSyntax;
 
-	// The gesture methods bind the recognizer they create, not the view they are called on.
-	static bool CanBeTheBoundObject(IMethodSymbol method, ITypeSymbol bindingContextType, MarkupSymbols symbols)
-		=> method.Name is "Bind" or "BindTwoWay" or "BindCommand"
-			&& IsBuiltInImplicitConversion(symbols.Compilation, method.TypeArguments[0], bindingContextType);
-=======
 	/// <summary>Whether the method binds the gesture recognizer that it creates, not the view it is called on.</summary>
 	public static bool IsGestureMethod(IMethodSymbol method) => method.Name is "BindTapGesture" or "BindSwipeGesture";
 
 	static bool CanBeTheBoundObject(IMethodSymbol method, ITypeSymbol bindingContextType, MarkupSymbols symbols)
 		=> !IsGestureMethod(method)
-			&& bindingContextType is INamedTypeSymbol boundType
-			&& symbols.DerivesFrom(boundType, symbols.BindableObject)
-			&& IsBuiltInImplicitConversion(symbols.Compilation, method.TypeArguments[0], boundType);
->>>>>>> old-generated-binds
+			&& IsBuiltInImplicitConversion(symbols.Compilation, method.TypeArguments[0], bindingContextType);
 
 	// Relative.Self hands the getter the object itself, so an operator the type declares never runs
 	static bool IsBuiltInImplicitConversion(Compilation compilation, ITypeSymbol from, ITypeSymbol to)

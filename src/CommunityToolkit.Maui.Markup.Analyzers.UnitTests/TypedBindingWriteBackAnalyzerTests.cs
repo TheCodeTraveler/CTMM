@@ -539,8 +539,6 @@ public class TypedBindingWriteBackAnalyzerTests
 		await VerifyAnalyzerAsync(code);
 	}
 
-<<<<<<< origin/main
-=======
 	[Test]
 	public async Task BindTwoWay_LambdaInParentheses_ReportsTheSameAsWithoutThem()
 	{
@@ -551,23 +549,6 @@ public class TypedBindingWriteBackAnalyzerTests
 		await VerifyAnalyzerAsync(code, UnwritableSource());
 	}
 
-	const string library =
-		"""
-		namespace Library
-		{
-			public class LibraryViewModel
-			{
-				public string PublicSet { get; set; } = string.Empty;
-				public string ProtectedInternalSet { get; protected internal set; } = string.Empty;
-				public string GetOnly { get; } = string.Empty;
-				public string PrivateSet { get; private set; } = string.Empty;
-				public string InternalSet { get; internal set; } = string.Empty;
-				public string Init { get; init; } = string.Empty;
-			}
-		}
-		""";
-
->>>>>>> old-generated-binds
 	// Markup may still write the internal setter, which the build can't see.
 	[TestCase("GetOnly", "may not write to 'GetOnly': the build sees no setter that this code can use")]
 	[TestCase("PrivateSet", "may not write to 'PrivateSet': the build sees no setter that this code can use")]

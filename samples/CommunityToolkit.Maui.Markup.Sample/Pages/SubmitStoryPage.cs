@@ -4,13 +4,6 @@ namespace CommunityToolkit.Maui.Markup.Sample.Pages;
 
 sealed partial class SubmitStoryPage : BaseContentPage<SubmitStoryViewModel>
 {
-<<<<<<< origin/main
-=======
-	enum Row { Heading, Description, Title, TitlePrefix, Link, Text, Guidelines, Submit }
-
-	enum Column { Label, Input }
-
->>>>>>> old-generated-binds
 	public SubmitStoryPage(SubmitStoryViewModel submitStoryViewModel) : base(submitStoryViewModel, "Submit")
 	{
 		// A form this tall doesn't fit a phone in landscape or above the keyboard, so it has to scroll
@@ -99,13 +92,11 @@ sealed partial class SubmitStoryPage : BaseContentPage<SubmitStoryViewModel>
 						.OnClicked(ShowNothingWasSent)));
 	}
 
-<<<<<<< origin/main
-	enum Row { Heading, Description, Title, TitlePrefix, Link, Text, Submit }
+	enum Row { Heading, Description, Title, TitlePrefix, Link, Text, Guidelines, Submit }
 
 	enum Column { Label, Input }
-=======
+
 	public bool HasReadGuidelines { get; private set; }
->>>>>>> old-generated-binds
 
 	static Label CreateLabel(string text) => new Label()
 		.Text(text)

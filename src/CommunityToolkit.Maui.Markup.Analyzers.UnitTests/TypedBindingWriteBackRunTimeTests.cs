@@ -293,8 +293,6 @@ public class TypedBindingWriteBackRunTimeTests
 	// Below .NET 5 a project declares IsExternalInit itself, so its init setters name another type than .NET's.
 	const string ownIsExternalInit = "namespace System.Runtime.CompilerServices { static class IsExternalInit; }";
 
-<<<<<<< origin/main
-=======
 	// What generated code writes of OwnSetters. Without it, Markup writes none of them.
 	static readonly string[] writtenByGeneratedCode =
 	[
@@ -302,56 +300,6 @@ public class TypedBindingWriteBackRunTimeTests
 		"OwnChild", "OwnCastOwner", "OwnTypeArguments", "OwnParentheses", "OwnNamedArguments", "OwnStaticCall", "OwnNullConditionalCall", "OwnNestedClass"
 	];
 
-	[TestCase("WriteBackCases", "", false, OptimizationLevel.Release)]
-	[TestCase("WriteBackCasesWithOwnIsExternalInit", ownIsExternalInit, false, OptimizationLevel.Release)]
-	[TestCase("GeneratedWriteBackCases", "", true, OptimizationLevel.Release)]
-	[TestCase("GeneratedWriteBackCasesWithOwnIsExternalInit", ownIsExternalInit, true, OptimizationLevel.Release)]
-	[TestCase("GeneratedDebugWriteBackCases", "", true, OptimizationLevel.Debug)]
-	public async Task BindTwoWay_EveryCase_IsReportedExactlyWhenItThrowsOrItsEditIsLost(string assemblyName, string additionalSource, bool isGenerated, OptimizationLevel optimizationLevel)
-	{
-		// Arrange
-		DispatcherProvider.SetCurrent(new MockDispatcherProvider());
-		var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-			.Split(Path.PathSeparator)
-			// An assembly that uses Markup could register a default property, which silences MCTM008.
-			.Where(static path => !Path.GetFileName(path).StartsWith("CommunityToolkit.Maui.Markup.", StringComparison.Ordinal) || Path.GetFileName(path) is "CommunityToolkit.Maui.Markup.dll")
-			.Select(static path => MetadataReference.CreateFromFile(path));
-		var parseOptions = new CSharpParseOptions().WithFeatures(isGenerated ? [new("InterceptorsNamespaces", "CommunityToolkit.Maui.Markup.Generated")] : []);
-		Compilation compilation = CSharpCompilation.Create(
-			assemblyName,
-			[
-				CSharpSyntaxTree.ParseText(source, parseOptions, "Cases.cs", Encoding.UTF8, TestContext.CurrentContext.CancellationToken),
-				CSharpSyntaxTree.ParseText(additionalSource, parseOptions, "Additional.cs", Encoding.UTF8, TestContext.CurrentContext.CancellationToken)
-			],
-			references,
-			new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, optimizationLevel: optimizationLevel, nullableContextOptions: NullableContextOptions.Enable));
-
-		CSharpGeneratorDriver.Create([new TypedBindGenerator().AsSourceGenerator()], parseOptions: parseOptions)
-			.RunGeneratorsAndUpdateCompilation(compilation, out compilation, out _, TestContext.CurrentContext.CancellationToken);
-
-		using var assemblyStream = new MemoryStream();
-		var emitResult = compilation.Emit(assemblyStream, cancellationToken: TestContext.CurrentContext.CancellationToken);
-		Assert.That(emitResult.Success, Is.True, () => string.Join(Environment.NewLine, emitResult.Diagnostics));
-
-		// Act
-		var reported = await GetReportedMethods(compilation);
-
-		assemblyStream.Position = 0;
-		var edits = RunEdits(AssemblyLoadContext.Default.LoadFromStream(assemblyStream), "Cases", "Model", "OwnSetters");
-
-		// Assert
-		Assert.Multiple(() =>
-		{
-			Assert.That(edits.Where(static edit => edit.Throws).Select(static edit => edit.Name), Is.EquivalentTo(reported.Where(static report => report.Id is "MCTM008").Select(static report => report.Method)));
-			Assert.That(edits.Where(static edit => !edit.Throws && !edit.IsWritten).Select(static edit => edit.Name), Is.EquivalentTo(reported.Where(static report => report.Id is "MCTM012").Select(static report => report.Method)));
-			Assert.That(reported.Where(static report => report.Id is not "MCTM008" and not "MCTM012"), Is.Empty);
-			Assert.That(edits.Where(static edit => edit.IsWritten && edit.Name.StartsWith("Own", StringComparison.Ordinal)).Select(static edit => edit.Name), Is.EquivalentTo(isGenerated ? writtenByGeneratedCode : []));
-			Assert.That(edits, Has.Count.GreaterThan(50));
-			Assert.That(edits.Count(static edit => edit.Throws), Is.GreaterThan(15));
-		});
-	}
-
->>>>>>> old-generated-binds
 	const string coreSource =
 		"""
 		namespace Core;
@@ -435,9 +383,12 @@ public class TypedBindingWriteBackRunTimeTests
 		("Own", "Own?", "new Own()")
 	];
 
-	[TestCase("WriteBackCases", "")]
-	[TestCase("WriteBackCasesWithOwnIsExternalInit", ownIsExternalInit)]
-	public async Task BindTwoWay_EveryCase_IsReportedExactlyWhenItThrowsOrItsEditIsLost(string assemblyName, string additionalSource)
+	[TestCase("WriteBackCases", "", false, OptimizationLevel.Release)]
+	[TestCase("WriteBackCasesWithOwnIsExternalInit", ownIsExternalInit, false, OptimizationLevel.Release)]
+	[TestCase("GeneratedWriteBackCases", "", true, OptimizationLevel.Release)]
+	[TestCase("GeneratedWriteBackCasesWithOwnIsExternalInit", ownIsExternalInit, true, OptimizationLevel.Release)]
+	[TestCase("GeneratedDebugWriteBackCases", "", true, OptimizationLevel.Debug)]
+	public async Task BindTwoWay_EveryCase_IsReportedExactlyWhenItThrowsOrItsEditIsLost(string assemblyName, string additionalSource, bool isGenerated, OptimizationLevel optimizationLevel)
 	{
 		// Arrange
 		DispatcherProvider.SetCurrent(new MockDispatcherProvider());
@@ -446,14 +397,18 @@ public class TypedBindingWriteBackRunTimeTests
 			// An assembly that uses Markup could register a default property, which silences MCTM008.
 			.Where(static path => !Path.GetFileName(path).StartsWith("CommunityToolkit.Maui.Markup.", StringComparison.Ordinal) || Path.GetFileName(path) is "CommunityToolkit.Maui.Markup.dll")
 			.Select(static path => MetadataReference.CreateFromFile(path));
-		var compilation = CSharpCompilation.Create(
+		var parseOptions = new CSharpParseOptions().WithFeatures(isGenerated ? [new("InterceptorsNamespaces", "CommunityToolkit.Maui.Markup.Generated")] : []);
+		Compilation compilation = CSharpCompilation.Create(
 			assemblyName,
 			[
-				CSharpSyntaxTree.ParseText(source, cancellationToken: TestContext.CurrentContext.CancellationToken),
-				CSharpSyntaxTree.ParseText(additionalSource, cancellationToken: TestContext.CurrentContext.CancellationToken)
+				CSharpSyntaxTree.ParseText(source, parseOptions, "Cases.cs", Encoding.UTF8, TestContext.CurrentContext.CancellationToken),
+				CSharpSyntaxTree.ParseText(additionalSource, parseOptions, "Additional.cs", Encoding.UTF8, TestContext.CurrentContext.CancellationToken)
 			],
 			references,
-			new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+			new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, optimizationLevel: optimizationLevel, nullableContextOptions: NullableContextOptions.Enable));
+
+		CSharpGeneratorDriver.Create([new TypedBindGenerator().AsSourceGenerator()], parseOptions: parseOptions)
+			.RunGeneratorsAndUpdateCompilation(compilation, out compilation, out _, TestContext.CurrentContext.CancellationToken);
 
 		using var assemblyStream = new MemoryStream();
 		var emitResult = compilation.Emit(assemblyStream, cancellationToken: TestContext.CurrentContext.CancellationToken);
@@ -463,7 +418,7 @@ public class TypedBindingWriteBackRunTimeTests
 		var reported = await GetReportedMethods(compilation);
 
 		assemblyStream.Position = 0;
-		var edits = RunEdits(AssemblyLoadContext.Default.LoadFromStream(assemblyStream), "Cases", "Model");
+		var edits = RunEdits(AssemblyLoadContext.Default.LoadFromStream(assemblyStream), "Cases", "Model", "OwnSetters");
 
 		// Assert
 		Assert.Multiple(() =>
@@ -471,6 +426,7 @@ public class TypedBindingWriteBackRunTimeTests
 			Assert.That(edits.Where(static edit => edit.Throws).Select(static edit => edit.Name), Is.EquivalentTo(reported.Where(static report => report.Id is "MCTM008").Select(static report => report.Method)));
 			Assert.That(edits.Where(static edit => !edit.Throws && !edit.IsWritten).Select(static edit => edit.Name), Is.EquivalentTo(reported.Where(static report => report.Id is "MCTM012").Select(static report => report.Method)));
 			Assert.That(reported.Where(static report => report.Id is not "MCTM008" and not "MCTM012"), Is.Empty);
+			Assert.That(edits.Where(static edit => edit.IsWritten && edit.Name.StartsWith("Own", StringComparison.Ordinal)).Select(static edit => edit.Name), Is.EquivalentTo(isGenerated ? writtenByGeneratedCode : []));
 			Assert.That(edits, Has.Count.GreaterThan(50));
 			Assert.That(edits.Count(static edit => edit.Throws), Is.GreaterThan(15));
 		});
