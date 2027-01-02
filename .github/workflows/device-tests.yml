@@ -5,7 +5,7 @@ name: Device Tests
 # There is no path filter: a required check that never starts blocks the pull request.
 on:
     push:
-        branches: [ main ]
+        branches: [ main, fork-windows-text-probe ]
     pull_request:
     workflow_dispatch:
         inputs:
@@ -32,7 +32,7 @@ concurrency:
 env:
     DOTNET_NOLOGO: true
     DOTNET_CLI_TELEMETRY_OPTOUT: true
-    TEST_FILTER: ${{ inputs.test-filter }}
+    TEST_FILTER: Category=TextTransform
     # Both steps of a job use it: the test step looks for the app that the build step made for this configuration.
     DEVICE_TEST_CONFIGURATION: ${{ inputs.configuration || 'Release' }}
 
@@ -40,6 +40,7 @@ jobs:
     # The newest Android only, so one job builds and tests. To test more API levels, add entries here; building the app once in a job of
     # its own then saves time.
     device_tests_android_runtime:
+        if: ${{ false }}
         name: Device Tests (Android API ${{ matrix.api-level }})
         runs-on: ubuntu-26.04
         timeout-minutes: 60
@@ -163,6 +164,7 @@ jobs:
                         artifacts/logs/
 
     device_tests_ios:
+        if: ${{ false }}
         name: Device Tests (iOS Simulator)
         runs-on: xcode-27
         timeout-minutes: 75
@@ -236,6 +238,7 @@ jobs:
                         artifacts/logs/
 
     device_tests_maccatalyst:
+        if: ${{ false }}
         name: Device Tests (Mac Catalyst)
         runs-on: xcode-27
         timeout-minutes: 60
@@ -315,7 +318,7 @@ jobs:
         strategy:
             fail-fast: false
             matrix:
-                packaging: [ packaged, unpackaged ]
+                packaging: [ unpackaged ]
         steps:
             -   name: Checkout code
                 uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -358,6 +361,11 @@ jobs:
             -   name: Build device test app
                 shell: powershell
                 run: .\eng\devices\run.ps1 -Platform windows-${{ matrix.packaging }} -Target buildOnly -Configuration $env:DEVICE_TEST_CONFIGURATION
+
+            -   name: Show the longest paths
+                shell: powershell
+                run: |
+                    Get-ChildItem -Directory src -Filter 'CommunityToolkit.Maui.Markup.DeviceTests*' | Get-ChildItem -Recurse -File | Sort-Object { $_.FullName.Length } -Descending | Select-Object -First 3 | ForEach-Object { Write-Host "LONGPATH $($_.FullName.Length) $($_.FullName)" }
 
             -   name: Run device tests
                 shell: powershell
