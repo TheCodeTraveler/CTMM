@@ -3,7 +3,7 @@ name: Build
 on:
   push:
     branches:
-      - main
+      - ci-568-8
     tags:
       - '*'
     paths-ignore:
