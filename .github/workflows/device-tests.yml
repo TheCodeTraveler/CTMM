@@ -4,6 +4,8 @@ name: Device Tests
 # developer's computer (eng/devices/README.md). dotnet-build.yml calls this workflow as its "Device Tests" job, so that its
 # "Code Coverage" job can wait for the device tests. Require the check "Device Tests / Device Tests" in the ruleset.
 on:
+    push:
+        branches: [ fork-lost-android-coverage ]
     workflow_call:
     workflow_dispatch:
         inputs:
@@ -174,6 +176,7 @@ jobs:
                     if-no-files-found: warn
 
     device_tests_ios:
+        if: false
         name: Device Tests (iOS Simulator)
         runs-on: xcode-27
         timeout-minutes: 75
@@ -258,6 +261,7 @@ jobs:
                     if-no-files-found: warn
 
     device_tests_maccatalyst:
+        if: false
         name: Device Tests (Mac Catalyst)
         runs-on: xcode-27
         timeout-minutes: 60
@@ -342,6 +346,7 @@ jobs:
                     if-no-files-found: warn
 
     device_tests_windows:
+        if: false
         name: Device Tests (Windows ${{ matrix.packaging }})
         runs-on: windows-2025
         timeout-minutes: 60

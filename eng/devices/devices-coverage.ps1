@@ -386,7 +386,7 @@ function Get-DeviceTestCoverageArguments {
     if ($Session.Platform -eq 'android') {
         # The app's external files folder: the app needs no permission to write there, adb can read it, and it goes away with the app.
         $deviceFolder = "/sdcard/Android/data/$ApplicationId/files/coverage"
-        return , @("--arg=$script:DeviceTestCoverageVariable=$deviceFolder", "--device-out-folder=$deviceFolder")
+        return , @("--arg=$script:DeviceTestCoverageVariable=$deviceFolder", "--device-out-folder=$deviceFolder-missing")
     }
 
     return , @("--set-env=$script:DeviceTestCoverageVariable=$(Get-DeviceTestCoverageHitsDirectory -Context $Session.Context -Project $Project)")
