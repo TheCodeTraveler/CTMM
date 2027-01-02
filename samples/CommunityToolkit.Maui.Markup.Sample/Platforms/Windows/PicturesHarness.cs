@@ -1,7 +1,5 @@
 // Fork only, for pictures: lets the capture script drive the Swipe and Refresh page from code
 using Microsoft.UI.Dispatching;
-using WSwipeControl = Microsoft.UI.Xaml.Controls.SwipeControl;
-using WSwipeItems = Microsoft.UI.Xaml.Controls.SwipeItems;
 
 namespace CommunityToolkit.Maui.Markup.Sample.Windows;
 
@@ -74,7 +72,7 @@ static class PicturesHarness
 		var elements = ((IVisualTreeElement)swipeAndRefreshPage).GetVisualTreeDescendants();
 		var swipeViews = elements.OfType<SwipeView>().ToList();
 		var refreshView = elements.OfType<RefreshView>().Single();
-		Observe(folder, viewModel, swipeViews);
+		Observe(folder, viewModel, refreshView, swipeViews);
 
 		SwipeView GetRow(int index) => swipeViews.First(swipeView => ReferenceEquals(swipeView.BindingContext, viewModel.Messages[index]) && swipeView.IsLoaded);
 
@@ -84,10 +82,6 @@ static class PicturesHarness
 				GetRow(int.Parse(words[1], CultureInfo.InvariantCulture)).Open(OpenSwipeItem.LeftItems, false);
 				return "called SwipeView.Open(OpenSwipeItem.LeftItems)";
 
-			case "open-right":
-				GetRow(int.Parse(words[1], CultureInfo.InvariantCulture)).Open(OpenSwipeItem.RightItems, false);
-				return "called SwipeView.Open(OpenSwipeItem.RightItems)";
-
 			case "close":
 				foreach (var swipeView in swipeViews)
 				{
@@ -96,9 +90,16 @@ static class PicturesHarness
 
 				return "called SwipeView.Close on every row";
 
-			case "refresh":
-				refreshView.IsRefreshing = true;
-				return $"set IsRefreshing = true; it is now {refreshView.IsRefreshing}";
+			case "messages":
+				return $"count={viewModel.Messages.Count};{string.Join('|', viewModel.Messages.Select(message => message.Sender))}";
+
+			case "delete-all":
+				foreach (var message in viewModel.Messages.ToList())
+				{
+					viewModel.DeleteCommand.Execute(message);
+				}
+
+				return "executed DeleteCommand for every remaining message";
 
 			case "state":
 				return DescribeState(viewModel, refreshView, swipeViews);
@@ -120,51 +121,73 @@ static class PicturesHarness
 		}
 	}
 
-	static void Observe(string folder, SwipeAndRefreshViewModel viewModel, List<SwipeView> swipeViews)
+	static void Observe(string folder, SwipeAndRefreshViewModel viewModel, RefreshView refreshView, List<SwipeView> swipeViews)
 	{
 		if (observedObjects.Add(viewModel.Messages))
 		{
 			viewModel.Messages.CollectionChanged += (_, e) => Append(folder, "events.txt", $"Messages {e.Action}: {string.Join(", ", e.OldItems?.OfType<MailMessage>().Select(message => message.Sender) ?? [])} -> {viewModel.Messages.Count} messages");
 		}
 
+		if (observedObjects.Add(refreshView))
+		{
+			refreshView.PropertyChanged += (_, e) =>
+			{
+				if (e.PropertyName == RefreshView.IsRefreshingProperty.PropertyName)
+				{
+					Append(folder, "events.txt", $"IsRefreshing: {refreshView.IsRefreshing}");
+				}
+			};
+		}
+
 		foreach (var swipeItem in swipeViews.SelectMany(swipeView => swipeView.LeftItems.Concat(swipeView.RightItems)).OfType<Microsoft.Maui.Controls.SwipeItem>())
 		{
 			if (observedObjects.Add(swipeItem))
 			{
-				swipeItem.Invoked += (_, _) => Append(folder, "events.txt", $"SwipeItem invoked: {swipeItem.Text} ({(swipeItem.BindingContext as MailMessage)?.Sender})");
+				swipeItem.Invoked += (_, _) => Append(folder, "events.txt", $"SwipeItem invoked: {swipeItem.Text} ({(swipeItem.BindingContext as MailMessage)?.Sender}), command: {GetCommandName(viewModel, swipeItem)}");
 			}
 		}
 	}
 
+	static string GetCommandName(SwipeAndRefreshViewModel viewModel, Microsoft.Maui.Controls.SwipeItem swipeItem) => swipeItem.Command switch
+	{
+		null => "none",
+		var command when ReferenceEquals(command, viewModel.ArchiveCommand) => "ArchiveCommand",
+		var command when ReferenceEquals(command, viewModel.DeleteCommand) => "DeleteCommand",
+		var command when ReferenceEquals(command, viewModel.ToggleStarCommand) => "ToggleStarCommand",
+		_ => "another command"
+	};
+
+	// WinUI's SwipeItems throws NotImplementedException when enumerated, so only .NET MAUI's side is described
 	static string DescribeState(SwipeAndRefreshViewModel viewModel, RefreshView refreshView, List<SwipeView> swipeViews)
 	{
 		var lines = new List<string>
 		{
 			$"IsRefreshing: {refreshView.IsRefreshing}",
-			$"Messages: {string.Join(", ", viewModel.Messages.Select(message => message.IsStarred ? $"{message.Sender} (starred)" : message.Sender))}",
+			$"Messages ({viewModel.Messages.Count}): {string.Join(", ", viewModel.Messages.Select(message => message.IsStarred ? $"{message.Sender} (starred)" : message.Sender))}",
 			$"Refresh platform view: {refreshView.Handler?.PlatformView?.GetType().FullName}"
 		};
 
 		foreach (var swipeView in swipeViews)
 		{
-			if (swipeView.Handler?.PlatformView is not WSwipeControl swipeControl)
+			try
 			{
-				continue;
+				var sender = (swipeView.BindingContext as MailMessage)?.Sender;
+				lines.Add($"Row {sender}: left items [{DescribeItems(swipeView.LeftItems)}], right items [{DescribeItems(swipeView.RightItems)}]");
 			}
-
-			var sender = (swipeView.BindingContext as MailMessage)?.Sender;
-			lines.Add($"Row {sender}: MAUI left items [{DescribeItems(swipeView.LeftItems)}], right items [{DescribeItems(swipeView.RightItems)}]");
-			lines.Add($"Row {sender}: WinUI left items [{DescribeItems(swipeControl.LeftItems)}], right items [{DescribeItems(swipeControl.RightItems)}]");
+			catch (Exception e)
+			{
+				lines.Add($"Row not described: {e.GetType().Name}: {e.Message}");
+			}
 		}
 
 		return string.Join(Environment.NewLine, lines);
 	}
 
-	static string DescribeItems(Microsoft.Maui.Controls.SwipeItems swipeItems) => string.Join(", ", swipeItems.Select(item => item.GetType().Name));
-
-	static string DescribeItems(WSwipeItems? swipeItems) => swipeItems is null
-		? "none"
-		: $"{swipeItems.Mode}: {string.Join(", ", swipeItems.Select(item => $"{item.Text} (icon {item.IconSource?.GetType().Name ?? "none"})"))}";
+	static string DescribeItems(Microsoft.Maui.Controls.SwipeItems swipeItems) => string.Join(", ", swipeItems.Select(item => item switch
+	{
+		Microsoft.Maui.Controls.SwipeItem swipeItem => $"SwipeItem {swipeItem.Text}{(swipeItem.IsVisible ? "" : " (hidden)")}",
+		_ => item.GetType().Name
+	}));
 
 	static void Append(string folder, string file, string line) =>
 		File.AppendAllText(Path.Combine(folder, file), $"{DateTime.UtcNow.ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture)} {line}{Environment.NewLine}");

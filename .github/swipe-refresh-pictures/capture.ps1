@@ -51,6 +51,8 @@ public static class Touch {
     static Thread keepAlive;
 
     public static string LastError = "";
+    public static bool IsHeld { get { return isHeld; } }
+    public static int Failures { get { return failures; } }
 
     public static bool Initialize() {
         bool isInitialized = InitializeTouchInjection(1, 3);
@@ -165,7 +167,18 @@ function Send-Command($command) {
     $text
 }
 
-function Save-State($name) { Send-Command 'state' | Set-Content "$Output/$name-$theme.state.txt" }
+# A state dump is only evidence: it never fails a scene
+function Save-State($name) {
+    try {
+        $state = Send-Command 'state'
+        $state | Set-Content "$Output/$name-$theme.state.txt"
+        $state
+    }
+    catch {
+        Write-Info "$theme no state for ${name}: $_" | Out-Null
+        ''
+    }
+}
 
 function Get-Elements {
     $condition = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $app.Id)
@@ -196,14 +209,14 @@ function Wait-Element([scriptblock]$isMatch, $description, $seconds = 45) {
     throw "not found: $description"
 }
 
-function Invoke-Click($element) {
+function Invoke-Click($element, $settleMilliseconds = 1000) {
     $bounds = $element.Current.BoundingRectangle
     [Native]::SetCursorPos([int]($bounds.X + $bounds.Width / 2), [int]($bounds.Y + $bounds.Height / 2)) | Out-Null
     Start-Sleep -Milliseconds 300
     [Native]::mouse_event(0x0002, 0, 0, 0, [IntPtr]::Zero)
     Start-Sleep -Milliseconds 80
     [Native]::mouse_event(0x0004, 0, 0, 0, [IntPtr]::Zero)
-    Start-Sleep 1
+    Start-Sleep -Milliseconds $settleMilliseconds
 }
 
 function Send-MouseMove($x, $y) {
@@ -220,6 +233,86 @@ function Get-RowPoint($from) {
     @{ x = [int](($rect.Left + $rect.Right) / 2); y = [int]($bounds.Y + $bounds.Height + 8) }
 }
 
+function Get-Text($from) { Wait-Element { $_.Current.Name -eq $from } "the text $from" 10 }
+
+function Get-TextLeft($from) { (Get-Text $from).Current.BoundingRectangle.X }
+
+function Get-RowBounds($from) {
+    $text = (Get-Text $from).Current.BoundingRectangle
+    $y = $text.Y + $text.Height / 2
+    $row = Wait-Element {
+        $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::ListItem -and
+        $_.Current.BoundingRectangle.Top -le $y -and $_.Current.BoundingRectangle.Bottom -ge $y
+    } "the list item of $from" 10
+    $row.Current.BoundingRectangle
+}
+
+function Invoke-Tap($x, $y) {
+    [Touch]::Press([int]$x, [int]$y)
+    Start-Sleep -Milliseconds 80
+    [Touch]::Release()
+}
+
+# The row's content moves by the width of the items it shows, which UI Automation can't list
+function Open-LeftItems($from, $heldPicture) {
+    $row = Get-RowBounds $from
+    $closedLeft = Get-TextLeft $from
+    $point = Get-RowPoint $from
+    [Touch]::Press($point.x - 150, $point.y)
+    [Touch]::Move($point.x + 100, $point.y, 25)
+    Start-Sleep -Milliseconds 600
+    if ($heldPicture) { Save-Window $heldPicture }
+    [Touch]::Release()
+    Start-Sleep 2
+    $shift = (Get-TextLeft $from) - $closedLeft
+    Write-Info "$theme swiped $from to the right: its content moved by $shift px" | Out-Null
+    @{ row = $row; closedLeft = $closedLeft; shift = $shift }
+}
+
+function Write-Shift($from, $closedLeft, $when) {
+    $shift = (Get-TextLeft $from) - $closedLeft
+    Write-Info "$theme ${when}: the content of $from is $shift px right of its closed position" | Out-Null
+}
+
+# A closed row's text starts 16 px inside the row
+function Close-Rows($from) {
+    Send-Command 'close' | Out-Null
+    Start-Sleep 1
+    if (-not $from) { return }
+    if ((Get-TextLeft $from) - (Get-RowBounds $from).X -le 40) { return }
+    Write-Info "$theme Close() from code left $from open; tapping the row" | Out-Null
+    $point = Get-RowPoint $from
+    Invoke-Tap $point.x $point.y
+    Start-Sleep 2
+}
+
+function Get-Messages {
+    $reply = (Send-Command 'messages').Trim()
+    if ($reply -notmatch '^count=(\d+);(.*)$') { throw "unexpected reply: $reply" }
+    @($Matches[2] -split '\|' | Where-Object { $_ })
+}
+
+function Invoke-FullSwipeLeft($from, $heldPicture) {
+    $point = Get-RowPoint $from
+    [Touch]::Press($point.x + 300, $point.y)
+    [Touch]::Move($point.x - 300, $point.y, 40)
+    Start-Sleep -Milliseconds 600
+    if ($heldPicture) { Save-Window $heldPicture }
+    [Touch]::Release()
+    Start-Sleep 3
+}
+
+function Get-EventCount($pattern) {
+    if (-not (Test-Path "$Output/events.txt")) { return 0 }
+    @(Select-String -Path "$Output/events.txt" -Pattern $pattern).Count
+}
+
+function Invoke-RefreshClick {
+    $button = Wait-Element { $_.Current.Name -eq 'Refresh' -and $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Button } 'the Refresh toolbar item' 10
+    Invoke-Click $button 0
+    Move-CursorAway
+}
+
 # One failed scene must not lose the pictures of the others
 function Invoke-Scene($name, [scriptblock]$takePictures) {
     if ($app.HasExited) {
@@ -227,6 +320,7 @@ function Invoke-Scene($name, [scriptblock]$takePictures) {
         $script:failedScenes++
         return
     }
+    $failuresBefore = [Touch]::Failures
     try {
         & $takePictures
         if ($app.HasExited) { throw "the app exited with code $($app.ExitCode)" }
@@ -236,6 +330,16 @@ function Invoke-Scene($name, [scriptblock]$takePictures) {
         $script:failedScenes++
         Write-Info "$theme $name FAILED: $_"
         try { Save-Picture "$Output/failed-$name-$theme-desktop.png" 0 0 1920 1080; if (-not $app.HasExited) { Save-Elements "failed-$name" } } catch { Write-Host "no evidence of the failure: $_" }
+    }
+    finally {
+        # A finger left down would spoil every later touch gesture
+        if ([Touch]::IsHeld) {
+            Write-Info "$theme $name left the finger down; lifting it"
+            [Touch]::Release()
+            Start-Sleep 2
+        }
+        $failures = [Touch]::Failures - $failuresBefore
+        if ($failures -gt 0) { Write-Info "$theme $name had $failures failed touch frames; last: $([Touch]::LastError)" }
     }
 }
 
@@ -280,25 +384,29 @@ try {
             Wait-Element { $_.Current.Name -eq 'Ana Ruiz' } 'the first message' | Out-Null
             Move-CursorAway
             Start-Sleep 2
-            Save-Window 'page'
-            Save-State 'page'
-            Save-Elements 'page'
+            Save-Window 'page-initial'
+            Save-State 'page-initial' | Out-Null
+            Save-Elements 'page-initial'
+            $header = Wait-Element { $_.Current.Name -like 'A list of messages*' } 'the header text' 10
+            Write-Info "$theme header text: $($header.Current.Name)"
+            $refresh = Wait-Element { $_.Current.Name -eq 'Refresh' -and $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Button } 'the Refresh toolbar item' 10
+            Write-Info "$theme Refresh toolbar item at $($refresh.Current.BoundingRectangle)"
         }
 
         Invoke-Scene 'open-from-code' {
+            $closedLeft = Get-TextLeft 'Ana Ruiz'
             Write-Info "$theme $(Send-Command 'open-left 0')"
             Start-Sleep 2
-            Save-Window 'left-open-from-code'
-            Save-State 'left-open-from-code'
-            Write-Info "$theme $(Send-Command 'open-right 1')"
-            Start-Sleep 2
-            Save-Window 'right-open-from-code'
-            Save-State 'right-open-from-code'
+            Save-Window 'open-from-code'
+            Save-State 'open-from-code' | Out-Null
+            Write-Shift 'Ana Ruiz' $closedLeft 'after Open() from code'
             Send-Command 'close' | Out-Null
             Start-Sleep 1
         }
 
         Invoke-Scene 'mouse-drag' {
+            Send-Command 'close' | Out-Null
+            $closedLeft = Get-TextLeft 'Ana Ruiz'
             $point = Get-RowPoint 'Ana Ruiz'
             Send-MouseMove ($point.x - 100) $point.y
             Start-Sleep -Milliseconds 300
@@ -306,81 +414,86 @@ try {
             for ($i = 1; $i -le 20; $i++) { Send-MouseMove ($point.x - 100 + 12 * $i) $point.y; Start-Sleep -Milliseconds 30 }
             Start-Sleep -Milliseconds 500
             Save-Window 'mouse-drag-held'
+            Write-Shift 'Ana Ruiz' $closedLeft 'with the mouse held after a drag'
             [Native]::mouse_event(0x0004, 0, 0, 0, [IntPtr]::Zero)
             Move-CursorAway
             Start-Sleep 1
         }
 
-        Invoke-Scene 'touch-swipe-right-shows-left-items' {
-            $point = Get-RowPoint 'Ana Ruiz'
-            [Touch]::Press($point.x - 150, $point.y)
-            [Touch]::Move($point.x + 100, $point.y, 25)
-            Start-Sleep -Milliseconds 600
-            Save-Window 'left-swipe-held'
-            [Touch]::Release()
-            Start-Sleep 2
-            Save-Window 'left-open-touch'
-            Save-State 'left-open-touch'
-            Save-Elements 'left-open-touch'
+        Invoke-Scene 'left-items-open' {
+            Close-Rows 'Ana Ruiz'
+            $opened = Open-LeftItems 'Ana Ruiz' 'left-swipe-held'
+            Save-Window 'left-items-open'
+            Save-State 'left-items-open' | Out-Null
+            Save-Elements 'left-items-open'
+            if ($opened.shift -lt 120) { throw "the content moved by $($opened.shift) px; Star and Archive together need about 136" }
         }
 
-        Invoke-Scene 'tap-star-item' {
-            $star = Wait-Element { $_.Current.Name -eq 'Star' } 'the Star item' 10
-            $bounds = $star.Current.BoundingRectangle
-            [Touch]::Press([int]($bounds.X + $bounds.Width / 2), [int]($bounds.Y + $bounds.Height / 2))
-            Start-Sleep -Milliseconds 80
-            [Touch]::Release()
+        Invoke-Scene 'star-tapped' {
+            Close-Rows 'Ana Ruiz'
+            $opened = Open-LeftItems 'Ana Ruiz'
+            if ($opened.shift -le 0) { throw 'the row did not open' }
+            $row = $opened.row
+            # Star is the first of the two items
+            Invoke-Tap ($row.X + $opened.shift / 4) ($row.Y + $row.Height / 2)
             Start-Sleep 2
             Save-Window 'star-tapped'
-            Save-State 'star-tapped'
+            $state = Save-State 'star-tapped'
+            Write-Shift 'Ana Ruiz' $opened.closedLeft 'after tapping Star (RemainOpen)'
+            Close-Rows 'Ana Ruiz'
+            Save-Window 'star-closed'
+            if ($state -notmatch 'Ana Ruiz \(starred\)') { throw 'the tap did not star Ana Ruiz' }
+            Open-LeftItems 'Ana Ruiz' | Out-Null
+            Save-Window 'star-reopened'
+            Save-State 'star-reopened' | Out-Null
+            Close-Rows 'Ana Ruiz'
         }
 
-        Invoke-Scene 'close-from-code' {
+        Invoke-Scene 'archive-tapped' {
             Send-Command 'close' | Out-Null
-            Start-Sleep 2
-            Save-Window 'closed-from-code'
-        }
-
-        Invoke-Scene 'touch-swipe-left-shows-right-items' {
-            $point = Get-RowPoint 'Build Server'
-            [Touch]::Press($point.x + 150, $point.y)
-            [Touch]::Move($point.x - 30, $point.y, 25)
-            Start-Sleep -Milliseconds 600
-            Save-Window 'right-swipe-held'
-            Save-State 'right-swipe-held'
-            [Touch]::Move($point.x + 150, $point.y, 25)
-            [Touch]::Release()
-            Start-Sleep 2
-            Save-Window 'right-swipe-returned'
-        }
-
-        Invoke-Scene 'touch-full-swipe-left-deletes' {
-            $point = Get-RowPoint 'Marcus Lee'
-            [Touch]::Press($point.x + 300, $point.y)
-            [Touch]::Move($point.x - 300, $point.y, 40)
-            Start-Sleep -Milliseconds 600
-            Save-Window 'right-full-swipe-held'
-            [Touch]::Release()
+            Start-Sleep 1
+            $opened = Open-LeftItems 'Build Server'
+            if ($opened.shift -lt 120) { throw "the content moved by $($opened.shift) px, so Archive is not showing" }
+            Save-Window 'archive-open'
+            $row = $opened.row
+            # Archive is the second of the two items
+            Invoke-Tap ($row.X + $opened.shift * 3 / 4) ($row.Y + $row.Height / 2)
             Start-Sleep 3
-            Save-Window 'after-full-swipe'
-            Save-State 'after-full-swipe'
+            Save-Window 'archive-tapped'
+            Save-State 'archive-tapped' | Out-Null
+            if (@(Get-Messages) -contains 'Build Server') { throw 'Build Server is still in the list' }
         }
 
-        Invoke-Scene 'refresh-from-code' {
+        Invoke-Scene 'delete-full-swipe' {
             Send-Command 'close' | Out-Null
-            Move-CursorAway
-            Write-Info "$theme $(Send-Command 'refresh')"
-            Start-Sleep -Milliseconds 300
-            Save-Window 'refreshing'
-            Start-Sleep -Milliseconds 400
-            Save-Window 'refreshing-later'
-            Start-Sleep 4
-            Save-Window 'after-refresh'
-            Save-State 'after-refresh'
+            Start-Sleep 1
+            Invoke-FullSwipeLeft 'Marcus Lee' 'delete-full-swipe-held'
+            Save-Window 'delete-full-swipe-after'
+            Save-State 'delete-full-swipe-after' | Out-Null
+            if (@(Get-Messages) -contains 'Marcus Lee') { throw 'Marcus Lee is still in the list' }
         }
 
-        Invoke-Scene 'touch-pull-down' {
-            $point = Get-RowPoint 'Ana Ruiz'
+        Invoke-Scene 'refresh-from-toolbar' {
+            Send-Command 'close' | Out-Null
+            Start-Sleep 1
+            Write-Info "$theme before the Refresh click: $(@(Get-Messages).Count) rows"
+            Invoke-RefreshClick
+            Start-Sleep -Milliseconds 200
+            Save-Window 'refresh-from-toolbar-indicator'
+            Start-Sleep -Milliseconds 400
+            Save-Window 'refresh-from-toolbar-indicator-later'
+            Start-Sleep 4
+            Save-Window 'refresh-from-toolbar-after'
+            Save-State 'refresh-from-toolbar-after' | Out-Null
+            $count = @(Get-Messages).Count
+            Write-Info "$theme after the Refresh click: $count rows"
+            if ($count -ne 6) { throw "$count rows after Refresh, not 6" }
+        }
+
+        Invoke-Scene 'refresh-by-touch-pull' {
+            Send-Command 'close' | Out-Null
+            $resetsBefore = Get-EventCount 'Messages Reset'
+            $point = Get-RowPoint @(Get-Messages)[0]
             [Touch]::Press($point.x, $point.y)
             [Touch]::Move($point.x, $point.y + 450, 45)
             Start-Sleep -Milliseconds 500
@@ -388,9 +501,40 @@ try {
             [Touch]::Release()
             Start-Sleep -Milliseconds 500
             Save-Window 'pull-released'
-            Save-State 'pull-released'
+            Save-State 'pull-released' | Out-Null
             Start-Sleep 4
             Save-Window 'after-pull'
+            if ((Get-EventCount 'Messages Reset') -le $resetsBefore) { throw 'the pull did not reload the list' }
+        }
+
+        Invoke-Scene 'empty' {
+            Send-Command 'close' | Out-Null
+            Start-Sleep 1
+            for ($attempt = 1; $attempt -le 9; $attempt++) {
+                $messages = @(Get-Messages)
+                if ($messages.Count -eq 0) { break }
+                Invoke-FullSwipeLeft $messages[0]
+            }
+            $left = @(Get-Messages).Count
+            Write-Info "$theme rows left after $($attempt - 1) full swipes: $left"
+            if ($left -gt 0) {
+                $script:failedScenes++
+                Write-Info "$theme empty FAILED to delete every row by touch; by code instead: $(Send-Command 'delete-all')"
+                Start-Sleep 2
+            }
+            Move-CursorAway
+            Save-Window 'empty'
+            Save-State 'empty' | Out-Null
+            Save-Elements 'empty'
+            $emptyText = Wait-Element { $_.Current.Name -like 'No messages*' } 'the EmptyView text' 10
+            Write-Info "$theme EmptyView text: $($emptyText.Current.Name)"
+            Invoke-RefreshClick
+            Start-Sleep 5
+            Save-Window 'empty-refreshed'
+            Save-State 'empty-refreshed' | Out-Null
+            $count = @(Get-Messages).Count
+            Write-Info "$theme after Refresh on the empty list: $count rows"
+            if ($count -ne 6) { throw "$count rows after Refresh, not 6" }
         }
 
         Write-Info "$theme last touch error: $([Touch]::LastError)"
