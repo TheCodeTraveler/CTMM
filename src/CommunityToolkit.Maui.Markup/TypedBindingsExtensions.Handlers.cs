@@ -416,49 +416,13 @@ public static partial class TypedBindingExtensions
 	static void ThrowIfBindingContextHasWrongType<TBindingContext>(BindableObject bindable, BindableProperty targetProperty)
 	{
 		var bindingContext = bindable.BindingContext;
-		if (bindingContext is null or TBindingContext
-			|| IsWindowsItemsViewPlaceholder(bindingContext)
-			|| IsInheritedFromHostOrOwner(bindable, bindingContext))
+		if (bindingContext is null or TBindingContext)
 		{
 			return;
 		}
 
 		throw new InvalidOperationException(
 			$"{bindable.GetType()}.{targetProperty.PropertyName} has a typed binding for a BindingContext of type {typeof(TBindingContext)}, but its BindingContext is of type {bindingContext.GetType()}. Give it a {typeof(TBindingContext)} BindingContext, or pass the binding a source. When you add or swap in a view with another view model, set that view's own BindingContext, not its parent's, before you add it; if its view model comes later, set it to null until then. If you removed or replaced this binding, remove it with {nameof(RemoveTypedBinding)} first.");
-	}
-
-	// Windows' CollectionView gives a HeaderTemplate or FooterTemplate view an empty string, or with the older handler the DataTemplate itself, until Header or Footer is set.
-	static bool IsWindowsItemsViewPlaceholder(object bindingContext) => bindingContext is "" or DataTemplate;
-
-	// MAUI passes a host's BindingContext (Shell, NavigationPage, TabbedPage, FlyoutPage, Window) to a Page that has none of its own yet,
-	// and on Windows a ListView's BindingContext to each new cell before its item, so neither is the view model the bindings were written for.
-	static bool IsInheritedFromHostOrOwner(BindableObject bindable, object bindingContext)
-	{
-		var current = bindable;
-		while (!current.IsSet(BindableObject.BindingContextProperty))
-		{
-			// MAUI passes an owner's BindingContext to objects that never get it as their Parent: a Page's SearchHandler and BackButtonBehavior, a Grid's row and column definitions, a view's Background brush.
-			if (current is not Element { Parent: Element parent })
-			{
-				return true;
-			}
-
-			if (!ReferenceEquals(parent.BindingContext, bindingContext))
-			{
-				return false;
-			}
-
-#pragma warning disable CS0618 // Type or member is obsolete
-			if (current is Page || (current is Cell && parent is ListView))
-#pragma warning restore CS0618 // Type or member is obsolete
-			{
-				return true;
-			}
-
-			current = parent;
-		}
-
-		return false;
 	}
 
 	static void AddBindingContextTypeCheck<TBindingContext>(BindableObject bindable, BindableProperty targetProperty)
